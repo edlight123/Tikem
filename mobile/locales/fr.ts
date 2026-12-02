@@ -1127,8 +1127,8 @@ export default {
   paymentModal: {
     subtotal: 'Sous-total',
     serviceFee: 'Frais de service',
-    serviceFeeNonRefundable: 'Les frais de service ne sont pas remboursables, sauf si l’événement est annulé.',
-    cardChargedUsd: 'Votre carte est débitée en dollars US, au taux du jour.',
+    serviceFeeNonRefundable: "Frais de service non remboursables.",
+    cardChargedUsd: "Débité en dollars US.",
     selectMethod: 'Choisissez un moyen de paiement',
     methods: {
       card: 'Carte bancaire',

@@ -1096,8 +1096,8 @@ export default {
   paymentModal: {
     subtotal: 'Sou-total',
     serviceFee: 'Frè sèvis',
-    serviceFeeNonRefundable: 'Frè sèvis la pa ranbousab, sof si evènman an anile.',
-    cardChargedUsd: 'Kat ou ap peye an dola ameriken, nan to jodi a.',
+    serviceFeeNonRefundable: "Frè sèvis la pa ranbousab.",
+    cardChargedUsd: "Peye an dola ameriken.",
     selectMethod: 'Chwazi yon metòd peman',
     methods: {
       card: 'Kat kredi/debi',

@@ -149,7 +149,7 @@ export function PhoneCodeFlow({ onRequestCode, onVerify, ctaLabel, onBusyChange,
 
   if (step === 'code') {
     return (
-      <View style={styles.wrap}>
+      <View style={[styles.wrap, styles.codeWrap]}>
         <View style={styles.codeHeader}>
           <Text style={styles.title}>{t('auth.phone.codeTitle')}</Text>
           <Text style={styles.sub}>{t('auth.phone.codeSentTo', { phone: prettyPhone(phone) })}</Text>
@@ -285,6 +285,10 @@ const CELL = 48;
 const styles = StyleSheet.create({
   wrap: {
     gap: spacing.md,
+  },
+  // Air under the cells and links so the keyboard never sits on them (tester 12-02 "distance fix").
+  codeWrap: {
+    paddingBottom: spacing.xl,
   },
   phoneCell: {
     flexDirection: 'row',
