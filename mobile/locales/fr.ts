@@ -3477,6 +3477,8 @@ export default {
     },
   },
   posterTemplates: {
+    searchPhotos: "Chercher une photo (fête, konpa, noël…)",
+    noPhotos: "Aucune photo ne correspond. Essayez un autre mot.",
     title: 'Créer une affiche',
     cta: 'Ou créez-en une à partir d’un modèle',
     hint: 'Les infos de votre événement, mises en page. Choisissez un modèle, puis une couleur.',
@@ -4649,6 +4651,7 @@ export default {
   },
   // Profile > Accessibility (lib/a11y) and screen-reader labels.
   a11y: {
+    close: "Fermer",
     title: "Accessibilité",
     reduceMotion: "Réduire les animations",
     reduceMotionHint: "Toujours activé dans Tikèm, même si votre téléphone ne le fait pas",
@@ -4768,6 +4771,15 @@ export default {
     numberedList: "Liste numérotée",
     toolbar: "Mise en forme du texte",
   },
+  dateTimeField: {
+    pick: "Choisir une date",
+    clear: "Effacer",
+    done: "Terminé",
+    startTitle: "Début",
+    endTitle: "Fin",
+    endHelper: "Laissez vide et on termine 4 heures après le début.",
+  },
+
   // Add-ons sold with tickets (lib/addOns).
   addOns: {
     sectionTitle: "Suppléments",
@@ -4811,8 +4823,13 @@ export default {
       total: "Total",
     },
     editor: {
+      info: "Vendez des extras avec un billet : articles, boissons, parking. Les clients les choisissent au paiement et les récupèrent à l'entrée.",
+      photo: "Ajouter une photo",
+      photoFailed: "La photo n'a pas été envoyée. Réessayez.",
+      salesStart: "Début des ventes",
+      salesEnd: "Fin des ventes",
       title: "Suppléments",
-      add: "Autre",
+      add: "Ajouter un supplément",
       untitled: "Nouvel supplément",
       unlimited: "Illimité",
       hiddenBadge: "En pause",

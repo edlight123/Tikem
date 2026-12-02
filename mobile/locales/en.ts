@@ -3514,6 +3514,8 @@ export default {
     },
   },
   posterTemplates: {
+    searchPhotos: "Search photos (party, konpa, christmas…)",
+    noPhotos: "No photos match. Try another word.",
     title: 'Make a poster',
     cta: 'Or make one from a template',
     hint: "Your event's details, designed. Pick a layout, then a colour.",
@@ -4630,6 +4632,7 @@ export default {
   },
   // Profile > Accessibility (lib/a11y) and screen-reader labels.
   a11y: {
+    close: "Close",
     title: "Accessibility",
     reduceMotion: "Reduce motion",
     reduceMotionHint: "Always on in Tikèm, even when your phone has it off",
@@ -4749,6 +4752,15 @@ export default {
     numberedList: "Numbered list",
     toolbar: "Text formatting",
   },
+  dateTimeField: {
+    pick: "Choose a date",
+    clear: "Clear",
+    done: "Done",
+    startTitle: "Starts",
+    endTitle: "Ends",
+    endHelper: "Leave it empty and we end it 4 hours after the start.",
+  },
+
   // Add-ons sold with tickets (lib/addOns).
   addOns: {
     sectionTitle: "Add-ons",
@@ -4792,8 +4804,13 @@ export default {
       total: "Total",
     },
     editor: {
+      info: "Sell extras with a ticket: merch, drinks, parking. Buyers pick them at checkout and collect them at the door.",
+      photo: "Add a photo",
+      photoFailed: "The photo did not upload. Try again.",
+      salesStart: "Sales start",
+      salesEnd: "Sales end",
       title: "Add-ons",
-      add: "Other",
+      add: "Add an extra",
       untitled: "New add-on",
       unlimited: "Unlimited",
       hiddenBadge: "Paused",

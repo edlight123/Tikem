@@ -177,7 +177,7 @@ export default function DateTimeField({
                 onChange={(_e, d) => d && setDraft(d)}
                 minimumDate={minimumDate}
                 accentColor={colors.primary}
-                themeVariant="light"
+                themeVariant="dark"
                 locale={locale}
               />
             </View>
