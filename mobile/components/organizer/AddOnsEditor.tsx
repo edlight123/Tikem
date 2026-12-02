@@ -24,6 +24,7 @@ import { uploadLineupPhoto } from '../../lib/api/events';
 import { MAX_ADD_ON_OPTIONS, newAddOnId, normalizeAddOns, type EventAddOn } from '../../lib/addOns';
 import { addOnProblem } from '../../lib/addOnDraft';
 import FormSheet, { SheetInput, SheetLabel } from './FormSheet';
+import SectionHeader from '../SectionHeader';
 import DateTimeField from './DateTimeField';
 import { fromWallClockCarrier, isValidZone, toWallClockCarrier } from '../../lib/zonedTime';
 import WhitePillCTA from '../WhitePillCTA';
@@ -220,11 +221,7 @@ export default function AddOnsEditor({ value, onChange, tiers, currency, zone }:
 
   return (
     <View>
-      <View style={styles.headerRow}>
-        <ShoppingBag size={16} color={colors.textSecondary} />
-        <Text style={styles.title}>{t(`${K}.title`)}</Text>
-      </View>
-      <Text style={styles.info}>{t(`${K}.info`)}</Text>
+      <SectionHeader title={t(`${K}.title`)} subtitle={t(`${K}.info`)} subtitleLines={3} />
 
       {value.map((a) => {
         const meta = [
@@ -464,9 +461,6 @@ export default function AddOnsEditor({ value, onChange, tiers, currency, zone }:
 
 const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
-    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-    title: { fontSize: 15, fontWeight: '700', color: colors.text },
-    info: { fontSize: 13, color: colors.textSecondary, marginBottom: 10 },
     card: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -481,7 +475,16 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     thumbEmpty: { backgroundColor: colors.surfaceRaised ?? colors.surface, alignItems: 'center', justifyContent: 'center' },
     cardName: { fontSize: 15, fontWeight: '600', color: colors.text },
     cardMeta: { marginTop: 2, fontSize: 12, color: colors.textSecondary },
-    addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+    addRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      height: 44,
+      marginTop: 4,
+      borderRadius: radius.button,
+      backgroundColor: colors.surfaceRaised ?? colors.surface,
+    },
     addText: { fontSize: 15, fontWeight: '600', color: colors.text },
     photoWell: {
       flexDirection: 'row',

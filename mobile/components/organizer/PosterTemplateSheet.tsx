@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   Animated,
@@ -104,6 +105,18 @@ interface CatalogTemplate {
 interface LibraryFlyer {
   thumbUrl: string;
   fullUrl: string;
+  label?: string;
+  tags?: string[];
+}
+
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Every word typed must appear in the photo's label or tags ("konpa" and "kompa" are both tagged). */
+export function matchesFlyer(f: LibraryFlyer, query: string): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = fold([f.label || '', ...(f.tags || [])].join(' '));
+  return words.every((w) => hay.includes(w));
 }
 
 /** Same stable colourway pick as the web picker, so both devices agree. */
@@ -172,6 +185,7 @@ export default function PosterTemplateSheet({
   const [selected, setSelected] = useState<string>('');
   const [palettes, setPalettes] = useState<Record<string, number>>({});
   const [photo, setPhoto] = useState<string | null>(null);
+  const [photoQuery, setPhotoQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const swipe = useSwipeToClose(onClose, visible);
@@ -185,7 +199,7 @@ export default function PosterTemplateSheet({
       })
       .catch(() => setError(t('posterTemplates.failed')));
     backendJson<{ items: LibraryFlyer[] }>('/api/flyers/library')
-      .then((j) => setLibrary((j.items || []).slice(0, 10)))
+      .then((j) => setLibrary(j.items || []))
       .catch(() => {});
     loadHolidayTemplates()
       .then(setHolidayAll)
@@ -206,13 +220,16 @@ export default function PosterTemplateSheet({
   }, [visible, holidays.length > 0]);
 
   const photos = useMemo(() => {
-    const lib = library.map((f) => ({ full: f.fullUrl, thumb: f.thumbUrl }));
-    return isRemote(ownPhoto) ? [{ full: ownPhoto as string, thumb: ownPhoto as string }, ...lib] : lib;
-  }, [library, ownPhoto]);
+    const lib = library.filter((f) => matchesFlyer(f, photoQuery)).map((f) => ({ full: f.fullUrl, thumb: f.thumbUrl }));
+    // The organizer's own photo stays first until they search for something else.
+    return isRemote(ownPhoto) && !photoQuery.trim() ? [{ full: ownPhoto as string, thumb: ownPhoto as string }, ...lib] : lib;
+  }, [library, ownPhoto, photoQuery]);
 
   useEffect(() => {
     if (!photo && photos[0]) setPhoto(photos[0].full);
   }, [photos, photo]);
+
+  const searching = photoQuery.trim().length > 0;
 
   const seed = `${facts.title}|${facts.date}`;
   const paletteOf = (id: string) => palettes[id] ?? defaultPalette(`${seed}|${id}`);
@@ -296,7 +313,20 @@ export default function PosterTemplateSheet({
           ) : null}
 
           <UIText variant="eyebrow" style={styles.label}>{t('posterTemplates.photo')}</UIText>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow} contentContainerStyle={{ gap: 8 }}>
+          <TextInput
+            value={photoQuery}
+            onChangeText={setPhotoQuery}
+            placeholder={t('posterTemplates.searchPhotos')}
+            placeholderTextColor={colors.textTertiary}
+            style={styles.photoSearch}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel={t('posterTemplates.searchPhotos')}
+          />
+          {searching && photos.length === 0 ? <Text style={styles.noPhotos}>{t('posterTemplates.noPhotos')}</Text> : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
             {photos.map((p) => (
               <TouchableOpacity
                 key={p.full}
@@ -411,6 +441,16 @@ const getStyles = (colors: any) =>
     label: {
       marginBottom: 8,
     },
+    photoSearch: {
+      height: 40,
+      borderRadius: radius.sm,
+      backgroundColor: colors.surfaceRaised,
+      color: colors.text,
+      paddingHorizontal: 12,
+      fontSize: 15,
+      marginBottom: spacing.sm,
+    },
+    noPhotos: { color: colors.textTertiary, fontSize: 13, marginBottom: spacing.sm },
     photoRow: { flexGrow: 0, marginBottom: spacing.lg },
     holidayRow: { flexGrow: 0, marginBottom: spacing.lg },
     holidayTile: { width: 112, aspectRatio: 4 / 5, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceRaised },

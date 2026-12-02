@@ -1854,6 +1854,10 @@ export default {
     emailLabel: 'Imèl',
     emailPlaceholder: 'staff@example.com',
     phoneLabel: 'Telefòn',
+    whatsappTitle: "Envitasyon an pare",
+    whatsappBody: "Louvri WhatsApp pou voye envitasyon an bay {target}.",
+    whatsappOpen: "Louvri WhatsApp",
+    whatsappMessage: "Vin nan ekip la sou Tikèm: {url}",
     phonePlaceholder: '+509...',
     viewAttendees: 'Pèmèt gade patisipan yo',
     create: 'Kreye',
@@ -3444,6 +3448,8 @@ export default {
     },
   },
   posterTemplates: {
+    searchPhotos: "Chèche yon foto (fèt, konpa, nwèl…)",
+    noPhotos: "Pa gen foto ki koresponn. Eseye yon lòt mo.",
     title: 'Fè yon afich',
     cta: 'Oswa fè youn ak yon modèl',
     hint: 'Enfòmasyon evènman ou, byen ranje. Chwazi yon modèl, epi yon koulè.',
@@ -4616,6 +4622,7 @@ export default {
   },
   // Profile > Accessibility (lib/a11y) and screen-reader labels.
   a11y: {
+    close: "Fèmen",
     title: "Aksesibilite",
     reduceMotion: "Mwens animasyon",
     reduceMotionHint: "Toujou aktive nan Tikèm, menm si telefòn ou pa aktive l",
@@ -4735,6 +4742,15 @@ export default {
     numberedList: "Lis nimewote",
     toolbar: "Fòma tèks la",
   },
+  dateTimeField: {
+    pick: "Chwazi yon dat",
+    clear: "Efase",
+    done: "Fini",
+    startTitle: "Kòmanse",
+    endTitle: "Fini",
+    endHelper: "Kite l vid epi n ap fini l 4 èdtan apre kòmansman an.",
+  },
+
   // Add-ons sold with tickets (lib/addOns).
   addOns: {
     sectionTitle: "Ekstra",
@@ -4778,8 +4794,13 @@ export default {
       total: "Total",
     },
     editor: {
+      info: "Vann lòt bagay ak yon tikè: machandiz, bwason, pakin. Achtè yo chwazi yo nan peman an epi yo pran yo nan pòt la.",
+      photo: "Ajoute yon foto",
+      photoFailed: "Foto a pa t voye. Eseye ankò.",
+      salesStart: "Vant kòmanse",
+      salesEnd: "Vant fini",
       title: "Ekstra",
-      add: "Lòt",
+      add: "Ajoute yon siplemen",
       untitled: "Nouvo ekstra",
       unlimited: "San limit",
       hiddenBadge: "Kanpe",

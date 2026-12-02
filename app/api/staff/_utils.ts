@@ -84,3 +84,24 @@ export function expiresIn48h(): Timestamp {
 }
 
 export const serverTimestamp = () => FieldValue.serverTimestamp()
+
+/** A typed phone number as E.164 ("+50937123456"), or null when it can't be one. Haiti's 8-digit local numbers get +509. */
+export function normalizeInvitePhoneE164(rawPhone: string): string | null {
+  const raw = String(rawPhone || '').trim()
+  if (!raw) return null
+  if (raw.startsWith('+')) {
+    const plus = raw.replace(/[^0-9]/g, '')
+    return plus.length >= 8 && plus.length <= 15 ? `+${plus}` : null
+  }
+
+  const digits = raw.replace(/[^0-9]/g, '')
+  if (!digits) return null
+
+  // Haiti local numbers are often 8 digits.
+  if (digits.length === 8) return `+509${digits}`
+  // Already has country code.
+  if (digits.length === 11 && digits.startsWith('509')) return `+${digits}`
+  // Fallback: best-effort, prefix '+' if it looks like E.164.
+  if (digits.length >= 10 && digits.length <= 15) return `+${digits}`
+  return null
+}

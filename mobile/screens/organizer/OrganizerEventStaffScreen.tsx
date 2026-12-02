@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   Share,
+  Linking,
   StyleSheet,
   Text,
   TextInput,
@@ -290,7 +291,7 @@ export default function OrganizerEventStaffScreen() {
     if (authLoading || !user || !canSubmit || submitting) return
     setSubmitting(true)
     try {
-      const res = await backendJson<{ inviteUrl?: string }>(`/api/staff/invites/create`, {
+      const res = await backendJson<{ inviteUrl?: string; targetPhone?: string | null }>(`/api/staff/invites/create`, {
         method: 'POST',
         body: JSON.stringify({
           eventId,
@@ -320,6 +321,24 @@ export default function OrganizerEventStaffScreen() {
               },
             },
           ])
+        } else if (method === 'phone' && res?.inviteUrl) {
+          // No SMS provider: the organizer's own WhatsApp carries the invite.
+          const url = res.inviteUrl;
+          const digits = (res.targetPhone || targetPhone).replace(/\D/g, '');
+          showAlert(t('organizerStaff.whatsappTitle'), t('organizerStaff.whatsappBody', { target: sentTo || '' }), [
+            { text: t('common.done'), style: 'cancel' },
+            {
+              text: t('organizerStaff.whatsappOpen'),
+              onPress: () => {
+                setTimeout(() => {
+                  const text = encodeURIComponent(t('organizerStaff.whatsappMessage', { url }));
+                  Linking.openURL(`https://wa.me/${digits}?text=${text}`).catch(() => {
+                    Share.share({ message: url, url }).catch(() => {});
+                  });
+                }, AFTER_ALERT_MS);
+              },
+            },
+          ]);
         } else {
           showAlert(t('organizerStaff.inviteSentTitle'), t('organizerStaff.inviteSentBody', { target: sentTo || '' }))
         }
@@ -622,8 +641,7 @@ export default function OrganizerEventStaffScreen() {
 
               {/* Compact segmented control: a raised track, the chosen segment one step brighter. */}
               <View style={styles.segTrack} accessibilityRole="tablist">
-                {/* Phone is off until SMS delivery + phone sign-in exist (owner, 2026-11-18). */}
-                {(['link', 'email'] as InviteMethod[]).map((m) => {
+                {(['link', 'email', 'phone'] as InviteMethod[]).map((m) => {
                   const on = method === m
                   const Icon = m === 'email' ? Mail : m === 'phone' ? Phone : Link2
                   return (
