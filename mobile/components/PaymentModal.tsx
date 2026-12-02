@@ -589,7 +589,7 @@ function PaymentForm({
           {/* Card (Stripe). On a Haiti event: Visa/Mastercard, charged in USD. */}
           {cardAvailable && (
             <TouchableOpacity
-              style={styles.methodRow}
+              style={[styles.methodRow, paymentMethod === 'stripe' && styles.methodRowActive]}
               onPress={() => setPaymentMethod('stripe')}
               accessibilityRole="radio"
               accessibilityState={{ selected: paymentMethod === 'stripe' }}
@@ -619,7 +619,7 @@ function PaymentForm({
           {/* Sogepay Card Payment (Haiti) — hidden until Sogepay goes live */}
           {isHaitiEvent && SOGEPAY_ENABLED && (
             <TouchableOpacity
-              style={styles.methodRow}
+              style={[styles.methodRow, paymentMethod === 'sogepay' && styles.methodRowActive]}
               onPress={() => setPaymentMethod('sogepay')}
               accessibilityRole="radio"
               accessibilityState={{ selected: paymentMethod === 'sogepay' }}
@@ -665,7 +665,7 @@ function PaymentForm({
           {/* MonCash (Haiti only) */}
           {isHaitiEvent && (
             <TouchableOpacity
-              style={styles.methodRow}
+              style={[styles.methodRow, paymentMethod === 'moncash' && styles.methodRowActive]}
               onPress={() => setPaymentMethod('moncash')}
               accessibilityRole="radio"
               accessibilityState={{ selected: paymentMethod === 'moncash' }}
@@ -692,7 +692,7 @@ function PaymentForm({
           {/* NatCash (Haiti only) */}
           {isHaitiEvent && NATCASH_ENABLED && (
             <TouchableOpacity
-              style={styles.methodRow}
+              style={[styles.methodRow, paymentMethod === 'natcash' && styles.methodRowActive]}
               onPress={() => setPaymentMethod('natcash')}
               accessibilityRole="radio"
               accessibilityState={{ selected: paymentMethod === 'natcash' }}
@@ -907,8 +907,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   headerContent: {
     flex: 1,
@@ -949,8 +947,13 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  methodRowActive: {
+    backgroundColor: colors.surfaceRaised,
   },
   methodIcon: {
     width: 26,
@@ -1003,9 +1006,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
   // above the total and own the top rule, so the total row drops its own.
   feeBreakdown: {
     marginTop: 24,
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
     gap: 6,
   },
   feeRow: {
@@ -1029,9 +1029,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
   },
   totalContainer: {
     marginTop: 24,
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1084,15 +1081,12 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     flexDirection: 'row',
     gap: 12,
     padding: 20,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   cancelButton: {
     flex: 1,
     paddingVertical: 16,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
