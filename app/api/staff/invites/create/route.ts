@@ -7,7 +7,6 @@ import { formatEventWhen, type EmailLang } from '@/lib/email-kit/i18n'
 import { resolveEmailLang } from '@/lib/email-kit/recipient'
 import { eventInstantIso } from '@/lib/email-templates/reminder'
 import { clientIp, consumeRateLimit } from '@/lib/rate-limit'
-import { sendSms } from '@/lib/sms'
 import { createNotification } from '@/lib/notifications/helpers'
 import { sendPushNotification } from '@/lib/notification-triggers'
 import {
@@ -20,6 +19,7 @@ import {
   randomToken,
   sha256Hex,
   serverTimestamp,
+  normalizeInvitePhoneE164,
 } from '@/app/api/staff/_utils'
 
 async function resolveExistingUserId(params: {
@@ -88,25 +88,14 @@ async function resolveExistingUserId(params: {
   return null
 }
 
-function normalizeInvitePhoneE164(rawPhone: string): string | null {
-  const raw = String(rawPhone || '').trim()
-  if (!raw) return null
-  if (raw.startsWith('+')) return raw
-
-  const digits = raw.replace(/[^0-9]/g, '')
-  if (!digits) return null
-
-  // Haiti local numbers are often 8 digits.
-  if (digits.length === 8) return `+509${digits}`
-  // Already has country code.
-  if (digits.length === 11 && digits.startsWith('509')) return `+${digits}`
-  // Fallback: best-effort, prefix '+' if it looks like E.164.
-  if (digits.length >= 10 && digits.length <= 15) return `+${digits}`
-  return null
-}
-
-/** Flip on once SMS/WhatsApp delivery and phone sign-in exist. */
-const PHONE_STAFF_INVITES_ENABLED = false
+/**
+ * Phone invites are ON again (owner, 2026-12-02): phone sign-in is live, and the
+ * invite reaches the person by the organizer's own WhatsApp (the app and the web
+ * open a message with the link to the number). The server sends no SMS: it has
+ * no provider. Redemption needs the phone the person signs in with to equal the
+ * number, compared in E.164.
+ */
+const PHONE_STAFF_INVITES_ENABLED = true
 
 export async function POST(request: NextRequest) {
   try {
@@ -128,9 +117,6 @@ export async function POST(request: NextRequest) {
     if (method !== 'email' && method !== 'phone' && method !== 'link') {
       return NextResponse.json({ error: 'Invalid method' }, { status: 400 })
     }
-    // Phone invites are OFF (owner, 2026-11-18): nothing delivers an SMS yet
-    // and a phone invite can't be redeemed until phone sign-in is live. The
-    // apps no longer offer it; this refuses an old client that still does.
     if (method === 'phone' && !PHONE_STAFF_INVITES_ENABLED) {
       return NextResponse.json({ error: 'Phone invites are not available yet. Use a link or an email.' }, { status: 400 })
     }
@@ -139,6 +125,10 @@ export async function POST(request: NextRequest) {
     }
     if (method === 'phone' && !targetPhone) {
       return NextResponse.json({ error: 'targetPhone is required for phone invites' }, { status: 400 })
+    }
+    const targetPhoneE164 = method === 'phone' ? normalizeInvitePhoneE164(targetPhone || '') : null
+    if (method === 'phone' && !targetPhoneE164) {
+      return NextResponse.json({ error: 'Enter the phone number with its country code, like +509 3712 3456.' }, { status: 400 })
     }
 
     if (user.role !== 'admin') {
@@ -150,7 +140,7 @@ export async function POST(request: NextRequest) {
     // (and SMS costs money). Limit per caller, per IP, and per recipient.
     const HOUR = 60 * 60 * 1000
     const contactKey =
-      method === 'email' ? targetEmail : method === 'phone' ? normalizeInvitePhoneE164(targetPhone || '') || targetPhone : null
+      method === 'email' ? targetEmail : method === 'phone' ? targetPhoneE164 : null
     const checks = await Promise.all([
       consumeRateLimit({ key: `staff-invite:uid:${user.id}`, limit: 30, windowMs: HOUR }),
       consumeRateLimit({ key: `staff-invite:ip:${clientIp(request)}`, limit: 60, windowMs: HOUR }),
@@ -172,7 +162,7 @@ export async function POST(request: NextRequest) {
       tokenHash,
       method,
       targetEmail: method === 'email' ? targetEmail : null,
-      targetPhone: method === 'phone' ? targetPhone : null,
+      targetPhone: method === 'phone' ? targetPhoneE164 : null,
       role: 'staff',
       permissions: normalizePermissions(body?.permissions),
       expiresAt,
@@ -204,28 +194,11 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      if (method === 'phone' && targetPhone) {
-        try {
-          const to = normalizeInvitePhoneE164(targetPhone)
-          if (to) {
-            const eventSnap = await adminDb.collection('events').doc(eventId).get()
-            const eventTitle = eventSnap.exists
-              ? String((eventSnap.data() as any)?.title || (eventSnap.data() as any)?.name || 'an event')
-              : 'an event'
-
-            const message = `Tikèm staff invite: ${eventTitle}. Open in app: ${inviteDeepLink} (or web: ${inviteUrl})`
-            await sendSms({ to, message })
-          }
-        } catch (smsError) {
-          console.error('Failed to send staff invite SMS:', smsError)
-        }
-      }
-
       // If the invited email/phone already belongs to an existing user, also surface the invite
       // in their in-app Notifications so they can accept from there.
       if (method === 'email' || method === 'phone') {
         try {
-          const existingUserId = await resolveExistingUserId({ method, targetEmail, targetPhone })
+          const existingUserId = await resolveExistingUserId({ method, targetEmail, targetPhone: targetPhoneE164 || undefined })
 
           if (existingUserId) {
             const eventSnap = await adminDb.collection('events').doc(eventId).get()
@@ -270,6 +243,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       inviteId: inviteRef.id,
       inviteUrl,
+      targetPhone: targetPhoneE164,
       expiresAt: expiresAt.toDate().toISOString(),
     })
   } catch (err: any) {

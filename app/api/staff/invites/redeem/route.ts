@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { adminDb } from '@/lib/firebase/admin'
-import { getAuthEmailPhone, sha256Hex } from '@/app/api/staff/_utils'
+import { getAuthEmailPhone, normalizeInvitePhoneE164, sha256Hex } from '@/app/api/staff/_utils'
 import { Transaction } from 'firebase-admin/firestore'
 
 export async function POST(request: NextRequest) {
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (method === 'phone') {
-        const targetPhone = invite?.targetPhone ? String(invite.targetPhone) : null
+        const targetPhone = invite?.targetPhone ? normalizeInvitePhoneE164(String(invite.targetPhone)) : null
         if (!authPhone || !targetPhone || authPhone !== targetPhone) {
           throw new Error('Invite phone mismatch')
         }

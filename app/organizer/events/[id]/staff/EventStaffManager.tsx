@@ -187,7 +187,13 @@ export default function EventStaffManager({ eventId }: { eventId: string }) {
       }
 
       const inviteUrl = (json as any)?.inviteUrl as string | undefined
-      if (inviteUrl) {
+      if (method === 'phone' && inviteUrl) {
+        // No SMS provider: WhatsApp (the organizer's own) carries the invite.
+        const to = String((json as any)?.targetPhone || targetPhone).replace(/\D/g, '')
+        const text = encodeURIComponent(`${tx('event_staff.whatsapp_message', { defaultValue: 'Join the team on Tikèm:' })} ${inviteUrl}`)
+        window.open(`https://wa.me/${to}?text=${text}`, '_blank', 'noopener')
+        showToast({ title: tx('event_staff.whatsapp_title', { defaultValue: 'Invite ready' }), message: tx('event_staff.whatsapp_body', { defaultValue: 'Send it from WhatsApp.' }), type: 'success' })
+      } else if (inviteUrl) {
         try {
           await navigator.clipboard.writeText(inviteUrl)
           showToast({ title: 'Invite link copied', message: 'Share it with your staff member.', type: 'success' })
@@ -515,6 +521,7 @@ export default function EventStaffManager({ eventId }: { eventId: string }) {
                 >
                   <option value="link">Link</option>
                   <option value="email">{tx('actions.email')}</option>
+                  <option value="phone">{tx('actions.phone')}</option>
                 </select>
               </div>
 

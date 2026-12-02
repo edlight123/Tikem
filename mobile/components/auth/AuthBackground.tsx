@@ -42,10 +42,12 @@ export function AuthBackground({ children }: { children?: React.ReactNode }) {
           accessibilityIgnoresInvertColors
         />
         {/* Darker at the very top for the close button and wordmark, clear
-            through the faces, then into the canvas well before the form. */}
+            through the faces, then into the canvas well before the form. It is solid by 80% of the
+            band because the keyboard lifts the form (code step, sign-in) up over
+            the photo, and grey text on a bright photo was unreadable (tester 11-29). */}
         <LinearGradient
-          colors={['rgba(10,10,10,0.55)', 'rgba(10,10,10,0.05)', 'rgba(10,10,10,0.35)', T.bg]}
-          locations={[0, 0.3, 0.62, 1]}
+          colors={['rgba(10,10,10,0.55)', 'rgba(10,10,10,0.05)', 'rgba(10,10,10,0.72)', T.bg]}
+          locations={[0, 0.28, 0.55, 0.8]}
           style={StyleSheet.absoluteFill}
         />
       </View>
