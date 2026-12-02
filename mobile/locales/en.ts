@@ -1562,8 +1562,8 @@ export default {
     selectMethod: 'Choose a payment method',
     subtotal: 'Subtotal',
     serviceFee: 'Service fee',
-    serviceFeeNonRefundable: 'Service fee is non-refundable unless the event is cancelled.',
-    cardChargedUsd: "Your card is charged in US dollars at today's rate.",
+    serviceFeeNonRefundable: "Service fee is non-refundable.",
+    cardChargedUsd: "Charged in US dollars.",
     methods: {
       card: 'Credit/Debit Card',
       cardBrands: 'Visa, Mastercard, AmEx',

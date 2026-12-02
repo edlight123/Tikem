@@ -24,6 +24,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleName": "Tikèm",
+        "CFBundleDisplayName": "Tikèm",
         "CFBundleURLTypes": [
           {
             "CFBundleURLSchemes": [

@@ -606,20 +606,9 @@ function PaymentForm({
                 >
                   {t('paymentModal.methods.card')}
                 </Text>
-                <Text
-                  style={[
-                    styles.methodSubtitle,
-                    paymentMethod === 'stripe' && styles.methodSubtitleActive,
-                  ]}
-                >
-                  {cardUnavailable
-                    ? t('paymentModal.methods.cardUnavailable')
-                    : isHaitiEvent
-                      ? t('paymentModal.methods.cardBrandsUsd')
-                      : walletAvailable
-                      ? `${WALLET_NAME} · ${t('paymentModal.methods.cardBrands')}`
-                      : t('paymentModal.methods.cardBrands')}
-                </Text>
+                {cardUnavailable ? (
+                  <Text style={styles.methodSubtitle}>{t('paymentModal.methods.cardUnavailable')}</Text>
+                ) : null}
               </View>
               <View style={styles.methodCheck}>
                 {paymentMethod === 'stripe' && <Check size={18} color={colors.primary} />}
@@ -693,14 +682,6 @@ function PaymentForm({
                 >
                   {t('paymentModal.methods.moncash')}
                 </Text>
-                <Text
-                  style={[
-                    styles.methodSubtitle,
-                    paymentMethod === 'moncash' && styles.methodSubtitleActive,
-                  ]}
-                >
-                  {t('paymentModal.methods.haitiMobileMoney')}
-                </Text>
               </View>
               <View style={styles.methodCheck}>
                 {paymentMethod === 'moncash' && <Check size={18} color={colors.primary} />}
@@ -728,14 +709,6 @@ function PaymentForm({
                 >
                   {t('paymentModal.methods.natcash')}
                 </Text>
-                <Text
-                  style={[
-                    styles.methodSubtitle,
-                    paymentMethod === 'natcash' && styles.methodSubtitleActive,
-                  ]}
-                >
-                  {t('paymentModal.methods.haitiMobileMoney')}
-                </Text>
               </View>
               <View style={styles.methodCheck}>
                 {paymentMethod === 'natcash' && <Check size={18} color={colors.primary} />}
@@ -748,17 +721,6 @@ function PaymentForm({
             card, offers Apple Pay and Link, and handles 3DS once "Pay" is
             tapped. The __DEV__ test-card hint went with it — the sheet shows
             saved and scanned cards of its own. */}
-
-        {/* Mobile Money redirect hint — quiet inline helper text, never a boxed callout */}
-        {(paymentMethod === 'moncash' || paymentMethod === 'natcash') && (
-          <Text style={styles.infoText} numberOfLines={2}>
-            {t('paymentModal.info.redirectPrefix')}
-            {paymentMethod === 'moncash'
-              ? t('paymentModal.methods.moncash')
-              : t('paymentModal.methods.natcash')}
-            {t('paymentModal.info.redirectSuffix')}
-          </Text>
-        )}
 
         {/* Error Message */}
         {error && (
@@ -808,7 +770,7 @@ function PaymentForm({
           <MoneyText amount={orderPricing.total} currency={currency as any} style={styles.totalAmount} splitCode />
         </View>
         {/* Haiti card: the total above is the HTG price; the card is charged in USD. */}
-        {isHaitiEvent && paymentMethod === 'stripe' && (
+        {isHaitiEvent && paymentMethod === 'stripe' && String(currency).toUpperCase() === 'HTG' && (
           <Text style={styles.infoText}>{t('paymentModal.cardChargedUsd')}</Text>
         )}
         {/* USD event paid over MonCash: what MonCash will actually take, in HTG,
