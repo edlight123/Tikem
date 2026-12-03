@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { markStripeVerified } from '@/lib/kyc/identity'
 import { guestRecipientFromOrder } from '@/lib/guest/checkout'
 import {
   claimWebhookEvent,
@@ -314,6 +315,10 @@ export async function POST(request: Request) {
         { ...account, id: account?.id || event.account },
         { eventCreated: Number(event.created) || null }
       )
+      // Stripe's KYC is the identity check (owner, 2026-12-03): a fully verified
+      // account earns the verified badge with no Tikèm ID or selfie.
+      let stripeVerifiedBadge = false
+      if (recorded.recorded) stripeVerifiedBadge = await markStripeVerified(recorded.organizerId)
       await markWebhookEventCompleted({
         provider: 'stripe',
         eventId: event.id,
@@ -322,6 +327,7 @@ export async function POST(request: Request) {
           account: event.account,
           recorded: recorded.recorded,
           reason: recorded.recorded ? null : recorded.reason,
+          stripeVerifiedBadge,
         },
       })
       return NextResponse.json({ received: true, account: { recorded: recorded.recorded } })

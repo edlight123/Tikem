@@ -16,7 +16,7 @@
  */
 import { countrySupport, isComingSoon, normalizeSupportedCountry } from '@/lib/country-support'
 import { getPayoutProfile, getRequiredPayoutProfileIdForEventCountry } from '@/lib/firestore/payout-profiles'
-import { isIdentityVerified } from '@/lib/kyc/identity'
+import { identityBlockedByTikra, isIdentityVerified } from '@/lib/kyc/identity'
 
 export type PublishGateBlockCode =
   | 'coming_soon'
@@ -120,7 +120,12 @@ export async function checkPaidPublishGate(params: {
     return { ok: true, warnings }
   }
 
-  if (!(await isOrganizerVerified(organizerId))) {
+  // Stripe's own KYC is the identity check here (owner, 2026-12-03): no Tikèm
+  // ID or selfie. A completed Stripe account (checked live below) is enough,
+  // so an organizer who is not yet verified is sent to Stripe setup by the
+  // checks that follow. Only a Tikèm decision against them (rejected,
+  // un-verified) still needs Tikèm review.
+  if (!(await isOrganizerVerified(organizerId)) && (await identityBlockedByTikra(organizerId))) {
     return {
       ok: false,
       status: 403,

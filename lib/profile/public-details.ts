@@ -271,7 +271,8 @@ export function buildPersonView(input: {
     identity: {
       full_name: (str(publicDoc?.full_name) || str(userDoc?.full_name) || str(userDoc?.display_name)).slice(0, 120),
       photo_url: photo.startsWith('https://') ? photo : '',
-      is_verified: Boolean(publicDoc?.is_verified ?? userDoc?.is_verified),
+      // The server-owned account is the truth; the public copy can be stale.
+      is_verified: Boolean(userDoc?.is_verified ?? publicDoc?.is_verified),
       joined_at: isoDate(publicDoc?.created_at ?? userDoc?.created_at),
     },
     person: canViewPersonDetails(userDoc, friendship) ? resolvePersonDetails(userDoc) : null,

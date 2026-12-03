@@ -104,19 +104,9 @@ describe('Stripe Connect markets', () => {
     expect(res).toMatchObject({ ok: false, code: 'stripe_connect_required' })
   })
 
-  it('the verified flag alone (no approved request) does not verify', async () => {
+  // Stripe's KYC is the identity check (owner, 2026-12-03): no Tikèm ID or selfie.
+  it('a complete Stripe account is enough: no approved Tikèm request needed', async () => {
     store.delete(`verification_requests/${ORGANIZER}`)
-    store.set(`users/${ORGANIZER}`, { is_verified: true, verification_status: 'approved' })
-
-    const res = await checkPaidPublishGate({
-      organizerId: ORGANIZER,
-      country: 'US',
-      stripe: stripeReturning(GOOD_ACCOUNT),
-    })
-    expect(res).toMatchObject({ ok: false, code: 'verification_required' })
-  })
-
-  it('requires identity verification first', async () => {
     store.set(`users/${ORGANIZER}`, { is_verified: false })
 
     const res = await checkPaidPublishGate({
@@ -124,8 +114,37 @@ describe('Stripe Connect markets', () => {
       country: 'US',
       stripe: stripeReturning(GOOD_ACCOUNT),
     })
+    expect(res).toMatchObject({ ok: true })
+  })
 
+  it('an unverified organizer is sent to Stripe setup, not the ID flow', async () => {
+    store.delete(`verification_requests/${ORGANIZER}`)
+    store.set(`users/${ORGANIZER}`, { is_verified: false })
+    mockGetPayoutProfile.mockResolvedValue(null)
+
+    const res = await checkPaidPublishGate({ organizerId: ORGANIZER, country: 'US' })
+    expect(res).toMatchObject({ ok: false, code: 'stripe_connect_required' })
+  })
+
+  it('a Tikèm decision against the person still blocks, Stripe or not', async () => {
+    store.set(`verification_requests/${ORGANIZER}`, { status: 'rejected' })
+    store.set(`users/${ORGANIZER}`, { is_verified: false })
+
+    const res = await checkPaidPublishGate({
+      organizerId: ORGANIZER,
+      country: 'US',
+      stripe: stripeReturning(GOOD_ACCOUNT),
+    })
     expect(res).toMatchObject({ ok: false, status: 403, code: 'verification_required' })
+
+    store.set(`verification_requests/${ORGANIZER}`, { status: 'approved' })
+    store.set(`users/${ORGANIZER}`, { is_verified: false, verification_revoked: true })
+    const revoked = await checkPaidPublishGate({
+      organizerId: ORGANIZER,
+      country: 'US',
+      stripe: stripeReturning(GOOD_ACCOUNT),
+    })
+    expect(revoked).toMatchObject({ ok: false, code: 'verification_required' })
   })
 
   it('allows publish when onboarding is complete', async () => {

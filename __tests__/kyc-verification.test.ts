@@ -467,3 +467,52 @@ describe('storage.rules — KYC uploads (static)', () => {
     expect(block).toContain("fileName.matches('liveness_[^/]+')")
   })
 })
+
+describe('verified through Stripe (owner, 2026-12-03)', () => {
+  const stripeOk = (id: string, extra: Doc = {}) => {
+    store[`organizers/${id}/payoutProfiles/stripe_connect`] = {
+      stripeAccountId: 'acct_1',
+      stripeAccountStatus: { accountId: 'acct_1', state: 'verified', chargesEnabled: true, payoutsEnabled: true, ...extra },
+    }
+  }
+
+  it('a Stripe-verified account is identity-verified with no Tikèm ID or selfie', async () => {
+    // New accounts are created with is_verified false: that must not block it.
+    store['users/sv1'] = { role: 'organizer', is_verified: false }
+    stripeOk('sv1')
+    expect(await getIdentityStatus('sv1')).toBe('verified')
+  })
+
+  it('needs Stripe fully verified, on the current account', async () => {
+    store['users/sv2'] = { role: 'organizer' }
+    stripeOk('sv2', { state: 'requires_more_info' })
+    expect(await getIdentityStatus('sv2')).toBe('none')
+    stripeOk('sv2', { payoutsEnabled: false })
+    expect(await getIdentityStatus('sv2')).toBe('none')
+    stripeOk('sv2', { accountId: 'acct_old' })
+    expect(await getIdentityStatus('sv2')).toBe('none')
+  })
+
+  it('never overrides a Tikèm decision: a rejected request or an admin un-verify', async () => {
+    store['users/sv3'] = { role: 'organizer' }
+    store['verification_requests/sv3'] = { status: 'rejected' }
+    stripeOk('sv3')
+    expect(await getIdentityStatus('sv3')).toBe('rejected')
+
+    store['users/sv4'] = { role: 'organizer', is_verified: false, verification_revoked: true }
+    stripeOk('sv4')
+    expect(await getIdentityStatus('sv4')).toBe('none')
+
+    store['users/sv5'] = { role: 'organizer' }
+    store['verification_requests/sv5'] = { status: 'changes_requested', revocation: { by: 'admin' } }
+    stripeOk('sv5')
+    expect(await getIdentityStatus('sv5')).toBe('changes_requested')
+  })
+
+  it('a "changes requested" on an old ID submission does not block Stripe', async () => {
+    store['users/sv6'] = { role: 'organizer', is_verified: false, verification_status: 'changes_requested' }
+    store['verification_requests/sv6'] = { status: 'changes_requested' }
+    stripeOk('sv6')
+    expect(await getIdentityStatus('sv6')).toBe('verified')
+  })
+})

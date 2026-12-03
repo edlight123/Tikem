@@ -195,6 +195,8 @@ service cloud.firestore {
             || request.resource.data.email == request.auth.token.email)
         && (request.resource.data.is_verified == false || !(request.resource.data.keys().hasAny(['is_verified'])))
         && (request.resource.data.verification_status == 'none' || !(request.resource.data.keys().hasAny(['verification_status'])))
+        // An admin's un-verify marker (lib/kyc/identity stripeBlocked): server only.
+        && !(request.resource.data.keys().hasAny(['verification_revoked']))
         // Moderation and reputation are server-owned from the first write, not
         // only on update: a profile created with its own rating, status or
         // can_create_events (or a pre-cleared ban) would keep them forever,
@@ -210,6 +212,7 @@ service cloud.firestore {
         && request.resource.data.get('role', null) == resource.data.get('role', null)
         && request.resource.data.get('is_verified', null) == resource.data.get('is_verified', null)
         && request.resource.data.get('verification_status', null) == resource.data.get('verification_status', null)
+        && request.resource.data.get('verification_revoked', null) == resource.data.get('verification_revoked', null)
         && (request.resource.data.get('email', null) == resource.data.get('email', null)
             || request.resource.data.get('email', null) == request.auth.token.email)
         // Moderation and reputation are server-owned (admin ban / disable

@@ -931,7 +931,13 @@
       }
     },
     "payments_not_configured": "Payments are not configured on this deployment.",
-    "onboarding_failed": "Something went wrong starting onboarding. Pull back and retry."
+    "onboarding_failed": "Something went wrong starting onboarding. Pull back and retry.",
+    "intro": "A few minutes, once. After this, your ticket sales are paid into your bank.",
+    "point_verify": "Confirm who you are and who receives the money",
+    "point_bank": "Add the bank account your ticket sales are paid into",
+    "point_private": "Stripe keeps your ID and bank details. Tikèm never sees them.",
+    "no_account": "Your payout account hasn’t been created yet. Go back and tap “Set up payouts” first.",
+    "secured": "Secured by Stripe, the payments partner Tikèm uses for tickets."
   },
   "event_earnings": {
     "no_earnings_yet": "No Earnings Yet",

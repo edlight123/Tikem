@@ -931,7 +931,13 @@
       }
     },
     "payments_not_configured": "Les paiements ne sont pas configurés sur ce déploiement.",
-    "onboarding_failed": "Une erreur est survenue au démarrage de l'inscription. Revenez en arrière et réessayez."
+    "onboarding_failed": "Une erreur est survenue au démarrage de l'inscription. Revenez en arrière et réessayez.",
+    "intro": "Quelques minutes, une seule fois. Ensuite, vos ventes de billets sont versées sur votre compte bancaire.",
+    "point_verify": "Confirmez qui vous êtes et qui reçoit l’argent",
+    "point_bank": "Ajoutez le compte bancaire qui reçoit vos ventes de billets",
+    "point_private": "Stripe conserve votre pièce d’identité et vos coordonnées bancaires. Tikèm ne les voit jamais.",
+    "no_account": "Votre compte de versement n’est pas encore créé. Revenez en arrière et touchez « Configurer les versements ».",
+    "secured": "Sécurisé par Stripe, le partenaire de paiement de Tikèm pour les billets."
   },
   "event_earnings": {
     "no_earnings_yet": "Aucun revenu pour l'instant",

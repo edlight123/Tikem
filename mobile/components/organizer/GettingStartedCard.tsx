@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { getDeviceLocationInfo } from '../../utils/deviceLocation';
 import { StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +23,12 @@ type Steps = {
   publish: boolean;
   /** Identity submitted (pending review) or approved. Needed before a payout, never before publishing. */
   verify: boolean;
+  /**
+   * Haiti organizers only: Tikèm reviews their ID (MonCash and bank payouts).
+   * Elsewhere Stripe's payout setup verifies the organizer (owner, 2026-12-03),
+   * so there is no separate step and `verify` counts as done.
+   */
+  verifyNeeded?: boolean;
   payouts: boolean;
   team: boolean;
 };
@@ -97,10 +104,22 @@ export default function GettingStartedCard() {
           const verifyStatus = String(verification?.status || '');
 
           const mm = haiti?.profile?.mobileMoneyDetails;
+          const statedCountry = String((userProfile as any)?.default_country || '').toUpperCase();
+          let deviceCountry = '';
+          try {
+            const d = getDeviceLocationInfo();
+            deviceCountry = d.isSupported ? String(d.country || '').toUpperCase() : '';
+          } catch {}
+          const verifyNeeded =
+            Boolean(mm && (mm.phoneNumber || mm.accountName)) ||
+            (bank?.destinations || []).length > 0 ||
+            (!stripe?.connected && (statedCountry || deviceCountry || 'HT') === 'HT');
           const next: Steps = {
             create: events.length > 0,
             publish: events.some((e) => e.is_published),
+            verifyNeeded,
             verify:
+              !verifyNeeded ||
               verifyStatus === 'approved' ||
               verifyStatus === 'pending' ||
               verifyStatus === 'in_review' ||
@@ -161,14 +180,15 @@ export default function GettingStartedCard() {
       label: t('gettingStarted.publish'),
       onPress: () => navigation.navigate('Main', { screen: 'MyEvents' }),
     },
-    {
+    // Haiti only: elsewhere Stripe's payout setup verifies the organizer.
+    ...(steps.verifyNeeded === false ? [] : [{
       // Not a gate: publishing never waits on it. It is what the first
       // payout needs, so new organizers hear about it here, early.
       key: 'verify',
       done: !!steps.verify,
       label: t('gettingStarted.verify'),
       onPress: () => navigation.navigate('OrganizerVerification'),
-    },
+    }]),
     {
       key: 'payouts',
       done: steps.payouts,

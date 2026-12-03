@@ -101,6 +101,8 @@ export async function POST(request: NextRequest) {
         const mirror = { is_verified: approved, verification_status: normalizedStatus, updated_at: new Date().toISOString() }
         tx.set(adminDb.collection('users').doc(subjectId), mirror, { merge: true })
         tx.set(adminDb.collection('organizers').doc(subjectId), mirror, { merge: true })
+        // The public copy others read for the badge (person and organizer pages).
+        tx.set(adminDb.collection('public_profiles').doc(subjectId), { is_verified: approved }, { merge: true })
         return data
       })
     } catch (txError: any) {
