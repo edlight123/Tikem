@@ -418,20 +418,18 @@ export default function TieredTicketSelector({
         : Math.min(10, tierMaxPerOrder(tier as any) ?? Infinity);
     const newQty = Math.max(0, Math.min(currentQty + delta, available, cap));
 
-    // Buyers can mix paid ticket types (2 VIP + 1 General Admission): every
-    // checkout rail takes the whole cart as `tiers[]`. This used to wipe the
-    // other tiers on every "+", so tapping VIP reset GA and back, which a tester
-    // reported as the two rows swapping. Free tiers stay exclusive, because a
-    // free claim issues one tier, once per buyer: picking a free tier clears the
-    // rest of the cart, and picking a paid tier clears any free one.
-    const tierIsFree = isFreeTier(tier);
+    // Buyers can mix several types: free with free (each held to its own limit
+    // above) and paid with paid. Free, paid and pay-at-the-door spots stay apart:
+    // they are separate orders, so picking one kind clears the others.
+    const kindOf = (t: typeof tier) => (isDoorTier(t as any) ? 'door' : isFreeTier(t) ? 'free' : 'paid');
+    const tierKind = kindOf(tier);
     setCartNotice(null);
     setTierQuantities(prev => {
       const next: TierQuantity = { ...prev };
       if (delta > 0) {
         for (const other of tiers) {
           if (other.id === tierId) continue;
-          if (tierIsFree || isFreeTier(other)) delete next[other.id];
+          if (kindOf(other) !== tierKind) delete next[other.id];
         }
       }
       next[tierId] = newQty;
@@ -459,10 +457,9 @@ export default function TieredTicketSelector({
     // The fixed part of the service fee is per PAID ticket.
     const paidQuantity = lines.reduce((sum, l) => sum + (l.tier.price > 0 ? l.quantity : 0), 0);
 
-    // A free claim issues a single tier, so a mixed cart that a 100%-off code
-    // takes to zero can't go down that path. Free tiers are already exclusive
-    // (see updateTierQuantity); this only catches the promo case.
-    if (finalPrice <= 0 && lines.length > 1) {
+    // Several FREE types go down the free-claim path together. A mixed cart that a
+    // 100%-off code takes to zero can't: only the promo case is refused here.
+    if (finalPrice <= 0 && lines.length > 1 && grossPrice > 0) {
       setCartNotice(t('ticketSelector.mixedFreeBody'));
       return;
     }

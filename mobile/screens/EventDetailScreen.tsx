@@ -1653,6 +1653,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
         // `selectedTierId` is only ever set by the tier selector, where the buyer
         // already chose a quantity — don't ask a second time in that case.
         lockedQuantity={selectedTierId ? ticketQuantity : undefined}
+        selections={selectedTierId && selectedLines.length > 1 ? selectedLines : undefined}
         // Only meaningful with an explicit tier — the server refuses a promo it
         // would have to guess a tier for.
         promoCode={selectedTierId ? promoCode : undefined}

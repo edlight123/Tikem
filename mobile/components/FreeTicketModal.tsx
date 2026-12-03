@@ -58,6 +58,8 @@ interface FreeTicketModalProps {
    * against.
    */
   lockedQuantity?: number;
+  /** Every free type the guest picked (2 or more); sent as one claim. */
+  selections?: { tierId: string; quantity: number }[];
   /**
    * Promo code the buyer applied in the tier selector (raw code or promo doc id).
    * Forwarded so the SERVER can re-validate it and decide whether the order really
@@ -118,6 +120,7 @@ export default function FreeTicketModal({
   tierId,
   tierName,
   lockedQuantity,
+  selections,
   promoCode,
   refCode,
   attribution,
@@ -294,6 +297,8 @@ export default function FreeTicketModal({
           body: JSON.stringify({
             eventId,
             quantity: claimQuantity,
+            // Several free types picked together (Women + Children): one all-or-nothing claim.
+            ...(selections && selections.length > 1 ? { selections } : {}),
             ...(tierId ? { tierId } : {}),
             // Routing hint only: the server re-resolves this code against the
             // event's own promo docs and recomputes the discount before it agrees
