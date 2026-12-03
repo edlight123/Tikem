@@ -16,6 +16,7 @@ import Navbar from '@/components/Navbar'
 import MobileNavWrapper from '@/components/MobileNavWrapper'
 import GuestAccountOffer from './GuestAccountOffer'
 import RefundRequestAction from '@/components/tickets/RefundRequestAction'
+import CancelTicketAction from '@/components/tickets/CancelTicketAction'
 import TicketAddOns from '@/components/tickets/TicketAddOns'
 import { StatusChip } from '@/components/ui/kit'
 import { Ticket } from 'lucide-react'
@@ -228,7 +229,11 @@ export default async function GuestTicketsPage({
                     className="mt-4 w-full text-left"
                   />
                   {/* Authorised by this link's token on the server, never by the id alone. */}
-                  <div className="mt-5 w-full">
+                  <div className="mt-5 w-full space-y-3">
+                    {/* Give the ticket back (free tickets, or paid ones under the refund policy). */}
+                    {!ticket.checked_in && !ticket.checked_in_at && (
+                      <CancelTicketAction ticketId={String(ticket.id)} timeZone={event?.timezone ?? null} guestToken={decodeURIComponent(token)} />
+                    )}
                     <RefundRequestAction
                       ticketId={String(ticket.id)}
                       refundStatus={ticket.refund_status ? String(ticket.refund_status) : null}

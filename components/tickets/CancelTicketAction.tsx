@@ -38,7 +38,7 @@ function formatMoneyForLang(amount: number, currency: string, lang: string): str
 
 const PRIMARY_BTN = 'rounded-lg bg-red-500/90 font-bold text-white transition-colors hover:bg-red-500 disabled:opacity-50'
 
-export default function CancelTicketAction({ ticketId, timeZone }: { ticketId: string; timeZone?: string | null }) {
+export default function CancelTicketAction({ ticketId, timeZone, guestToken }: { ticketId: string; timeZone?: string | null; /** A guest's signed order token: cancels without an account. */ guestToken?: string }) {
   const { t, i18n } = useTranslation('tickets')
   const router = useRouter()
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -53,7 +53,7 @@ export default function CancelTicketAction({ ticketId, timeZone }: { ticketId: s
 
   useEffect(() => {
     let live = true
-    fetch(`/api/tickets/${encodeURIComponent(ticketId)}/cancel`, { cache: 'no-store' })
+    fetch(`/api/tickets/${encodeURIComponent(ticketId)}/cancel${guestToken ? `?guestToken=${encodeURIComponent(guestToken)}` : ''}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((q) => live && setQuote(q))
       .catch(() => live && setQuote(null))
@@ -81,7 +81,7 @@ export default function CancelTicketAction({ ticketId, timeZone }: { ticketId: s
       const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expectedAmount: paid ? paid.amount : null }),
+        body: JSON.stringify({ expectedAmount: paid ? paid.amount : null, ...(guestToken ? { guestToken } : {}) }),
       })
       const body = await res.json().catch(() => ({}))
       if (res.ok && body.ok) {

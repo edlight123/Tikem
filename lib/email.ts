@@ -290,6 +290,12 @@ export function getTicketConfirmationEmail(params: {
   /** Buyer-facing note under the button (e.g. "this link is yours — keep it"). */
   ticketsUrlNote?: string
   walletUrl?: string
+  /** "Add to calendar" link (lib/tickets/calendar-link). */
+  calendarUrl?: string
+  /** Where the holder can cancel: a guest's signed ticket page, or the ticket page for an account. */
+  cancelUrl?: string
+  /** An account order of several tickets: the email carries the first QR, the rest are on the tickets page. */
+  allTicketsCount?: number
   /** The host approved the guest's request (approval lists): status "Approved" + a line saying so. */
   approved?: boolean
   /** Add-ons bought with the order (lib/addons/addOns.ts), already labelled: "T-shirt (M) × 2". */
@@ -328,6 +334,9 @@ export function getTicketConfirmationEmail(params: {
       guest: 'Guest',
       followLine: 'New events, lineups and ticket drops, first on Instagram.',
       follow: 'Follow on Instagram',
+      calendar: 'Add to calendar',
+      cancel: "Can't make it? Cancel your ticket",
+      allTickets: (n: number) => `This email shows your first ticket. All ${n} of your tickets are on your tickets page.`,
     },
     fr: {
       addOns: 'vos extras',
@@ -351,6 +360,9 @@ export function getTicketConfirmationEmail(params: {
       guest: 'Invité',
       followLine: 'Nouveaux événements, line-ups et billets en avant-première sur Instagram.',
       follow: 'Suivre sur Instagram',
+      calendar: 'Ajouter au calendrier',
+      cancel: 'Vous ne pouvez pas venir ? Annulez votre billet',
+      allTickets: (n: number) => `Cet e-mail montre votre premier billet. Vos ${n} billets sont sur votre page Billets.`,
     },
     ht: {
       addOns: 'ekstra ou yo',
@@ -374,6 +386,9 @@ export function getTicketConfirmationEmail(params: {
       guest: 'Envite',
       followLine: 'Nouvo evènman, lineup ak tikè yo, an premye sou Instagram.',
       follow: 'Swiv nou sou Instagram',
+      calendar: 'Mete l nan kalandriye',
+      cancel: 'Ou pa ka vini? Anile tikè ou',
+      allTickets: (n: number) => `Imèl sa a montre premye tikè ou. Tout ${n} tikè ou yo sou paj Tikè ou.`,
     },
   })
   const base = appUrl()
@@ -432,6 +447,11 @@ export function getTicketConfirmationEmail(params: {
       button(t.view, ticketsUrl),
       params.ticketsUrlNote ? `<div style="margin:12px 0 0;text-align:center;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#6B6B6B;">${escapeHtml(params.ticketsUrlNote)}</div>` : '',
       params.walletUrl ? textLink(t.wallet, params.walletUrl) : '',
+      params.calendarUrl ? textLink(t.calendar, params.calendarUrl) : '',
+      params.cancelUrl ? textLink(t.cancel, params.cancelUrl) : '',
+      !params.ticketsUrlNote && params.allTicketsCount && params.allTicketsCount > 1
+        ? `<div style="margin:12px 0 0;text-align:center;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#6B6B6B;">${escapeHtml(t.allTickets(params.allTicketsCount))}</div>`
+        : '',
       ...(params.addOns && params.addOns.length > 0
         ? [gap(32), serifHeading(t.addOns), lines([...params.addOns, t.addOnsNote])]
         : []),

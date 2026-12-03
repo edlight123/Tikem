@@ -410,6 +410,27 @@ function PaymentForm({
       // Success is announced by the caller (EventDetail.handlePaymentSuccess),
       // which shows the single success Alert and routes to Tickets. Firing our
       // own Alert here would double up, so we just hand off and close.
+      // Confirm the order with the server, like the website does: if the event sold out while the
+      // buyer was paying, the server refunds the payment and answers 409. Never celebrate that.
+      // Any other failure is fine: the payment webhook finishes the order.
+      if (paymentIntentId) {
+        try {
+          await backendJson('/api/tickets/create-from-payment', {
+            method: 'POST',
+            body: JSON.stringify({ paymentIntentId, clientSecret: data.clientSecret }),
+          });
+        } catch (confirmErr: any) {
+          if (Number(confirmErr?.status || confirmErr?.payload?.status || 0) === 409) {
+            const key = 'paymentModal.errors.soldOutRefunded';
+            setError(
+              t(key) === key
+                ? 'These tickets sold out while you were paying. Your payment is being refunded in full.'
+                : t(key)
+            );
+            return;
+          }
+        }
+      }
       onSuccess('stripe', paymentIntentId);
       onClose();
     } catch (err: any) {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
+import { getGuestOrderByToken } from '@/lib/guest/identity'
 import {
   loadSelfCancelContext,
   ownsTicket,
@@ -23,6 +24,21 @@ export const dynamic = 'force-dynamic'
  * Only the holder (attendee_id / user_id), signed in on the web or the app.
  * "Not yours" and "missing" are the same 404, so ids can't be probed.
  */
+
+/**
+ * Who is cancelling: the signed-in holder, or a GUEST presenting their signed order link
+ * (`guestToken`, the same bearer token the ticket page and the confirmation email carry).
+ * A guest may only cancel a ticket their own order lists and still holds.
+ */
+async function actorFor(ticketId: string, guestToken: unknown): Promise<{ userId: string } | null> {
+  const { user } = await requireAuth().catch(() => ({ user: null as any }))
+  if (user?.id) return { userId: user.id }
+  const token = typeof guestToken === 'string' ? guestToken.trim() : ''
+  if (!token) return null
+  const order = await getGuestOrderByToken(token).catch(() => null)
+  if (!order?.guestId || !order.ticketIds.includes(ticketId)) return null
+  return { userId: order.guestId }
+}
 
 function quoteBody(q: SelfCancelQuote) {
   if (!q.ok) return { ok: false, code: q.code }
@@ -50,12 +66,12 @@ const REFUSAL_STATUS: Record<string, number> = {
   failed: 502,
 }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await requireAuth()
-  if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const actor = await actorFor(String(id || ''), new URL(req.url).searchParams.get('guestToken'))
+  if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const ctx = await loadSelfCancelContext(String(id || ''))
-  if (!ctx.ticket || !ownsTicket(ctx.ticket, user.id)) {
+  if (!ctx.ticket || !ownsTicket(ctx.ticket, actor.userId)) {
     return NextResponse.json({ ok: false, code: 'not_found' }, { status: 404 })
   }
   const quote = quoteSelfCancel(ctx.ticket, ctx.event, { nowMs: Date.now() })
@@ -64,17 +80,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { user, error } = await requireAuth()
-    if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { id } = await params
     const body: any = await req.json().catch(() => ({}))
+    const actor = await actorFor(String(id || ''), body?.guestToken)
+    if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const raw = body?.expectedAmount
     const expectedAmount = raw === null || raw === undefined || raw === '' ? null : Number(raw)
     if (expectedAmount !== null && (!Number.isFinite(expectedAmount) || expectedAmount < 0)) {
       return NextResponse.json({ ok: false, code: 'invalid_amount' }, { status: 400 })
     }
 
-    const res = await selfCancelTicket({ ticketId: String(id || ''), userId: user.id, expectedAmount })
+    const res = await selfCancelTicket({ ticketId: String(id || ''), userId: actor.userId, expectedAmount })
     if (res.ok) {
       return NextResponse.json({ ok: true, outcome: res.outcome, amount: res.amount, currency: res.currency })
     }
