@@ -605,8 +605,32 @@ export function computeEventAvailability(input: EventAvailabilityInput): EventAv
     if (isRefundedTicket(ticket)) {
       if (!isStripeConnectTicket(ticket)) {
         grossMinor += price
-        refundedMinor += ticketRefundedFaceMinor(ticket, eventCurrencyCode)
+        const refundedFace = ticketRefundedFaceMinor(ticket, eventCurrencyCode)
+        refundedMinor += refundedFace
         keepRetainedFee(ticket, id, price)
+        // A partial or zero refund (a self-cancel under the organizer's policy,
+        // or an admin partial refund) leaves part of the sale with the
+        // organizer. That kept share is theirs to be paid, so it joins the live
+        // basis like any sale; the platform fee applies to it unless the
+        // retained fee was already charged on the full price above.
+        const kept = Math.max(0, price - refundedFace)
+        if (kept > 0) {
+          const order = orderFor(orderKeyOf(ticket, id), ticket)
+          order.grossMinor += kept
+          order.count += 1
+          const feeAlreadyCharged = refundRetainsFee(ticket) && ticketIncidence(ticket) === 'organizer'
+          if (!feeAlreadyCharged) {
+            order.feeGrossMinor += kept
+            order.feeCount += 1
+          }
+          // Already paid in a legacy batch (no per-event amounts): the same
+          // reservation as a live ticket, so the kept share is never paid twice.
+          if (legacyBatchTickets.has(id)) {
+            order.legacyGrossMinor += kept
+            order.legacyCount += 1
+          }
+          if (!reservedTicketIds.has(id)) unpaid.push({ id, at: ticketPurchasedAt(ticket) })
+        }
       }
       continue
     }

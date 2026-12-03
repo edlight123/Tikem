@@ -203,6 +203,30 @@ describe('live statuses and refunds', () => {
     expect(partial.refundedMinor).toBe(40_000)
   })
 
+  it('a partial or zero refund leaves the kept share in the organizer\'s net', () => {
+    const full = run({ tickets: [ticket(1_000)] })
+    // Self-cancel under a 0% policy: nothing back, the organizer keeps the whole sale.
+    const zero = run({ tickets: [ticket(1_000, { status: 'refunded', refund_status: 'approved', refund_amount: 0, refund_currency: 'HTG', refund_face_amount: 0, refund_source: 'attendee_cancel' })] })
+    expect(zero.refundedMinor).toBe(0)
+    expect(zero.netMinor).toBe(full.netMinor)
+    // 50% back: the organizer keeps the other half, less the fee on it.
+    const half = run({ tickets: [ticket(1_000, { status: 'refunded', refund_status: 'approved', refund_amount: 500, refund_currency: 'HTG', refund_face_amount: 500 })] })
+    const halfSale = run({ tickets: [ticket(500)] })
+    expect(half.refundedMinor).toBe(50_000)
+    expect(half.netMinor).toBe(halfSale.netMinor)
+    // A full refund still leaves nothing.
+    const all = run({ tickets: [ticket(1_000, { status: 'refunded', refund_status: 'approved', refund_amount: 1_000, refund_currency: 'HTG', refund_face_amount: 1_000 })] })
+    expect(all.netMinor).toBeLessThanOrEqual(0)
+  })
+
+  it('a kept share already paid in a legacy batch is reserved, never paid twice', () => {
+    const paidThenHalfRefunded = ticket(1_000, { id: 'paid', status: 'refunded', refund_status: 'approved', refund_amount: 500, refund_currency: 'HTG', refund_face_amount: 500 })
+    const a = run({ tickets: [paidThenHalfRefunded], batchPayouts: [{ id: 'po1', status: 'paid', ticketIds: ['paid'] }] })
+    expect(a.batchReservedMinor).toBe(45_000)
+    expect(a.availableNowMinor).toBe(0)
+    expect(a.unpaidTicketIds).toEqual([])
+  })
+
   it('refund_status approved alone (status still valid) is treated as refunded', () => {
     const a = run({ tickets: [ticket(1_000, { refund_status: 'approved' })] })
     expect(a.netMinor).toBe(0)
