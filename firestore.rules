@@ -312,7 +312,9 @@ service cloud.firestore {
         // only on update: a profile created with its own rating, status or
         // can_create_events (or a pre-cleared ban) would keep them forever,
         // since update only forbids CHANGING them.
-        && !(request.resource.data.keys().hasAny(['rating', 'status', 'can_create_events', 'banned_at', 'banned_by']));
+        && !(request.resource.data.keys().hasAny(['rating', 'status', 'can_create_events', 'banned_at', 'banned_by']))
+        // Kept out of public search (review / test accounts, lib/search/hidden-accounts): admin-only.
+        && !(request.resource.data.keys().hasAny(['hidden_from_search', 'hidden_from_search_at']));
 
       // Update: users may update profile fields but cannot change role/verification.
       allow update: if isOwner(userId)
@@ -333,6 +335,9 @@ service cloud.firestore {
         && request.resource.data.get('banned_at', null) == resource.data.get('banned_at', null)
         && request.resource.data.get('banned_by', null) == resource.data.get('banned_by', null)
         && request.resource.data.get('rating', null) == resource.data.get('rating', null)
+        // Kept out of public search (review / test accounts, lib/search/hidden-accounts): admin-only.
+        && request.resource.data.get('hidden_from_search', null) == resource.data.get('hidden_from_search', null)
+        && request.resource.data.get('hidden_from_search_at', null) == resource.data.get('hidden_from_search_at', null)
         // Notification switches (preference centre, app + web): a changed
         // value must be a boolean. Only the owner reaches this rule at all,
         // so nobody else can write someone's preferences.

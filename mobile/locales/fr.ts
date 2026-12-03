@@ -1021,6 +1021,7 @@ export default {
     scopeCountry: 'PARTOUT {country}',
     eventCount: 'événement',
     eventsCount: 'événements',
+    organizationLabel: 'Organisation',
   },
   tickets: {
     changeNotice: {

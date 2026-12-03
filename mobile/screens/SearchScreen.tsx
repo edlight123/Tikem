@@ -431,7 +431,11 @@ export default function SearchScreen({ navigation }: any) {
                       org.name,
                       org.photo,
                       org.verified,
-                      `${org.count} ${org.count === 1 ? t('search.eventCount') : t('search.eventsCount')}`,
+                      // No event count here (Tikra TestFlight 2026-11-27: "Tikra
+                      // Community · 55 events" while its profile said 91). The
+                      // row only knows the events this phone loaded, not the
+                      // profile's own numbers; the profile says how many.
+                      t('search.organizationLabel'),
                       Building2,
                       () => goProfile(org.id)
                     )

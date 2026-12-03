@@ -990,6 +990,7 @@ export default {
     scopeCountry: 'NAN TOUT {country}',
     eventCount: 'evènman',
     eventsCount: 'evènman',
+    organizationLabel: 'Òganizasyon',
   },
   tickets: {
     changeNotice: {

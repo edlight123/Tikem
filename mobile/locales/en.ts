@@ -1401,6 +1401,7 @@ export default {
     scopeCountry: 'ACROSS {country}',
     eventCount: 'event',
     eventsCount: 'events',
+    organizationLabel: 'Organization',
   },
   tickets: {
     changeNotice: {
