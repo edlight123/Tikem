@@ -1,5 +1,6 @@
 import { requireEventPage } from '../../_lib/orgPage'
 import { adminDb } from '@/lib/firebase/admin'
+import { displayTotalTickets } from '@/lib/events/capacityTotal'
 import { isAdmin } from '@/lib/admin'
 import { EventCommandCenter } from './EventCommandCenter'
 import { normalizeCurrency } from '@/lib/money'
@@ -127,7 +128,8 @@ export default async function EventCommandCenterPage({ params }: { params: Promi
 
   const stats = {
     ticketsSold,
-    capacity: eventData.total_tickets || 0,
+    // The event-wide cap across ticket types wins (lib/events/capacityTotal.ts): "x / 100".
+    capacity: displayTotalTickets(eventData),
     revenueCents,
     revenueByCurrencyCents,
     currency: eventCurrency,

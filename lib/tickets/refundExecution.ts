@@ -18,6 +18,8 @@ import {
 import { reversePromoterSaleForTicket } from '@/lib/promoters'
 import { syncEventDeficitAfterRefund } from '@/lib/payouts/organizer-debt'
 import { returnSeatForRefundedTicket } from '@/lib/tickets/seatReturn'
+import { organizerShareChargedMinor, reversalTicketFields, reverseOrganizerShare } from '@/lib/tickets/transferReversal'
+import { selfCancelTerms, storedSelfCancelTerms, type SelfCancelTerms } from '@/lib/tickets/selfCancelTerms'
 import {
   notifyAdminsOfQueuedRefunds,
   notifyAdminsOfRefundReview,
@@ -44,11 +46,14 @@ import {
  *      is refunded, refund_pending, or already processing/approved/manual, so a
  *      second caller (double tap, a re-run of cancellation) gets `skipped`.
  *   2. MOVE MONEY:
- *      - card: Stripe refund in the CHARGED currency, with reverse_transfer +
- *        refund_application_fee for a destination charge, and an idempotency key
- *        per ticket so a retry can't issue a second refund
- *      - mobile money: the ticket is voided and the payout is queued in
- *        manual_refund_queue, in the same batch so neither can exist alone
+ *      - card: Stripe refund in the CHARGED currency, with an idempotency key
+ *        per ticket so a retry can't issue a second refund. On a destination
+ *        charge, a refund of the whole charge (fee included) sends
+ *        reverse_transfer + refund_application_fee; a refund that keeps
+ *        Tikèm's fee sends neither and then reverses the organizer's EXACT
+ *        share (lib/tickets/transferReversal.ts)
+ *      - manual (no refund API): the ticket is voided and the payout is queued
+ *        in manual_refund_queue, in the same batch so neither can exist alone
  *   3. On failure, either release the claim (the organizer can retry) or hold
  *      the ticket void with `refund_status: 'failed'` (cancellation — a ticket
  *      for a dead event must not scan while its money is being chased).
@@ -97,8 +102,11 @@ import {
  * - event_changed     the organizer/admin refunds because the event changed
  *                     (date, venue, lineup): the service fee goes back too
  * - event_cancelled   event cancellation: the whole charge goes back
+ * - attendee_cancel   the holder cancelled their own ticket under the refund
+ *                     policy they bought under (lib/tickets/selfCancel.ts):
+ *                     the policy's share of the ticket price (Tikèm's fee kept)
  */
-export type RefundReason = 'organizer_refund' | 'event_cancelled' | 'event_changed'
+export type RefundReason = 'organizer_refund' | 'event_cancelled' | 'event_changed' | 'attendee_cancel'
 
 /**
  * Parse a STORED or ADMIN-supplied refund reason; anything unknown is a plain
@@ -109,6 +117,7 @@ export function parseRefundReason(raw: unknown): RefundReason {
   const r = String(raw ?? '').toLowerCase().trim()
   if (r === 'event_changed' || r === 'changed') return 'event_changed'
   if (r === 'event_cancelled' || r === 'cancelled' || r === 'canceled') return 'event_cancelled'
+  if (r === 'attendee_cancel') return 'attendee_cancel'
   return 'organizer_refund'
 }
 
@@ -218,6 +227,19 @@ export type RefundTicketOptions = {
    * without adminApprovedShortfall. Organizer and buyer routes never set it.
    */
   includeServiceFee?: boolean
+  /**
+   * A holder cancelling their own ticket (lib/tickets/selfCancel.ts, reason
+   * 'attendee_cancel'). The amount is decided INSIDE the claim transaction from
+   * the ticket it reads (selfCancelTerms), stamped on the ticket as
+   * `self_cancel_terms`, and is what Stripe is asked for. A figure different
+   * from `expectedAmount` (the quote the holder confirmed) aborts the claim with
+   * 'quote_changed' and writes nothing: a holder is never refunded less than
+   * they agreed to. An admin approving a review of it later re-uses the stamp.
+   */
+  selfCancel?: {
+    percent: number
+    expectedAmount?: number | null
+  }
 }
 
 export type RefundSkipReason = RefundIneligibleReason | 'checked_in'
@@ -435,10 +457,38 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
     }
   }
 
+  // A self-cancellation's amount, decided from the ticket the claim reads.
+  // Throws 'quote_changed' (the transaction writes nothing) when it is not the
+  // figure the holder confirmed, or when nothing is left to refund.
+  const selfCancelTermsForClaim = (data: Record<string, any>, decidedPlan: Eligible): SelfCancelTerms | null => {
+    if (options.selfCancel) {
+      const t = selfCancelTerms({
+        ticket: data,
+        base: decidedPlan.amount,
+        currency: decidedPlan.currency,
+        percent: options.selfCancel.percent,
+      })
+      const expected = options.selfCancel.expectedAmount
+      if (t.amount <= 0 || (typeof expected === 'number' && Math.abs(t.amount - expected) > 0.005)) {
+        throw new Error('quote_changed')
+      }
+      return t
+    }
+    // An admin approving a held self-cancellation executes the stamped terms.
+    if (reason === 'attendee_cancel') {
+      const stored = storedSelfCancelTerms(data.self_cancel_terms)
+      if (stored && stored.currency === decidedPlan.currency && stored.amount > 0 && stored.amount <= decidedPlan.amount) {
+        return stored
+      }
+    }
+    return null
+  }
+
   // 1. Claim.
   let ticket: Record<string, any> = {}
   let plan: RefundPlan
   let needsReview = false
+  let terms: SelfCancelTerms | null = null
   let review: { coverage: RefundCoverage | null; error: string | null; reason: RefundReviewReason } | null = null
   try {
     const claimed = await adminDb.runTransaction(async (tx: any) => {
@@ -448,6 +498,9 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         return { data, checkedIn: true as const }
       }
       const decided = planForClaim(data, cancellation, Boolean(approvedBy), includeServiceFee)
+      const terms = decided.plan.eligible ? selfCancelTermsForClaim(data, decided.plan) : null
+      if (terms && decided.plan.eligible) decided.plan = { ...decided.plan, amount: terms.amount }
+      const termsFields = terms ? { self_cancel_terms: terms } : {}
       const wasAdminReview = isAdminReview(data)
       if (
         manualApproval &&
@@ -463,6 +516,7 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
           plan: { eligible: false, reason: 'refund_in_progress' } as RefundPlan,
           needsReview: false,
           reviewNeeded: false,
+          terms: null,
           coverage: null,
           reviewReason: HAITI_MANUAL_APPROVAL as RefundReviewReason,
         }
@@ -509,6 +563,7 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
             refund_review_reason: reviewReason,
             refund_fee_policy: feePolicy,
             ...reasonFields,
+            ...termsFields,
             updated_at: nowIso,
           },
           { merge: true }
@@ -560,6 +615,7 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
             refund_claimed_at: nowIso,
             refund_claimed_by: actorId,
             refund_fee_policy: feePolicy,
+            ...termsFields,
             ...(approvedBy
               ? { refund_shortfall_approved_by: approvedBy, refund_shortfall_approved_at: nowIso }
               : {}),
@@ -577,12 +633,13 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         }
       }
       if (coverage) delete coverage.ledger
-      return { data, checkedIn: false as const, ...decided, reviewNeeded, coverage, reviewReason }
+      return { data, checkedIn: false as const, ...decided, terms, reviewNeeded, coverage, reviewReason }
     })
     if (claimed.checkedIn) return { outcome: 'skipped', ticketId, ticket: claimed.data, reason: 'checked_in' }
     ticket = claimed.data
     plan = claimed.plan
     needsReview = claimed.needsReview
+    terms = claimed.terms
     if (claimed.reviewNeeded) {
       review = { coverage: claimed.coverage, error: gate?.error ?? null, reason: claimed.reviewReason }
     }
@@ -620,18 +677,39 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
   if (!plan.eligible) return { outcome: 'skipped', ticketId, ticket, reason: plan.reason }
   const p = plan as Eligible
   const feeFields = refundFeeFields(p)
+  // What the organizer gives back: the whole face, or a self-cancellation's share.
+  // Tikèm's refund_face_amount INCLUDES the order's add-ons (refundFaceAmount,
+  // lib/payouts/availability ticketRefundedFaceMinor), so a self-cancellation's
+  // add-on share is folded in; refund_addons_face_amount records it apart.
+  const faceFields = terms
+    ? {
+        refund_face_amount: Math.round((terms.face_amount + terms.add_ons_face_amount) * 100) / 100,
+        refund_addons_face_amount: terms.add_ons_face_amount,
+      }
+    : { refund_face_amount: refundFaceAmount(ticket) }
 
   // 2. Move the money (or queue it).
   if (p.rail === 'stripe' || p.rail === 'stripe_connect') {
     let refundId: string | null = null
+    const paymentIntentId = String(p.paymentRef)
+    let exactReversal = false
     try {
-      const paymentIntentId = String(p.paymentRef)
       // `payment_method` under-reports destination charges on older tickets, so
       // a plain 'stripe' sale is checked against Stripe itself.
+      // A Haiti card sale on Tikèm's own Stripe account (funds_rail
+      // 'stripe_platform') has no Connect transfer: never reverse one for it.
+      const platformSale = String(ticket.funds_rail || '').toLowerCase() === 'stripe_platform'
       const destination =
-        p.rail === 'stripe_connect' || (knownDestination ?? (await isDestinationCharge(paymentIntentId)) === true)
+        !platformSale &&
+        (p.rail === 'stripe_connect' || (knownDestination ?? (await isDestinationCharge(paymentIntentId)) === true))
+      // A refund that KEEPS Tikèm's fee goes out without reverse_transfer (it is
+      // proportional to refund / charge and would pull back less than the
+      // organizer owes); their exact share is reversed right after
+      // (lib/tickets/transferReversal.ts). A refund of the whole charge keeps
+      // reverse_transfer + refund_application_fee: proportional is exact then.
+      exactReversal = destination && feeFields.refund_fee_policy === 'retained'
       const res = await processStripeRefund(paymentIntentId, p.amount, {
-        reverseTransfer: destination,
+        reverseTransfer: destination && !exactReversal,
         // Tikèm's application fee goes back only when the service fee does
         // (cancellation / event changed). A buyer-requested refund keeps it.
         refundApplicationFee: destination && feeFields.refund_fee_policy === 'refunded',
@@ -644,7 +722,38 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
       return failWith(e)
     }
 
-    // Stripe accepted it. From here on the money is gone: never undo the claim.
+    // Stripe accepted it. Pull back exactly the organizer's share. A failure
+    // leaves transfer_reversals/{ticketId} 'needs_reversal' for the release
+    // cron to retry and the admins to see; the ticket is refunded either way
+    // and its face share counts as owed in every payout engine.
+    let reversalFields: Record<string, any> = {}
+    if (exactReversal) {
+      try {
+        const rec = await reverseOrganizerShare({
+          ticketId,
+          paymentIntentId,
+          refundId,
+          amountMinor: organizerShareChargedMinor({
+            ticket,
+            refundAmount: p.amount,
+            refundCurrency: p.currency,
+            // refund_face_amount already includes the add-ons (see faceFields).
+            faceAmount: faceFields.refund_face_amount,
+            addOnsFaceAmount: 0,
+          }),
+          currency: p.currency,
+          eventId: event.id,
+          organizerId: event.organizer_id || null,
+          reason,
+        })
+        reversalFields = reversalTicketFields(rec)
+      } catch (e: any) {
+        console.error('[refund] transfer reversal step failed', { ticketId, message: e?.message })
+        reversalFields = { refund_reversal_status: 'needs_reversal', refund_reversal_error: String(e?.message || e) }
+      }
+    }
+
+    // From here on the money is gone: never undo the claim.
     const recorded = await recordSettledRefund(
       ref,
       ticketId,
@@ -653,9 +762,10 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         refund_status: 'approved',
         refund_amount: p.amount,
         refund_currency: p.currency,
-        refund_face_amount: refundFaceAmount(ticket),
+        ...faceFields,
         ...feeFields,
         refund_id: refundId,
+        ...reversalFields,
         ...reasonFields,
         refund_error: null,
         refunded_by: actorId,
@@ -695,7 +805,7 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         refund_status: 'manual_required',
         refund_amount: p.amount,
         refund_currency: p.currency,
-        refund_face_amount: refundFaceAmount(ticket),
+        ...faceFields,
         ...feeFields,
         ...reasonFields,
         refund_error: null,

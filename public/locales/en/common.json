@@ -1676,7 +1676,44 @@
       "numbers": "Numbered list",
       "toolbar": "Text formatting"
     },
-    "salesEndHint": "If empty, sales close when the event ends."
+    "salesEndHint": "If empty, sales close when the event ends.",
+    "refunds": {
+      "title": "Refund policy",
+      "cutoff": "Full refund until",
+      "h24": "24 hours before",
+      "h48": "48 hours before",
+      "d7": "7 days before",
+      "custom": "Custom",
+      "customAmount": "Full refund until how long before the start",
+      "unit": "Unit",
+      "hours": "hours",
+      "days": "days",
+      "before": "before the start",
+      "then": "Then",
+      "percent": "Refund percentage",
+      "percentUntil": "% back until",
+      "windowAmount": "Until how long before the start",
+      "remove": "Remove",
+      "addPartial": "Add a partial refund",
+      "fixTitle": "Check refunds and capacity",
+      "fixMsg": "Fix the refund policy or event capacity marked in red.",
+      "none": "No refunds",
+      "errors": {
+        "percent": "Enter a percentage from 1 to 99.",
+        "order": "Each partial refund must end closer to the start and refund less than the one before.",
+        "hours": "Enter a whole number of hours or days, up to one year."
+      }
+    },
+    "capacityTotal": {
+      "label": "Event capacity (all ticket types)",
+      "placeholder": "No limit",
+      "errors": {
+        "not_whole": "Enter a whole number.",
+        "too_big": "Enter at most 1,000,000.",
+        "below_sold": "{{min}} tickets are already sold: the capacity cannot be lower."
+      }
+    },
+    "waitlistAllHint": "When tickets sell out, people can join a waitlist and get told if spots open."
   },
   "promoter": {
     "portal_eyebrow": "Promoter portal",

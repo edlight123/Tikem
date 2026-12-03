@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/firebase-db/server'
+import { effectiveEventCapacity } from '@/lib/events/capacityTotal'
 
 interface CapacityCheck {
   available: boolean
@@ -32,8 +33,9 @@ export async function checkEventCapacity(
  */
 export function capacityFromEvent(event: any, requestedQuantity: number = 1): CapacityCheck {
   // Capacity sources (0 / missing ⇒ unlimited).
-  const capacity = Number(event?.max_tickets ?? event?.capacity ?? event?.total_tickets ?? 0)
-  if (!event || !Number.isFinite(capacity) || capacity <= 0) {
+  // Capped by the organizer's event-wide total (lib/events/capacityTotal.ts).
+  const capacity = effectiveEventCapacity(event) ?? 0
+  if (!event || capacity <= 0) {
     return {
       available: true,
       remaining: Infinity,

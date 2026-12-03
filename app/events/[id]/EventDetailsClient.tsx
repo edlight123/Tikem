@@ -5,6 +5,7 @@ import { usePosterAlt } from '@/lib/usePosterAlt'
 import { DiscoverEventCard } from '@/components/discover/DiscoverEventCard'
 import { useTranslation } from 'react-i18next'
 import BuyTicketButton from './BuyTicketButton'
+import RefundPolicyNote from '@/components/events/RefundPolicyNote'
 import { hasAddOns } from '@/lib/addons/addOns'
 import RequestToJoin from './RequestToJoin'
 import ExternalTicketsLink, { externalTicketsUrl } from './ExternalTicketsLink'
@@ -453,6 +454,8 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                   maxFreePerPerson={freeClaimCap((event as any).ticket_tiers, null, freeClaimCapFor(event as any))}
                   addOns={(event as any).add_ons}
                   addOnsSold={(event as any).add_ons_sold ?? null}
+                  refundPolicy={(event as any).refund_policy}
+                  timeZone={eventZone(event)}
                 />
               )
             )}
@@ -877,6 +880,17 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                       maxFreePerPerson={freeClaimCap((event as any).ticket_tiers, null, freeClaimCapFor(event as any))}
                   addOns={(event as any).add_ons}
                   addOnsSold={(event as any).add_ons_sold ?? null}
+                  refundPolicy={(event as any).refund_policy}
+                  timeZone={eventZone(event)}
+                    />
+                  )}
+                  {/* The organizer's refund policy, in the event's time zone (paid tickets only). */}
+                  {!isFree && !payAtDoor && (
+                    <RefundPolicyNote
+                      policy={(event as any).refund_policy}
+                      startsAt={event.start_datetime}
+                      timeZone={eventZone(event)}
+                      className="mt-3 text-xs text-fg-subtle"
                     />
                   )}
                   {!user && (event as any).requires_approval !== true && (

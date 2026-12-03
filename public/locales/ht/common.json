@@ -1676,7 +1676,44 @@
       "numbers": "Lis nimewote",
       "toolbar": "Fòma tèks la"
     },
-    "salesEndHint": "Si w kite l vid, vant lan fini lè evènman an fini."
+    "salesEndHint": "Si w kite l vid, vant lan fini lè evènman an fini.",
+    "refunds": {
+      "title": "Règ ranbousman",
+      "cutoff": "Ranbouse tout jiska",
+      "h24": "24 èdtan anvan",
+      "h48": "48 èdtan anvan",
+      "d7": "7 jou anvan",
+      "custom": "Lòt",
+      "customAmount": "Ranbouse tout jiska konbyen tan anvan l kòmanse",
+      "unit": "Inite",
+      "hours": "èdtan",
+      "days": "jou",
+      "before": "anvan l kòmanse",
+      "then": "Apre sa",
+      "percent": "Pousantaj ranbousman",
+      "percentUntil": "% tounen jiska",
+      "windowAmount": "Jiska konbyen tan anvan l kòmanse",
+      "remove": "Retire",
+      "addPartial": "Ajoute yon ranbousman pasyèl",
+      "fixTitle": "Tcheke ranbousman ak kapasite",
+      "fixMsg": "Korije règ ranbousman an oswa kapasite ki an wouj la.",
+      "none": "Pa gen ranbousman",
+      "errors": {
+        "percent": "Mete yon pousantaj ant 1 ak 99.",
+        "order": "Chak ranbousman pasyèl dwe fini pi pre kòmansman an epi ranbouse mwens pase sa ki anvan l.",
+        "hours": "Mete yon kantite èdtan oswa jou ki won, jiska yon ane."
+      }
+    },
+    "capacityTotal": {
+      "label": "Kapasite evènman an (tout kalite tikè)",
+      "placeholder": "San limit",
+      "errors": {
+        "not_whole": "Mete yon nonb won.",
+        "too_big": "Pa depase 1 000 000.",
+        "below_sold": "{{min}} tikè deja vann: kapasite a pa ka pi ba."
+      }
+    },
+    "waitlistAllHint": "Lè tikè yo fini, moun ka antre nan lis datant epi resevwa nouvèl si gen plas ki libere."
   },
   "promoter": {
     "portal_eyebrow": "Pòtay pwomotè",

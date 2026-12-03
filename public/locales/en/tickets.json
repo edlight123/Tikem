@@ -207,5 +207,33 @@
       "too_many": "Too many attempts. Try again later.",
       "generic": "We couldn't send your request. Try again."
     }
+  },
+  "refundPolicy": {
+    "label": "Refunds",
+    "none": "No refunds",
+    "fullUntil": "full until {{date}}",
+    "percentUntil": "{{percent}}% until {{date}}",
+    "noneAfter": "none after",
+    "feeNote": "Tikèm's service fee isn't refunded if you cancel.",
+    "unset": "Refunds: none through Tikèm. You can ask the organizer."
+  },
+  "selfCancel": {
+    "button": "Cancel ticket",
+    "title": "Cancel this ticket?",
+    "refundAmount": "You'll get {{amount}} back",
+    "priceNote": "The ticket price. Tikèm's service fee isn't refunded.",
+    "pricePartNote": "{{percent}}% of the ticket price. Tikèm's service fee isn't refunded.",
+    "manualNote": "Sent back by hand by the Tikèm team within a few business days.",
+    "noRefund": "No refund: the refund deadline has passed or this event has no refunds. Your spot goes to someone else.",
+    "confirmNoRefund": "I understand I won't get a refund",
+    "free": "Your spot goes to someone else.",
+    "confirm": "Cancel ticket",
+    "keep": "Keep ticket",
+    "done": "Ticket cancelled.",
+    "doneRefund": "Ticket cancelled. {{amount}} is on its way back to your card.",
+    "doneManual": "Ticket cancelled. The Tikèm team will send {{amount}} back to the account you paid with, within a few business days.",
+    "doneReview": "Ticket cancelled. The Tikèm team is checking your refund of {{amount}} and will email you.",
+    "quoteChanged": "A refund deadline just passed, so the amount changed. Check it and confirm again.",
+    "failed": "We couldn't cancel your ticket. Please try again."
   }
 }

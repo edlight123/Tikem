@@ -379,3 +379,24 @@ describe('charge.refunded', () => {
     expect(mockFake.get('stripe_orders', 'pi_9')!.needs_reconcile).toBe(true)
   })
 })
+
+describe('refund policy stamp (lib/tickets/refundPolicy.ts)', () => {
+  const week = { v: 1, kind: 'standard', full_until_hours: 168, partial: [] }
+
+  it("'none' on the PaymentIntent is final: a policy the organizer added since never applies", async () => {
+    mockFake.seed('events', 'evt1', { title: 'Soirée', organizer_id: 'org1', currency: 'EUR', refund_policy: week })
+    await fulfillStripeOrder(order({}, { refundPolicy: 'none' }))
+    for (const t of tickets()) expect(t.refund_policy).toBe('unset')
+    expect(mockFake.get('stripe_orders', 'pi_1')?.refund_policy).toBe('unset')
+  })
+
+  it('a policy code on the PaymentIntent is what the tickets carry', async () => {
+    await fulfillStripeOrder(order({}, { refundPolicy: '24' }))
+    for (const t of tickets()) expect(t.refund_policy).toEqual({ v: 1, kind: 'standard', full_until_hours: 24, partial: [] })
+  })
+
+  it('no stamp at all (a PaymentIntent from before stamps): the event policy, else the unset marker', async () => {
+    await fulfillStripeOrder(order())
+    for (const t of tickets()) expect(t.refund_policy).toBe('unset')
+  })
+})

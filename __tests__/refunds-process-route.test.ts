@@ -69,10 +69,16 @@ jest.mock('@/lib/sms', () => ({
 
 const stripeRefundsCreate = jest.fn()
 const stripePaymentIntentsRetrieve = jest.fn()
+const stripeCreateReversal = jest.fn(async (_id: string, params: any) => ({ id: 'trr_1', amount: params.amount }))
 jest.mock('stripe', () =>
   jest.fn(() => ({
     refunds: { create: (...args: any[]) => stripeRefundsCreate(...args) },
     paymentIntents: { retrieve: (...args: any[]) => stripePaymentIntentsRetrieve(...args) },
+    transfers: {
+      retrieve: async (id: string) => ({ id, amount: 2500, amount_reversed: 0, currency: 'usd' }),
+      listReversals: async () => ({ data: [] }),
+      createReversal: (id: string, params: any, opts: any) => stripeCreateReversal(id, params, opts),
+    },
   }))
 )
 
@@ -154,7 +160,8 @@ beforeEach(() => {
   stripeRefundsCreate.mockReset()
   stripeRefundsCreate.mockImplementation(async (params: any) => ({ id: `re_${params.payment_intent}` }))
   stripePaymentIntentsRetrieve.mockReset()
-  stripePaymentIntentsRetrieve.mockImplementation(async (id: string) => ({ id, transfer_data: null }))
+  stripePaymentIntentsRetrieve.mockImplementation(async (id: string) => ({ id, transfer_data: null, latest_charge: { id: 'ch_1', transfer: 'tr_1' } }))
+  stripeCreateReversal.mockClear()
 })
 
 describe('POST /api/refunds/process', () => {
@@ -179,15 +186,21 @@ describe('POST /api/refunds/process', () => {
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'buyer@example.com' }))
   })
 
-  it('reverses the transfer but keeps Tikèm\'s application fee on a buyer-requested stripe_connect refund', async () => {
+  it('reverses exactly the face from the organizer but keeps Tikra\'s application fee on a buyer-requested stripe_connect refund', async () => {
     const res = await call('t_connect', 'approve')
     expect(res.status).toBe(200)
-    // The service fee is non-refundable on a buyer's request: no refund_application_fee.
+    // The service fee is non-refundable on a buyer's request: no refund_application_fee,
+    // and no proportional reverse_transfer either.
     expect(stripeRefundsCreate.mock.calls[0][0]).toEqual({
       payment_intent: 'pi_connect',
       amount: 2740,
-      reverse_transfer: true,
     })
+    // The organizer gives back the face (25.00) exactly, from the charge's transfer.
+    expect(stripeCreateReversal).toHaveBeenCalledTimes(1)
+    expect(stripeCreateReversal.mock.calls[0][0]).toBe('tr_1')
+    expect(stripeCreateReversal.mock.calls[0][1]).toMatchObject({ amount: 2500, metadata: { tikem_ticket_id: 't_connect' } })
+    expect(stripeCreateReversal.mock.calls[0][2]).toEqual({ idempotencyKey: 'tikem-ticket-reversal-t_connect-0' })
+    expect(ticket('t_connect')).toMatchObject({ refund_reversal_status: 'reversed', refund_reversal_id: 'trr_1', refund_transfer_id: 'tr_1' })
     expect(ticket('t_connect')).toMatchObject({ refund_fee_policy: 'retained' })
   })
 

@@ -207,5 +207,33 @@
       "too_many": "Trop de tentatives. Réessayez plus tard.",
       "generic": "Impossible d'envoyer votre demande. Réessayez."
     }
+  },
+  "refundPolicy": {
+    "label": "Remboursements",
+    "none": "Aucun remboursement",
+    "fullUntil": "intégral jusqu'au {{date}}",
+    "percentUntil": "{{percent}} % jusqu'au {{date}}",
+    "noneAfter": "aucun ensuite",
+    "feeNote": "Les frais de service Tikèm ne sont pas remboursés si vous annulez.",
+    "unset": "Remboursements : aucun via Tikèm. Vous pouvez en faire la demande à l'organisateur."
+  },
+  "selfCancel": {
+    "button": "Annuler le billet",
+    "title": "Annuler ce billet ?",
+    "refundAmount": "Vous récupérez {{amount}}",
+    "priceNote": "Le prix du billet. Les frais de service Tikèm ne sont pas remboursés.",
+    "pricePartNote": "{{percent}} % du prix du billet. Les frais de service Tikèm ne sont pas remboursés.",
+    "manualNote": "Renvoyé manuellement par l'équipe Tikèm sous quelques jours ouvrables.",
+    "noRefund": "Pas de remboursement : la date limite est passée ou cet événement n'accepte pas de remboursement. Votre place va à quelqu'un d'autre.",
+    "confirmNoRefund": "Je comprends que je ne serai pas remboursé",
+    "free": "Votre place va à quelqu'un d'autre.",
+    "confirm": "Annuler le billet",
+    "keep": "Garder le billet",
+    "done": "Billet annulé.",
+    "doneRefund": "Billet annulé. {{amount}} est remboursé sur votre carte.",
+    "doneManual": "Billet annulé. L'équipe Tikèm renverra {{amount}} sur le compte utilisé pour payer, sous quelques jours ouvrables.",
+    "doneReview": "Billet annulé. L'équipe Tikèm vérifie votre remboursement de {{amount}} et vous écrira.",
+    "quoteChanged": "Une date limite vient de passer et le montant a changé. Vérifiez-le et confirmez de nouveau.",
+    "failed": "Impossible d'annuler votre billet. Réessayez."
   }
 }

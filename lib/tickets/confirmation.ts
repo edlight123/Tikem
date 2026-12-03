@@ -7,6 +7,7 @@
 // Everything here is best-effort by construction. A ticket that exists is a ticket the
 // buyer owns; a mail provider outage must never fail an order or a webhook.
 
+import { googleCalendarUrl } from '@/lib/tickets/calendar-link'
 import { generateTicketQRCodeBuffer } from '@/lib/qrcode'
 import { sendEmail, getTicketConfirmationEmail, emailSubjects, TICKET_QR_CID } from '@/lib/email'
 import { formatEventWhen } from '@/lib/email-kit/i18n'
@@ -155,6 +156,11 @@ export async function sendTicketConfirmation(params: {
             ? { receipt: params.receipt, receiptUrl: `${publicAppUrl()}${receiptPath(params.receipt.orderId, { lang })}` }
             : {}),
           ...(guestUrl ? { ticketsUrl: guestUrl, ticketsUrlNote: guestNote } : {}),
+          // An account's tickets page when the order has several: the email carries only the first QR.
+          ...(!guestUrl && quantity > 1 ? { allTicketsCount: quantity } : {}),
+          ...(googleCalendarUrl(params.event as any) ? { calendarUrl: googleCalendarUrl(params.event as any) as string } : {}),
+          // Cancel lives on the ticket page: a guest's signed page, or the account's ticket page.
+          cancelUrl: guestUrl || `${publicAppUrl()}/tickets/${encodeURIComponent(String(params.ticketId))}`,
         }),
         attachments: qrPng
           ? [{ filename: 'ticket-qr.png', content: qrPng.toString('base64'), contentType: 'image/png', contentId: TICKET_QR_CID }]

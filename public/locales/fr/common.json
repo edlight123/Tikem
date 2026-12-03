@@ -1676,7 +1676,44 @@
       "numbers": "Liste numérotée",
       "toolbar": "Mise en forme du texte"
     },
-    "salesEndHint": "Si vide, la vente se termine à la fin de l’événement."
+    "salesEndHint": "Si vide, la vente se termine à la fin de l’événement.",
+    "refunds": {
+      "title": "Politique de remboursement",
+      "cutoff": "Remboursement intégral jusqu'à",
+      "h24": "24 heures avant",
+      "h48": "48 heures avant",
+      "d7": "7 jours avant",
+      "custom": "Personnalisé",
+      "customAmount": "Remboursement intégral jusqu'à combien de temps avant le début",
+      "unit": "Unité",
+      "hours": "heures",
+      "days": "jours",
+      "before": "avant le début",
+      "then": "Puis",
+      "percent": "Pourcentage remboursé",
+      "percentUntil": "% remboursés jusqu'à",
+      "windowAmount": "Jusqu'à combien de temps avant le début",
+      "remove": "Retirer",
+      "addPartial": "Ajouter un remboursement partiel",
+      "fixTitle": "Vérifiez remboursements et capacité",
+      "fixMsg": "Corrigez la politique de remboursement ou la capacité indiquée en rouge.",
+      "none": "Aucun remboursement",
+      "errors": {
+        "percent": "Saisissez un pourcentage de 1 à 99.",
+        "order": "Chaque remboursement partiel doit finir plus près du début et rembourser moins que le précédent.",
+        "hours": "Saisissez un nombre entier d'heures ou de jours, jusqu'à un an."
+      }
+    },
+    "capacityTotal": {
+      "label": "Capacité de l'événement (tous types de billets)",
+      "placeholder": "Sans limite",
+      "errors": {
+        "not_whole": "Saisissez un nombre entier.",
+        "too_big": "Saisissez au plus 1 000 000.",
+        "below_sold": "{{min}} billets sont déjà vendus : la capacité ne peut pas être inférieure."
+      }
+    },
+    "waitlistAllHint": "Quand c'est complet, on peut rejoindre une liste d'attente et être prévenu si des places se libèrent."
   },
   "promoter": {
     "portal_eyebrow": "Portail promoteur",

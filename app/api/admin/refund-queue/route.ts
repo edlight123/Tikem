@@ -12,6 +12,7 @@ import {
   type RefundQueueKind,
 } from '@/lib/tickets/manualRefundQueue'
 import { approveRefundReview, denyRefundReview, listRefundReviews } from '@/lib/tickets/refundReview'
+import { listPendingTransferReversals, retryTransferReversal } from '@/lib/tickets/transferReversal'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -41,7 +42,14 @@ export const dynamic = 'force-dynamic'
  *      the shortfall is recorded as a negative carry on the organizer.
  *      deny: the ticket goes back to live with refund_status 'denied'.
  *
- * Apart from approving a review, nothing here moves money: the payout happens
+ * GET also lists transfer reversals still owed by an organizer: a fee-kept
+ *      refund on a destination charge went out, but pulling the organizer's
+ *      exact share back failed (lib/tickets/transferReversal.ts). The payout
+ *      release cron retries them; the face share is held from payouts meanwhile.
+ * POST { kind: 'transfer_reversal', id: ticketId, action: 'retry' }
+ *      retries one now. THIS MOVES MONEY (from the organizer's Stripe balance).
+ *
+ * Apart from approving a review and retrying a reversal, nothing here moves money: the payout happens
  * outside Tikèm (MonCash merchant app, bank transfer). This only records it.
  */
 
@@ -49,17 +57,19 @@ export async function GET() {
   try {
     const { user, error } = await requireAdmin()
     if (error || !user) return adminError('Unauthorized', 401)
-    const [queue, reconciliation, stripeOrders, reviews] = await Promise.all([
+    const [queue, reconciliation, stripeOrders, reviews, transferReversals] = await Promise.all([
       listRefundQueue(),
       listReconciliation(),
       listStripeOrderFlags(),
       listRefundReviews(),
+      listPendingTransferReversals(),
     ])
     return adminOk({
       ...queue,
       reconciliation,
       stripeOrders,
       reviews,
+      transferReversals,
       counts: {
         reviews: reviews.length,
         open: queue.open.length,
@@ -67,6 +77,7 @@ export async function GET() {
         resolved: queue.resolved.length,
         reconciliation: reconciliation.length,
         stripeOrders: stripeOrders.length,
+        transferReversals: transferReversals.length,
       },
     })
   } catch (err: any) {
@@ -89,6 +100,13 @@ export async function POST(request: NextRequest) {
       if (action !== 'resolved') return adminError('Invalid action', 400)
       const res = await resolveReconciliation({ ticketId: id, actorId: String(user.id), note })
       return adminOk({ status: 'resolved', appliedToTicket: res.appliedToTicket })
+    }
+
+    if (body?.kind === 'transfer_reversal') {
+      if (action !== 'retry') return adminError('Invalid action', 400)
+      const rec = await retryTransferReversal(id)
+      if (!rec) return adminError('Reversal not found', 404)
+      return adminOk({ status: rec.status, error: rec.last_error, reversalId: rec.reversal_id })
     }
 
     if (body?.kind === 'review') {

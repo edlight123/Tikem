@@ -105,6 +105,9 @@ import { API_BASE_URL, backendFetch, backendJson } from '../../lib/api/backend';
 import { useAppMode } from '../../contexts/AppModeContext';
 import StatusChip from '../../components/StatusChip';
 import FeeIncidenceCard from '../../components/organizer/FeeIncidenceCard';
+import RefundCapacityCard from '../../components/organizer/RefundCapacityCard';
+import { DEFAULT_REFUND_POLICY, draftFromPolicy, normalizeRefundPolicy, policyFromDraft, refundPolicySnapshot, type RefundPolicyDraft } from '../../lib/refundPolicy';
+import { capacityTotalOf, validateCapacityTotal } from '../../lib/capacityTotal';
 import LineupEditor from '../../components/organizer/LineupEditor';
 import MirrorBallDropzone from '../../components/organizer/MirrorBallDropzone';
 import { POSTER_ALT_MAX } from '../../lib/posterAlt';
@@ -216,6 +219,10 @@ export interface EventDraft {
   // Who pays the service fee (`fee_incidence`). '' = not chosen, which means
   // the country default (feeIncidenceForCountry) — resolved and stamped on save.
   fee_incidence: FeeIncidence | '';
+  /** The refund policy as typed (mobile/lib/refundPolicy.ts); saved as `refund_policy`. */
+  refund_draft: RefundPolicyDraft;
+  /** Event-wide capacity across ticket types as typed; '' = no cap (`capacity_total`). */
+  capacity_total: string;
 
   // The lineup — artists/hosts/DJs/guests, stored on the doc as `guestlist`.
   lineup: LineupEntry[];
@@ -609,6 +616,12 @@ export default function CreateEventFlowRefactored() {
   // keeps a stored zone only while the event is still at that place
   // (resolveEventTimezone). Null on create: the zone follows the place.
   const storedPlaceRef = useRef<{ timezone: unknown; country: unknown; city: unknown } | null>(null);
+  // What the event has sold (edit mode): the floor for its event-wide capacity.
+  const ticketsSoldRef = useRef(0);
+  // The policy the event already had (edit mode), and whether the organizer
+  // touched the picker. An event without a policy only gets one when they do.
+  const storedRefundPolicyRef = useRef<ReturnType<typeof refundPolicySnapshot>>(null);
+  const refundTouchedRef = useRef(false);
   // Edit mode: whether the stored event was already password-protected (so a
   // code hash exists and a blank code field may keep it).
   const storedProtectedRef = useRef(false);
@@ -664,6 +677,8 @@ export default function CreateEventFlowRefactored() {
     family_max: 6,
     is_online: false,
     fee_incidence: '',
+    refund_draft: draftFromPolicy(DEFAULT_REFUND_POLICY),
+    capacity_total: '',
     lineup: [],
     amenities: [],
     venue_setting: null,
@@ -882,7 +897,11 @@ export default function CreateEventFlowRefactored() {
           lineup: lineupFromEvent((event as any).guestlist),
           ...venueDetailsOf(event),
           add_ons: eventAddOns(event as any),
+          refund_draft: draftFromPolicy(normalizeRefundPolicy((event as any).refund_policy)),
+          capacity_total: capacityTotalOf(event as any) ? String(capacityTotalOf(event as any)) : '',
         });
+        ticketsSoldRef.current = Math.max(0, Number((event as any).tickets_sold) || 0);
+        storedRefundPolicyRef.current = refundPolicySnapshot((event as any).refund_policy);
         // Capture the series membership so edit mode can offer "apply to series".
         setSeriesId((event as any).series_id || null);
         storedProtectedRef.current = Boolean((event as any).is_password_protected);
@@ -1834,6 +1853,28 @@ export default function CreateEventFlowRefactored() {
       });
     }
 
+    // Refund policy and event-wide capacity (same rule as the web and the rules).
+    if (!eventDraft.is_rsvp) {
+      const rp = policyFromDraft(eventDraft.refund_draft);
+      if (!rp.ok) {
+        errs.refund_policy =
+          rp.error === 'percent'
+            ? t('refundPolicy.editor.errorPercent')
+            : rp.error === 'order'
+              ? t('refundPolicy.editor.errorOrder')
+              : t('refundPolicy.editor.errorHours');
+      }
+      const ct = validateCapacityTotal(eventDraft.capacity_total, ticketsSoldRef.current);
+      if (!ct.ok) {
+        errs.capacity_total =
+          ct.error === 'below_sold'
+            ? t('capacityTotal.belowSold', { min: ct.min ?? 0 })
+            : ct.error === 'too_big'
+              ? t('capacityTotal.tooBig')
+              : t('capacityTotal.notWhole');
+      }
+    }
+
     // Recurrence is create-only; clamp the count into 2–52 (no hard error — a
     // bad value just gets corrected before generation).
     if (eventDraft.recurrence !== 'none') {
@@ -1890,7 +1931,9 @@ export default function CreateEventFlowRefactored() {
   const nationalDayLabel = eligibleNationalDay ? nationalDayName(eligibleNationalDay, language) : '';
 
   const buildEventData = () => {
-    const { lineup, fee_incidence, ...draft } = eventDraft;
+    const { lineup, fee_incidence, refund_draft, capacity_total, ...draft } = eventDraft;
+    const refundPolicy = policyFromDraft(refund_draft);
+    const capacityTotal = validateCapacityTotal(capacity_total, ticketsSoldRef.current);
     // Fields shared by both paths, written in the web composer's shape: the
     // resolved fee incidence (choice, else country default), the lineup as
     // `guestlist` records, and an online event's blanked location.
@@ -1905,6 +1948,13 @@ export default function CreateEventFlowRefactored() {
         city: draft.is_online ? '' : draft.city,
       }),
       fee_incidence: incidenceForEvent({ country: draft.country, fee_incidence }),
+      // Validated before save (validate); the rules check both again.
+      ...(refundTouchedRef.current && refundPolicy.ok
+        ? { refund_policy: refundPolicy.policy }
+        : storedRefundPolicyRef.current
+          ? { refund_policy: storedRefundPolicyRef.current }
+          : {}),
+      ...(capacityTotal.ok ? { capacity_total: capacityTotal.value } : {}),
       guestlist: lineup.filter((g) => g.name.trim()).map(lineupEntryToRecord),
       // Kept only while the date still sits near that same day.
       national_day:
@@ -3452,6 +3502,27 @@ export default function CreateEventFlowRefactored() {
                     <Text style={styles.addTierText}>{t('organizerCreateEventFlow.canvas.addTicketType')}</Text>
                   </TouchableOpacity>
 
+                  {/* WAITLIST — in plain sight under the tickets and their
+                      quantities. It lived only in each ticket's collapsed
+                      options. This switch sets it for every ticket; a
+                      ticket's own options can still differ. */}
+                  <View style={styles.settingRow}>
+                    <View style={styles.settingTextCol}>
+                      <Text style={styles.settingLabel}>{t('organizerCreateEventFlow.canvas.tierOptions.waitlist')}</Text>
+                      <Text style={styles.settingHint}>{t('organizerCreateEventFlow.canvas.waitlistAllHint')}</Text>
+                    </View>
+                    <Switch
+                      value={eventDraft.ticket_tiers.length > 0 && eventDraft.ticket_tiers.every((tier) => !!tier.waitlist)}
+                      onValueChange={(v) =>
+                        updateDraft({ ticket_tiers: eventDraft.ticket_tiers.map((tier) => ({ ...tier, waitlist: v })) })
+                      }
+                      accessibilityLabel={t('organizerCreateEventFlow.canvas.tierOptions.waitlist')}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor={colors.white}
+                      ios_backgroundColor={colors.border}
+                    />
+                  </View>
+
                   {/* ADD-ONS — paid extras sold with the tickets (lib/addOns). */}
                   {addOnsAllowed && (
                     <View style={{ marginTop: 16 }}>
@@ -3478,6 +3549,19 @@ export default function CreateEventFlowRefactored() {
                       onChange={(fee_incidence) => updateDraft({ fee_incidence })}
                     />
                   )}
+
+                  {/* Refund policy (paid tickets) and the event-wide capacity across ticket types. */}
+                  <RefundCapacityCard
+                    showPolicy={hasPaidTier && !eventDraft.pay_at_door}
+                    draft={eventDraft.refund_draft}
+                    onDraftChange={(refund_draft) => {
+                      refundTouchedRef.current = true;
+                      updateDraft({ refund_draft });
+                    }}
+                    capacity={eventDraft.capacity_total}
+                    onCapacityChange={(capacity_total) => updateDraft({ capacity_total })}
+                    ticketsSold={ticketsSoldRef.current}
+                  />
                 </>
               )}
             </View>

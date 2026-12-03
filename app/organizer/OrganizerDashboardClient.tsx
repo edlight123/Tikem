@@ -9,6 +9,7 @@ import { PayoutsWidget } from '@/components/organizer/PayoutsWidget'
 import WelcomeDashboard from '@/components/organizer/WelcomeDashboard'
 import { PageHeader, SectionHeader, OrgEmptyState } from '@/components/organizer/ui'
 import Link from 'next/link'
+import { displayTotalTickets } from '@/lib/events/capacityTotal'
 import { soldForPeople } from '@/lib/physical/rules'
 import { CalendarPlus, AlertTriangle, RefreshCw } from 'lucide-react'
 
@@ -189,7 +190,7 @@ export default function OrganizerDashboardClient({
                     start_datetime: String(event.start_datetime || ''),
                     is_published: Boolean(event.is_published),
                     tickets_sold: stats?.ticketsSold ?? soldForPeople(event),
-                    total_tickets: Number(event.total_tickets || event.max_attendees || 0),
+                    total_tickets: displayTotalTickets(event) || Number(event.max_attendees || 0),
                     city: event.city || undefined,
                     location_name: event.location_name || event.venue_name || undefined,
                     currency: event.currency || undefined,

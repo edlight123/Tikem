@@ -18,6 +18,7 @@
  * Rules (pure) live in ./rules.ts; prices in ./config.ts.
  */
 
+import { refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import crypto from 'node:crypto'
 import { adminDb } from '@/lib/firebase/admin'
 import { releaseSeats, reserveSeats } from '@/lib/tickets/inventoryShards'
@@ -450,6 +451,8 @@ export async function issueBatchTickets(batchId: string): Promise<number> {
         quantity: 1,
         price_paid: 0,
         payment_method: 'physical',
+        // The refund terms it was issued under (lib/tickets/refundPolicy.ts).
+        refund_policy: refundPolicyStamp(event.refund_policy),
         currency: batch.currency || event.currency || 'HTG',
         physical_batch_id: batchId,
         physical_serial: formatSerial(batch.serial_prefix, n, batch.quantity),

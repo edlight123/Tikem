@@ -67,6 +67,7 @@ import { returnSeatForRefundedTicket } from '@/lib/tickets/seatReturn'
 import { isDestinationCharge, processStripeRefund } from '@/lib/refunds'
 import { reversePromoterCommission } from '@/lib/tickets/refundExecution'
 import { refundFaceAmount } from '@/lib/tickets/refundPlan'
+import { decodeRefundPolicyStamp, refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import { NO_END_TIME_SALES_GRACE_MS, parseTicketQuantity } from '@/lib/tickets/purchasable'
 import { decodeCardOrderLines, type CardOrderLine } from '@/lib/checkout/card-order-lines'
 import { recordFreeClaimTickets, releaseUnusedFreeClaimForOrder, takeFreeClaimForOrder } from '@/lib/tickets/free-claim-policy'
@@ -907,6 +908,9 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
           }
         : { add_ons_ticket_id: ticketIds[0] }
 
+  // The PaymentIntent's stamp is final ('none' = sold with no policy). Only a
+  // PaymentIntent with no stamp at all reads the event now.
+  const refundPolicySnapshot = decodeRefundPolicyStamp(m.refundPolicy) ?? refundPolicyStamp(eventDetails?.refund_policy)
   const buildTicket = (id: string, plan: TicketPlan) => ({
     id,
     event_id: eventId,
@@ -933,6 +937,10 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
     // money back from the organizer's connected account.
     payment_method: paymentMethod,
     funds_rail: fundsRail,
+    // The refund terms this ticket was SOLD under (lib/tickets/refundPolicy.ts):
+    // the policy on the PaymentIntent (what checkout showed), else the event's
+    // current one. Self-cancellation reads this, never the event's live policy.
+    refund_policy: refundPolicySnapshot,
     payment_id: input.paymentId,
     // The inventory reservation this seat is counted under, so a refund can
     // give the seat back (lib/tickets/seatReturn).
@@ -974,6 +982,8 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
         event_id: eventId,
         buyer_id: input.buyerId,
         quantity,
+        // The refund terms of the whole order (also on each ticket).
+        refund_policy: refundPolicySnapshot,
         ...(orderLines ? { tier_lines: orderLines } : {}),
         ...(purchasedAddOns.length > 0
           ? {

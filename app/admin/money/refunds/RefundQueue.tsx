@@ -82,6 +82,20 @@ type ReconItem = {
   createdAt: string | null
 }
 
+/** A fee-kept refund whose exact transfer reversal is still owed (lib/tickets/transferReversal.ts). */
+type ReversalItem = {
+  ticketId: string
+  eventId: string | null
+  amountMinor: number
+  currency: string
+  refundId: string | null
+  transferId: string | null
+  failures: number
+  error: string | null
+  reason: string | null
+  createdAt: string | null
+}
+
 type StripeOrderItem = {
   paymentId: string
   status: string | null
@@ -137,6 +151,7 @@ const REASON_LABELS: Record<string, string> = {
   organizer_refund: 'Refunded by the organizer',
   event_cancelled: 'Event cancelled',
   event_changed: 'Event changed',
+  attendee_cancel: 'Cancelled by the ticket holder',
   capacity_exceeded: 'Paid after the event sold out, no ticket issued',
   amount_mismatch: 'Paid amount did not match the order, no ticket issued',
   needs_refund: 'Paid order could not be honored',
@@ -240,6 +255,7 @@ export default function RefundQueue() {
   const [recon, setRecon] = useState<ReconItem[]>([])
   const [stripeOrders, setStripeOrders] = useState<StripeOrderItem[]>([])
   const [reviews, setReviews] = useState<ReviewItem[]>([])
+  const [reversals, setReversals] = useState<ReversalItem[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -260,6 +276,7 @@ export default function RefundQueue() {
       setRecon(Array.isArray(data.reconciliation) ? data.reconciliation : [])
       setStripeOrders(Array.isArray(data.stripeOrders) ? data.stripeOrders : [])
       setReviews(Array.isArray(data.reviews) ? data.reviews : [])
+      setReversals(Array.isArray(data.transferReversals) ? data.transferReversals : [])
     } catch (err) {
       console.error('Error loading refund queue:', err)
       setMessage({ type: 'error', text: 'Failed to load the refund queue' })
@@ -319,6 +336,35 @@ export default function RefundQueue() {
     } catch (err) {
       console.error('Error updating refund:', err)
       setMessage({ type: 'error', text: 'Could not update this refund' })
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const retryReversal = async (item: ReversalItem) => {
+    const key = `reversal:${item.ticketId}`
+    setBusyKey(key)
+    setMessage(null)
+    try {
+      const res = await fetch('/api/admin/refund-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'transfer_reversal', id: item.ticketId, action: 'retry' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.success) {
+        setMessage({ type: 'error', text: data?.error || 'Could not retry this reversal' })
+        return
+      }
+      setMessage(
+        data.status === 'reversed'
+          ? { type: 'success', text: `Reversed: the organizer share for ticket ${item.ticketId} is back.` }
+          : { type: 'error', text: `Still pending: ${data.error || 'Stripe refused the reversal'}` }
+      )
+      await load(false)
+    } catch (err) {
+      console.error('Error retrying reversal:', err)
+      setMessage({ type: 'error', text: 'Could not retry this reversal' })
     } finally {
       setBusyKey(null)
     }
@@ -781,6 +827,64 @@ export default function RefundQueue() {
                       />
                       <ConsoleButton variant="primary" disabled={busyKey === key} onClick={() => resolveRecon(item)}>
                         Mark resolved
+                      </ConsoleButton>
+                    </div>
+                  </div>
+                  <ConsoleAge ageAt={item.createdAt} now={now} />
+                </ConsoleRow>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="label-mono mb-2 text-eyebrow uppercase tracking-[0.18em] text-console-faint">
+          Organizer shares to pull back
+        </h2>
+        {reversals.length === 0 ? (
+          <ConsolePanel className="px-4 py-8 text-center">
+            <p className="label-mono text-caption uppercase tracking-[0.14em] text-console-mut">Nothing owed</p>
+            <p className="mx-auto mt-1 max-w-md text-meta text-console-faint">
+              A refund lands here when the buyer was refunded but the organizer share could not be reversed from their Stripe account. The payout cron retries it.
+            </p>
+          </ConsolePanel>
+        ) : (
+          <div className="space-y-2">
+            {reversals.map((item) => {
+              const key = `reversal:${item.ticketId}`
+              return (
+                <ConsoleRow key={key} ageAt={item.createdAt} now={now}>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono text-base font-bold tabular-nums text-console-text">
+                        {formatMoney(item.amountMinor / 100, item.currency)}
+                      </span>
+                      <ConsoleState tone="bad">Reversal pending</ConsoleState>
+                    </div>
+                    <p className="mt-1.5 text-sm text-console-mut">
+                      {item.eventId ? (
+                        <Link
+                          href={`/events/${item.eventId}`}
+                          className="font-medium text-console-text underline decoration-console-faint hover:decoration-console-text"
+                        >
+                          {item.eventId}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-console-text">Unknown event</span>
+                      )}
+                      {item.reason ? ` · ${REASON_LABELS[item.reason] || item.reason.replace(/_/g, ' ')}` : ''}
+                    </p>
+                    {item.error && <p className="mt-1 text-sm text-console-faint">Last error: {item.error}</p>}
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-eyebrow text-console-faint">
+                      <span>ticket {item.ticketId}</span>
+                      {item.refundId && <span>refund {item.refundId}</span>}
+                      {item.transferId && <span>transfer {item.transferId}</span>}
+                      <span>{item.failures} failed {item.failures === 1 ? 'try' : 'tries'}</span>
+                    </div>
+                    <div className="mt-3">
+                      <ConsoleButton variant="primary" disabled={busyKey === key} onClick={() => retryReversal(item)}>
+                        Retry now
                       </ConsoleButton>
                     </div>
                   </div>

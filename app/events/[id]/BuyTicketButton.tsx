@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import RefundPolicyNote from '@/components/events/RefundPolicyNote'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'next/navigation'
 import { isDemoMode } from '@/lib/demo'
@@ -112,9 +113,12 @@ interface BuyTicketButtonProps {
   /** The event's add-ons (events.add_ons) and sold rollup, offered after the tickets. */
   addOns?: unknown
   addOnsSold?: Record<string, unknown> | null
+  /** The organizer refund policy (lib/tickets/refundPolicy.ts) and the event's zone, printed at checkout. */
+  refundPolicy?: unknown
+  timeZone?: string | null
 }
 
-export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null }: BuyTicketButtonProps) {
+export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null }: BuyTicketButtonProps) {
   const { t } = useTranslation('common')
   const router = useRouter()
   const { showToast } = useToast()
@@ -1602,6 +1606,15 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
                     defaultValue: 'Service fee is non-refundable unless the event is cancelled.',
                   })}
                 </p>
+              )}
+              {orderPricing && orderPricing.total > 0 && (
+                <RefundPolicyNote
+                  policy={refundPolicy}
+                  startsAt={eventStartsAt}
+                  timeZone={timeZone}
+                  withFeeNote
+                  className="mt-1 text-xs text-fg-subtle"
+                />
               )}
 
               {isHaitiEvent && String(currency || 'HTG').toUpperCase() === 'USD' && (

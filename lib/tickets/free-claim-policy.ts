@@ -173,7 +173,7 @@ export async function freeClaimAlreadyUsed(eventId: string, identity: FreeClaima
   const existing = identity.isGuest
     ? (ticketsSnap?.docs || [])
         .map((d: any) => d.data() || {})
-        .filter((t: any) => t.event_id === eventId && Number(t.price_paid ?? 0) === 0)
+        .filter((t: any) => t.event_id === eventId && Number(t.price_paid ?? 0) === 0 && !isVoidedFreeTicket(t))
     : liveFreeTicketsFor(ticketsSnap?.docs || [], eventId)
   if (existing.length > 0) return true
 

@@ -28,6 +28,8 @@ import { resolveFundsRail } from '@/lib/payouts/funds-rail'
 import { intlLocaleFor } from '@/lib/dateLocale'
 import { formatEventDateTime, ticketDateLine } from '@/lib/datetime/eventClock'
 import { RECEIPT_LABELS, receiptLang, type ReceiptLabels, type ReceiptLang } from './labels'
+import { describeRefundPolicy, validateRefundPolicy, type RefundPolicy } from '@/lib/tickets/refundPolicy'
+import { eventZone } from '@/lib/home/feed'
 
 export const TIKEM_SUPPORT_EMAIL = 'support@tikem.co'
 
@@ -74,6 +76,8 @@ export interface ReceiptModel {
   serviceFeeMinor: number
   totalMinor: number
   refundedMinor: number
+  /** The refund terms the order was sold under (null on orders sold before policies). */
+  refundPolicy: RefundPolicy | null
   paidWith: PaidWith
   event: ReceiptEvent & { title: string }
   organizerName: string
@@ -179,6 +183,12 @@ export function buildReceipt(input: ReceiptInput): ReceiptModel | null {
     serviceFeeMinor: feeMinor,
     totalMinor,
     refundedMinor: Math.min(refundedMinor, totalMinor),
+    refundPolicy: (() => {
+      // Paid orders only: a free ticket has nothing to refund.
+      if (totalMinor <= 0) return null
+      const snap = tickets.map((t) => validateRefundPolicy(t.refund_policy)).find((r) => r.ok)
+      return snap && snap.ok ? snap.policy : null
+    })(),
     paidWith: paidWithFor(tickets[0]),
     event: {
       title: String(input.event?.title || 'Event'),
@@ -327,6 +337,7 @@ export function renderReceiptHtml(r: ReceiptModel, langInput: string): string {
       ${r.refundedMinor > 0 ? `<tr class="sum"><td>${e(L.refunded)}</td><td class="n">−${money(r.refundedMinor)}</td></tr>` : ''}
     </tbody>
   </table>
+  ${r.refundPolicy ? `<p class="small">${e(refundPolicyLine(r, lang))}</p>` : ''}
   <footer class="small">
     <p>${e(L.soldBy)}</p>
     <p>${e(L.questions)} <a href="mailto:${TIKEM_SUPPORT_EMAIL}">${TIKEM_SUPPORT_EMAIL}</a></p>
@@ -334,4 +345,17 @@ export function renderReceiptHtml(r: ReceiptModel, langInput: string): string {
 </main>
 </body>
 </html>`
+}
+
+/** "Refunds: full until Dec 11, 11:00 AM EST; none after", in the receipt's language and the event's zone. */
+function refundPolicyLine(r: ReceiptModel, lang: ReceiptLang): string {
+  if (!r.refundPolicy) return ''
+  const raw = r.event.start_datetime
+  const start = raw ? new Date(typeof raw?.toDate === 'function' ? raw.toDate() : raw).getTime() : NaN
+  const P = RECEIPT_LABELS[lang].refundPolicy as Record<string, string>
+  const fill = (tpl: string, vars?: Record<string, string | number>) =>
+    tpl.replace(/\{\{(\w+)\}\}/g, (_m, k) => String(vars?.[k] ?? ''))
+  return describeRefundPolicy(r.refundPolicy, Number.isFinite(start) ? start : null, lang, eventZone(r.event as any), (key, vars) =>
+    fill(P[key.replace('refundPolicy.', '')] ?? key, vars)
+  )
 }

@@ -118,6 +118,8 @@ interface PaymentModalProps {
   refCode?: string;
   /** Tracking-link / utm attribution from the deep link; re-resolved server-side. */
   attribution?: Attribution | null;
+  /** The organizer refund policy as one line (mobile/lib/refundPolicyText.ts). */
+  refundPolicyText?: string;
   onSuccess: (paymentMethod: string, transactionId: string) => void;
 }
 
@@ -149,6 +151,7 @@ function PaymentForm({
   promoCodeId,
   refCode,
   attribution,
+  refundPolicyText,
   onSuccess,
   onClose,
 }: Omit<PaymentModalProps, 'visible'>) {
@@ -407,6 +410,27 @@ function PaymentForm({
       // Success is announced by the caller (EventDetail.handlePaymentSuccess),
       // which shows the single success Alert and routes to Tickets. Firing our
       // own Alert here would double up, so we just hand off and close.
+      // Confirm the order with the server, like the website does: if the event sold out while the
+      // buyer was paying, the server refunds the payment and answers 409. Never celebrate that.
+      // Any other failure is fine: the payment webhook finishes the order.
+      if (paymentIntentId) {
+        try {
+          await backendJson('/api/tickets/create-from-payment', {
+            method: 'POST',
+            body: JSON.stringify({ paymentIntentId, clientSecret: data.clientSecret }),
+          });
+        } catch (confirmErr: any) {
+          if (Number(confirmErr?.status || confirmErr?.payload?.status || 0) === 409) {
+            const key = 'paymentModal.errors.soldOutRefunded';
+            setError(
+              t(key) === key
+                ? 'These tickets sold out while you were paying. Your payment is being refunded in full.'
+                : t(key)
+            );
+            return;
+          }
+        }
+      }
       onSuccess('stripe', paymentIntentId);
       onClose();
     } catch (err: any) {
@@ -791,6 +815,13 @@ function PaymentForm({
           </View>
         )}
 
+        {/* The refund terms this order is bought under (snapshotted on the tickets). */}
+        {refundPolicyText ? (
+          <Text style={[styles.feeNonRefundable, { marginTop: 8 }]}>
+            {refundPolicyText}
+            {refundPolicyText !== t('refundPolicy.unset') ? ` ${t('refundPolicy.feeNote')}` : ''}
+          </Text>
+        ) : null}
         {/* Security Badge */}
         <View style={styles.securityBadge}>
           <Lock size={14} color={colors.textSecondary} />

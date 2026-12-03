@@ -10,6 +10,8 @@ import { parseOccasion } from '@/lib/occasions'
 import { cleanEventLanguages } from '@/lib/event-languages'
 import { venueDetailsForReader } from '@/lib/events/venue-details'
 import { decodeEntities, decodeEventText } from '@/lib/text/entities'
+import { capacityTotalOf, displayTotalTickets } from '@/lib/events/capacityTotal'
+import { refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
 import { cache } from 'react'
 import { adminDb } from '@/lib/firebase/admin'
 import { normalizeCountryCode } from '@/lib/payment-provider'
@@ -265,7 +267,11 @@ async function getEventByIdUncached(eventId: string): Promise<Event | null> {
         // US organizer who absorbs the fee had buyers quoted a fee they never paid.
         fee_incidence:
           data?.fee_incidence === 'buyer' || data?.fee_incidence === 'organizer' ? data.fee_incidence : undefined,
-        total_tickets: data?.total_tickets || data?.capacity || 0,
+        total_tickets: displayTotalTickets(data),
+        capacity_total: capacityTotalOf(data),
+        // The organizer refund policy (lib/tickets/refundPolicy.ts): the page and
+        // checkout print it. Normalized here, so an invalid stored one reads as the default.
+        refund_policy: refundPolicySnapshot(data?.refund_policy),
         tickets_sold: data?.tickets_sold || 0,
         tickets_available: data?.tickets_available,
         is_published: data?.is_published,
@@ -469,7 +475,7 @@ const readPublishedEvents = unstable_cache(
 
         series_id: typeof data.series_id === 'string' ? data.series_id : undefined,
         currency: data.currency || 'HTG',
-        total_tickets: data.total_tickets || data.capacity || 0,
+        total_tickets: displayTotalTickets(data),
         tickets_sold: data.tickets_sold || 0,
         show_on_explore: data.show_on_explore,
         rejected: data.rejected,
@@ -681,7 +687,7 @@ export async function getOrganizerEvents(
 
         series_id: typeof data.series_id === 'string' ? data.series_id : undefined,
         currency: data.currency || 'HTG',
-        total_tickets: data.total_tickets || data.capacity || 0,
+        total_tickets: displayTotalTickets(data),
         tickets_sold: data.tickets_sold || 0,
         created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at,
         updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at,
@@ -821,7 +827,7 @@ export async function getAdminEvents(
 
         series_id: typeof data.series_id === 'string' ? data.series_id : undefined,
         currency: data.currency || 'HTG',
-        total_tickets: data.total_tickets || data.capacity || 0,
+        total_tickets: displayTotalTickets(data),
         tickets_sold: data.tickets_sold || 0,
         created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at,
         updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at,
@@ -924,7 +930,7 @@ export async function getOrganizerEventsClient(
 
         series_id: typeof data.series_id === 'string' ? data.series_id : undefined,
         currency: data.currency || 'HTG',
-        total_tickets: data.total_tickets || data.capacity || 0,
+        total_tickets: displayTotalTickets(data),
         tickets_sold: data.tickets_sold || 0,
         created_at: data.created_at instanceof Timestamp 
           ? data.created_at.toDate().toISOString() 

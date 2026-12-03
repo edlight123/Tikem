@@ -28,9 +28,18 @@ jest.mock('@/lib/firebase/admin', () => ({
 
 const processStripeRefund = jest.fn()
 let destinationCharge = false
+const reverseTransferShare = jest.fn(async (i: any) => ({
+  success: true,
+  transferId: 'tr_1',
+  reversalId: 'trr_1',
+  amountMinor: i.amountMinor,
+  alreadyReversed: false,
+}))
 jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => destinationCharge,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
+  reverseTransferShare: (...args: any[]) => reverseTransferShare(...args),
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikem-ticket-reversal-',
 }))
 
 jest.mock('@/lib/promoters', () => ({
@@ -263,13 +272,16 @@ describe('refund amount per policy (planTicketRefund)', () => {
 describe('Stripe Connect application fee', () => {
   const event = { id: 'ev_us', title: 'Brooklyn Konpa', organizer_id: 'org_1', country: 'US' }
 
-  it('buyer-requested: face only, reverse_transfer, NO refund_application_fee', async () => {
+  it('buyer-requested: face only, NO proportional reverse_transfer, NO refund_application_fee, the exact face reversed', async () => {
     const res = await refundTicket('u_connect', { reason: 'organizer_refund', actorId: 'org_1', event, onFailure: 'release' })
     expect(res.outcome).toBe('refunded')
     expect(processStripeRefund).toHaveBeenCalledWith('pi_u_connect', 25, expect.objectContaining({
-      reverseTransfer: true,
+      reverseTransfer: false,
       refundApplicationFee: false,
     }))
+    // The organizer gives back exactly the face (25), not 25/27.5 of their transfer.
+    expect(reverseTransferShare).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: 'pi_u_connect', amountMinor: 2500 }))
+    expect(ticket('u_connect')).toMatchObject({ refund_reversal_status: 'reversed', refund_reversal_amount_minor: 2500 })
     expect(ticket('u_connect')).toMatchObject({
       status: 'refunded',
       refund_amount: 25,

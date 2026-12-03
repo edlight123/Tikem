@@ -207,5 +207,33 @@
       "too_many": "Twòp tantativ. Eseye ankò pita.",
       "generic": "Nou pa t ka voye demann ou an. Eseye ankò."
     }
+  },
+  "refundPolicy": {
+    "label": "Ranbousman",
+    "none": "Pa gen ranbousman",
+    "fullUntil": "tout lajan an jiska {{date}}",
+    "percentUntil": "{{percent}}% jiska {{date}}",
+    "noneAfter": "anyen apre sa",
+    "feeNote": "Frè sèvis Tikèm nan pa ranbouse si w anile.",
+    "unset": "Ranbousman: pa gen pa mwayen Tikèm. Ou ka mande òganizatè a."
+  },
+  "selfCancel": {
+    "button": "Anile tikè a",
+    "title": "Anile tikè sa a?",
+    "refundAmount": "W ap resevwa {{amount}}",
+    "priceNote": "Pri tikè a. Frè sèvis Tikèm nan pa ranbouse.",
+    "pricePartNote": "{{percent}}% pri tikè a. Frè sèvis Tikèm nan pa ranbouse.",
+    "manualNote": "Ekip Tikèm nan voye l alamen nan kèk jou travay.",
+    "noRefund": "Pa gen ranbousman: dat limit lan pase oswa evènman sa a pa ranbouse. Plas ou ap ale bay yon lòt moun.",
+    "confirmNoRefund": "Mwen konprann mwen p ap resevwa ranbousman",
+    "free": "Plas ou ap ale bay yon lòt moun.",
+    "confirm": "Anile tikè a",
+    "keep": "Kenbe tikè a",
+    "done": "Tikè anile.",
+    "doneRefund": "Tikè anile. {{amount}} ap tounen sou kat ou.",
+    "doneManual": "Tikè anile. Ekip Tikèm nan ap voye {{amount}} sou kont ou te peye a, nan kèk jou travay.",
+    "doneReview": "Tikè anile. Ekip Tikèm nan ap verifye ranbousman {{amount}} ou a epi y ap ekri ou.",
+    "quoteChanged": "Yon dat limit fèk pase, kidonk montan an chanje. Tcheke l epi konfime ankò.",
+    "failed": "Nou pa t ka anile tikè ou. Eseye ankò."
   }
 }
