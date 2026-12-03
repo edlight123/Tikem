@@ -931,7 +931,13 @@
       }
     },
     "payments_not_configured": "Peman yo pa konfigire sou deplwaman sa a.",
-    "onboarding_failed": "Yon bagay pa mache lè n t ap kòmanse enskripsyon an. Retounen epi eseye ankò."
+    "onboarding_failed": "Yon bagay pa mache lè n t ap kòmanse enskripsyon an. Retounen epi eseye ankò.",
+    "intro": "Kèk minit, yon sèl fwa. Apre sa, lajan tikè ou vann yo ap tonbe sou kont bank ou.",
+    "point_verify": "Konfime kiyès ou ye ak kiyès k ap resevwa lajan an",
+    "point_bank": "Ajoute kont bank kote lajan tikè yo ap tonbe",
+    "point_private": "Stripe kenbe pyès idantite ak enfòmasyon bank ou. Tikèm pa janm wè yo.",
+    "no_account": "Kont pou resevwa lajan ou poko kreye. Tounen dèyè epi peze « Konfigire peman yo » anvan.",
+    "secured": "Sekirize pa Stripe, patnè peman Tikèm itilize pou tikè yo."
   },
   "event_earnings": {
     "no_earnings_yet": "Poko gen revni",

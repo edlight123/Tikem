@@ -92,9 +92,13 @@ export async function POST(request: NextRequest) {
       }
 
       const verification_status = isVerified ? 'approved' : reqSnap.exists && status === 'approved' ? 'changes_requested' : 'none'
-      const mirror = { is_verified: isVerified, verification_status, updated_at: nowIso }
+      // verification_revoked: an admin's un-verify, which Stripe verification
+      // must not override (lib/kyc/identity stripeBlocked); cleared on verify.
+      const mirror = { is_verified: isVerified, verification_status, verification_revoked: !isVerified, updated_at: nowIso }
       tx.set(adminDb.collection('users').doc(organizerId), mirror, { merge: true })
       tx.set(adminDb.collection('organizers').doc(organizerId), mirror, { merge: true })
+      // The public copy others read for the badge (person and organizer pages).
+      tx.set(adminDb.collection('public_profiles').doc(organizerId), { is_verified: isVerified }, { merge: true })
       return { ok: true as const, verification_status }
     })
 

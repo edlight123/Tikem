@@ -98,9 +98,21 @@ export async function POST(request: NextRequest) {
         // revocation, so an approval whose flag write failed separately would
         // leave an approved organizer unable to withdraw.
         const approved = normalizedStatus === 'approved'
-        const mirror = { is_verified: approved, verification_status: normalizedStatus, updated_at: new Date().toISOString() }
+        // verification_revoked: any non-approval is a Tikèm decision against the
+        // person that a Stripe-verified account must not override
+        // (lib/kyc/identity stripeBlocked). It lives only on server-only fields
+        // (firestore.rules), so resetting or resubmitting the request cannot
+        // clear it; only an admin approval does.
+        const mirror = {
+          is_verified: approved,
+          verification_status: normalizedStatus,
+          verification_revoked: !approved,
+          updated_at: new Date().toISOString(),
+        }
         tx.set(adminDb.collection('users').doc(subjectId), mirror, { merge: true })
         tx.set(adminDb.collection('organizers').doc(subjectId), mirror, { merge: true })
+        // The public copy others read for the badge (person and organizer pages).
+        tx.set(adminDb.collection('public_profiles').doc(subjectId), { is_verified: approved }, { merge: true })
         return data
       })
     } catch (txError: any) {

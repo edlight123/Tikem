@@ -673,17 +673,16 @@ export default function OrganizerPayoutSettingsScreenV2() {
   }, [])
 
   const handleAddStripe = useCallback(() => {
-    if (!identityVerified) {
-      promptIdentity()
-      return
-    }
+    // No Tikèm ID or selfie first: Stripe's onboarding verifies the organizer
+    // (owner, 2026-12-03; lib/kyc/identity counts a Stripe-verified account).
+    // Haiti (MonCash, bank) still needs Tikèm's own review: openAddFlow.
     showAlert(t('organizerPayoutSettings.stripeSetup.title'), t('organizerPayoutSettings.stripeSetup.question'), [
       { text: t('organizerPayoutSettings.countries.united_states'), onPress: () => startStripeConnect('united_states') },
       { text: t('organizerPayoutSettings.countries.canada'), onPress: () => startStripeConnect('canada') },
       { text: t('organizerPayoutSettings.countries.france'), onPress: () => startStripeConnect('france') },
       { text: t('common.cancel'), style: 'cancel' },
     ])
-  }, [identityVerified, promptIdentity, showAlert, startStripeConnect, t])
+  }, [showAlert, startStripeConnect, t])
 
   /**
    * Saves the bank in the flow. Returns 'verify' when the server wants the
@@ -1270,11 +1269,13 @@ export default function OrganizerPayoutSettingsScreenV2() {
   const identitySubmitted = (['pending', 'pending_review', 'in_review'] as string[]).includes(String(identityStatus || ''))
   const showSetup = serverLoaded && marketsLoaded && !hasAnyMethod && !setupDone
 
+  // Step 1 (Tikèm identity) is skipped: Stripe setup (step 3) verifies the
+  // organizer. It only opens when Tikèm rejected their identity.
   const firstIncompleteStep = useCallback((): 1 | 2 | 3 => {
-    if (!identityVerified) return 1
+    if (!identityVerified && identityStatus === 'rejected') return 1
     if (declaredMarkets.length === 0) return 2
     return 3
-  }, [identityVerified, declaredMarkets.length])
+  }, [identityVerified, identityStatus, declaredMarkets.length])
 
   // Pick where the setup starts once, from live data: done steps are skipped.
   useEffect(() => {
@@ -1862,8 +1863,10 @@ export default function OrganizerPayoutSettingsScreenV2() {
           </View>
         ) : !inHistory ? (
           <>
-            {/* Identity, only while it still needs doing. */}
-            {!identityVerified ? (
+            {/* Identity: Haiti payouts need Tikèm's own review. Outside Haiti,
+                Stripe's setup verifies the organizer, so the row only shows
+                after a Tikèm rejection. */}
+            {!identityVerified && (region === 'haiti' || identityStatus === 'rejected') ? (
               <ListGroup style={{ marginBottom: 16 }}>
                 <ListRow
                   icon={ShieldCheck}
