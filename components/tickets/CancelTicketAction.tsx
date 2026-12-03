@@ -7,11 +7,15 @@
  * can still cancel (their spot goes to someone else), but only after ticking
  * an explicit "no refund" box. POST sends the confirmed amount; a deadline that
  * passed meanwhile comes back as a new quote to confirm again.
+ *
+ * Honest per rail: a card refund goes back automatically; a MonCash / NatCash /
+ * SogePay refund ('manual') is sent by hand by the Tikèm team, and says so.
  */
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from 'react-i18next'
 import RefundPolicyNote from '@/components/events/RefundPolicyNote'
+import { formatMoney } from '@/lib/money'
 
 type Quote =
   | { ok: true; kind: 'free'; eventStartsAt: string | null }
@@ -21,6 +25,7 @@ type Quote =
       percent: number
       amount: number
       currency: string
+      rail?: 'card' | 'manual'
       noRefund: boolean
       policy: unknown
       eventStartsAt: string | null
@@ -28,18 +33,17 @@ type Quote =
     }
   | { ok: false; code: string }
 
-function formatMoneyForLang(amount: number, currency: string, lang: string): string {
-  try {
-    return new Intl.NumberFormat(lang, { style: 'currency', currency }).format(amount)
-  } catch {
-    return `${amount.toFixed(2)} ${currency}`
-  }
-}
-
-const PRIMARY_BTN = 'rounded-lg bg-red-500/90 font-bold text-white transition-colors hover:bg-red-500 disabled:opacity-50'
-
-export default function CancelTicketAction({ ticketId, timeZone, guestToken }: { ticketId: string; timeZone?: string | null; /** A guest's signed order token: cancels without an account. */ guestToken?: string }) {
-  const { t, i18n } = useTranslation('tickets')
+export default function CancelTicketAction({
+  ticketId,
+  timeZone,
+  guestToken,
+}: {
+  ticketId: string
+  timeZone?: string | null
+  /** A guest's signed order token: cancels without an account. */
+  guestToken?: string
+}) {
+  const { t } = useTranslation('tickets')
   const router = useRouter()
   const [quote, setQuote] = useState<Quote | null>(null)
   const [open, setOpen] = useState(false)
@@ -49,7 +53,7 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
   const [done, setDone] = useState<string | null>(null)
   const k = (key: string, defaultValue: string, vars?: Record<string, unknown>) =>
     t(`selfCancel.${key}`, { defaultValue, ...(vars || {}) }) as string
-  const money = (amount: number, currency: string) => formatMoneyForLang(amount, currency, i18n.language || 'en')
+  const money = (amount: number, currency: string) => formatMoney(amount, currency)
 
   useEffect(() => {
     let live = true
@@ -60,11 +64,11 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
     return () => {
       live = false
     }
-  }, [ticketId])
+  }, [ticketId, guestToken])
 
   if (done) {
     return (
-      <p role="status" className="rounded-xl bg-white/[0.055] px-4 py-3 text-sm text-white/80">
+      <p role="status" className="rounded bg-surface px-4 py-3 text-sm text-fg-soft">
         {done}
       </p>
     )
@@ -72,6 +76,7 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
   if (!quote || !quote.ok) return null
 
   const paid = quote.kind === 'paid' ? quote : null
+  const manual = paid?.rail === 'manual'
   const needsAck = Boolean(paid?.noRefund)
 
   const confirm = async () => {
@@ -86,16 +91,15 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
       const body = await res.json().catch(() => ({}))
       if (res.ok && body.ok) {
         const amount = Number(body.amount) || 0
+        const vars = { amount: money(amount, body.currency) }
         setDone(
           body.outcome === 'review'
-            ? k('doneReview', 'Your ticket was cancelled. Tikèm is reviewing your refund of {{amount}} and will email you.', {
-                amount: money(amount, body.currency),
-              })
-            : amount > 0
-              ? k('doneRefund', 'Your ticket was cancelled. {{amount}} is on its way back to your original payment method.', {
-                  amount: money(amount, body.currency),
-                })
-              : k('done', 'Your ticket was cancelled.')
+            ? k('doneReview', 'Ticket cancelled. The Tikèm team is checking your refund of {{amount}} and will email you.', vars)
+            : body.outcome === 'queued'
+              ? k('doneManual', 'Ticket cancelled. The Tikèm team will send {{amount}} back to the account you paid with, within a few business days.', vars)
+              : amount > 0
+                ? k('doneRefund', 'Ticket cancelled. {{amount}} is on its way back to your card.', vars)
+                : k('done', 'Ticket cancelled.')
         )
         setOpen(false)
         router.refresh()
@@ -122,50 +126,49 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
           policy={paid.policy}
           startsAt={paid.eventStartsAt}
           timeZone={paid.timezone || timeZone}
-          className="text-xs text-white/60"
+          className="text-xs text-fg-subtle"
         />
       )}
       {!open ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="block w-full rounded-xl bg-white/[0.055] px-4 py-3 text-center text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.1]"
+          className="block h-10 w-full rounded bg-surface px-4 text-center text-sm font-medium text-fg-soft transition-colors hover:bg-surface-high"
         >
           {k('button', 'Cancel ticket')}
         </button>
       ) : (
-        <div role="dialog" aria-modal="false" aria-labelledby="cancel-ticket-title" className="rounded-xl bg-white/[0.055] p-4">
-          <h3 id="cancel-ticket-title" className="text-base font-bold text-white">
+        <div role="dialog" aria-modal="false" aria-labelledby="cancel-ticket-title" className="rounded bg-surface p-4">
+          <h3 id="cancel-ticket-title" className="text-body font-semibold text-fg">
             {k('title', 'Cancel this ticket?')}
           </h3>
           {!paid ? (
-            <p className="mt-2 text-sm text-white/70">{k('free', 'Your spot will be released for someone else.')}</p>
+            <p className="mt-2 text-sm text-fg-muted">{k('free', 'Your spot goes to someone else.')}</p>
           ) : paid.noRefund ? (
-            <p className="mt-2 text-sm text-white/70">
-              {k('noRefund', "You won't get a refund: the refund deadline has passed or this event has no refunds. Your ticket will be cancelled and your spot given to someone else.")}
+            <p className="mt-2 text-sm text-fg-muted">
+              {k('noRefund', 'No refund: the refund deadline has passed or this event has no refunds. Your spot goes to someone else.')}
             </p>
           ) : (
             <>
-              <p className="mt-2 text-lg font-bold text-white">
+              <p className="mt-2 text-lead font-semibold text-fg">
                 {k('refundAmount', "You'll get {{amount}} back", { amount: money(paid.amount, paid.currency) })}
               </p>
-              <p className="mt-1 text-xs text-white/60">
+              <p className="mt-1 text-xs text-fg-subtle">
                 {paid.percent >= 100
-                  ? k('priceNote', "(the ticket price; Tikèm's service fee isn't refunded)")
-                  : k('pricePartNote', "({{percent}}% of the ticket price; Tikèm's service fee isn't refunded)", {
-                      percent: paid.percent,
-                    })}
+                  ? k('priceNote', "The ticket price. Tikèm's service fee isn't refunded.")
+                  : k('pricePartNote', "{{percent}}% of the ticket price. Tikèm's service fee isn't refunded.", { percent: paid.percent })}
+                {manual ? ` ${k('manualNote', 'Sent back by hand by the Tikèm team within a few business days.')}` : ''}
               </p>
             </>
           )}
           {needsAck && (
-            <label className="mt-3 flex min-h-11 items-center gap-3 text-sm text-white/80">
+            <label className="mt-3 flex min-h-11 items-center gap-3 text-sm text-fg-soft">
               <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="h-5 w-5" />
               {k('confirmNoRefund', "I understand I won't get a refund")}
             </label>
           )}
           {message && (
-            <p role="alert" className="mt-3 text-xs font-semibold text-amber-300">
+            <p role="alert" className="mt-3 text-xs font-medium text-warning">
               {message}
             </p>
           )}
@@ -176,7 +179,7 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
                 setOpen(false)
                 setMessage(null)
               }}
-              className="min-h-11 flex-1 rounded-lg bg-white/[0.08] text-sm font-semibold text-white/80 hover:bg-white/[0.14]"
+              className="h-10 flex-1 rounded bg-surface-raised text-sm font-medium text-fg-soft hover:bg-surface-high"
             >
               {k('keep', 'Keep ticket')}
             </button>
@@ -184,11 +187,9 @@ export default function CancelTicketAction({ ticketId, timeZone, guestToken }: {
               type="button"
               disabled={busy || (needsAck && !ack)}
               onClick={confirm}
-              className={`min-h-11 flex-1 text-sm ${PRIMARY_BTN}`}
+              className="h-10 flex-1 rounded bg-inverse text-sm font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
             >
-              {paid && !paid.noRefund
-                ? k('confirmRefund', 'Cancel and refund {{amount}}', { amount: money(paid.amount, paid.currency) })
-                : k('confirm', 'Cancel ticket')}
+              {k('confirm', 'Cancel ticket')}
             </button>
           </div>
         </div>

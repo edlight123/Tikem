@@ -57,9 +57,6 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
       {showPolicy && (
         <div className="rounded bg-surface-low p-4">
           <p className="text-body text-fg-soft">{k('title', 'Refund policy')}</p>
-          <p className="mt-1 text-xs text-fg-subtle">
-            {k('hint', 'Shown on your event page, at checkout and on every ticket. A change applies to tickets sold after you save.')}
-          </p>
 
           <fieldset className="mt-3">
             <legend className="text-xs font-medium text-fg-muted">{k('cutoff', 'Full refund until')}</legend>
@@ -158,12 +155,6 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
                   : k('errors.hours', 'Enter a whole number of hours or days, up to one year.')}
             </p>
           )}
-          <p className="mt-3 text-xs text-fg-subtle">
-            {k(
-              'feeNote',
-              "Attendees who cancel in time get the ticket price back; Tikèm's service fee isn't refunded. If you cancel the event, everyone gets a full refund."
-            )}
-          </p>
         </div>
       )}
 
@@ -171,11 +162,6 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
         <label htmlFor="capacity-total" className="text-body text-fg-soft">
           {t('composer.capacityTotal.label', { defaultValue: 'Event capacity (all ticket types)' })}
         </label>
-        <p className="mt-1 text-xs text-fg-subtle">
-          {t('composer.capacityTotal.hint', {
-            defaultValue: 'Optional. The event sells out once this many tickets are sold, whatever the mix of ticket types.',
-          })}
-        </p>
         <input
           id="capacity-total"
           inputMode="numeric"

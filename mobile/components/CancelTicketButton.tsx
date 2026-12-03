@@ -14,10 +14,10 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useAppAlert } from './AppAlert';
 import { Touchable } from './ui/Touchable';
-import FlipIcon from './FlipIcon';
 import { formatCurrency } from '../lib/currency';
 import { refundPolicyText } from '../lib/refundPolicyText';
 import { radius } from '../theme/tokens';
+import { AFTER_ALERT_MS } from '../lib/moderationActions';
 
 type Quote =
   | { ok: true; kind: 'free'; eventStartsAt: string | null }
@@ -27,7 +27,8 @@ type Quote =
       percent: number;
       amount: number;
       currency: string;
-      processingFee: number;
+      /** card: Stripe sends it back; manual: MonCash/NatCash/SogePay, sent by hand by the Tikèm team. */
+      rail?: 'card' | 'manual';
       noRefund: boolean;
       policy: unknown;
       eventStartsAt: string | null;
@@ -80,7 +81,9 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
         t('selfCancel.doneTitle'),
         res.outcome === 'review'
           ? t('selfCancel.doneReview', { amount: money })
-          : amount > 0
+          : res.outcome === 'queued'
+            ? t('selfCancel.doneManual', { amount: money })
+            : amount > 0
             ? t('selfCancel.doneRefund', { amount: money })
             : t('selfCancel.done')
       );
@@ -91,7 +94,8 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
         setQuote(fresh);
         showAlert(t('selfCancel.title'), t('selfCancel.quoteChanged'), [
           { text: t('selfCancel.keep'), style: 'cancel' },
-          { text: t('selfCancel.reviewNew'), onPress: () => confirm(fresh) },
+          // Wait out the closing alert, or the next one never shows (dead-button pattern).
+          { text: t('selfCancel.reviewNew'), onPress: () => setTimeout(() => confirm(fresh), AFTER_ALERT_MS) },
         ]);
       } else {
         showAlert(t('common.error'), t('selfCancel.failed'));
@@ -120,10 +124,15 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
     const money = formatCurrency(q.amount, q.currency);
     showAlert(
       t('selfCancel.refundAmount', { amount: money }),
-      t('selfCancel.breakdown', { percent: q.percent, fee: formatCurrency(q.processingFee, q.currency) }),
+      [
+        q.percent >= 100 ? t('selfCancel.priceNote') : t('selfCancel.pricePartNote', { percent: q.percent }),
+        q.rail === 'manual' ? t('selfCancel.manualNote') : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
       [
         { text: t('selfCancel.keep'), style: 'cancel' },
-        { text: t('selfCancel.confirmRefund', { amount: money }), style: 'destructive', onPress: () => submit(q) },
+        { text: t('selfCancel.confirm'), style: 'destructive', onPress: () => submit(q) },
       ]
     );
   };
@@ -148,9 +157,7 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{busy ? '…' : t('selfCancel.button')}</Text>
         </View>
-        <FlipIcon>
           <ChevronRight size={18} color={colors.textTertiary} />
-        </FlipIcon>
       </Touchable>
     </View>
   );

@@ -63,7 +63,6 @@ export default function RefundCapacityCard({ showPolicy, draft, onDraftChange, c
       {showPolicy && (
         <View style={styles.card}>
           <Text style={styles.title}>{t('refundPolicy.editor.title')}</Text>
-          <Text style={styles.hint}>{t('refundPolicy.editor.hint')}</Text>
           <Text style={styles.label}>{t('refundPolicy.editor.cutoff')}</Text>
           <View style={styles.chips} accessibilityRole="radiogroup">
             {choices.map(([value, label]) => {
@@ -163,13 +162,11 @@ export default function RefundCapacityCard({ showPolicy, draft, onDraftChange, c
                   : t('refundPolicy.editor.errorHours')}
             </Text>
           )}
-          <Text style={styles.note}>{t('refundPolicy.editor.feeNote')}</Text>
         </View>
       )}
 
       <View style={styles.card}>
         <Text style={styles.title}>{t('capacityTotal.label')}</Text>
-        <Text style={styles.hint}>{t('capacityTotal.hint')}</Text>
         <TextInput
           style={[styles.input, { width: 140, marginTop: 10 }]}
           keyboardType="number-pad"

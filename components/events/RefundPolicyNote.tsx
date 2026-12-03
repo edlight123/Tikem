@@ -41,13 +41,13 @@ export default function RefundPolicyNote({ policy, startsAt, timeZone, className
   const { t } = useTranslation('tickets')
   const line = useRefundPolicyLine(policy, startsAt, timeZone)
   return (
-    <p className={className ?? 'text-xs text-white/65'}>
+    <p className={className ?? 'text-xs text-fg-subtle'}>
       {line}
       {withFeeNote ? (
         <>
           {' '}
           {t('refundPolicy.feeNote', {
-            defaultValue: "If you cancel, you get the ticket price back; Tikèm's service fee isn't refunded.",
+            defaultValue: "Tikèm's service fee isn't refunded if you cancel.",
           })}
         </>
       ) : null}
