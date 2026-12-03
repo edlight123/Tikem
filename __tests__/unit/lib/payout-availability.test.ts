@@ -219,6 +219,14 @@ describe('live statuses and refunds', () => {
     expect(all.netMinor).toBeLessThanOrEqual(0)
   })
 
+  it('a kept share already paid in a legacy batch is reserved, never paid twice', () => {
+    const paidThenHalfRefunded = ticket(1_000, { id: 'paid', status: 'refunded', refund_status: 'approved', refund_amount: 500, refund_currency: 'HTG', refund_face_amount: 500 })
+    const a = run({ tickets: [paidThenHalfRefunded], batchPayouts: [{ id: 'po1', status: 'paid', ticketIds: ['paid'] }] })
+    expect(a.batchReservedMinor).toBe(45_000)
+    expect(a.availableNowMinor).toBe(0)
+    expect(a.unpaidTicketIds).toEqual([])
+  })
+
   it('refund_status approved alone (status still valid) is treated as refunded', () => {
     const a = run({ tickets: [ticket(1_000, { refund_status: 'approved' })] })
     expect(a.netMinor).toBe(0)

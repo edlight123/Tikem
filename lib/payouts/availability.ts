@@ -623,6 +623,12 @@ export function computeEventAvailability(input: EventAvailabilityInput): EventAv
             order.feeGrossMinor += kept
             order.feeCount += 1
           }
+          // Already paid in a legacy batch (no per-event amounts): the same
+          // reservation as a live ticket, so the kept share is never paid twice.
+          if (legacyBatchTickets.has(id)) {
+            order.legacyGrossMinor += kept
+            order.legacyCount += 1
+          }
           if (!reservedTicketIds.has(id)) unpaid.push({ id, at: ticketPurchasedAt(ticket) })
         }
       }
