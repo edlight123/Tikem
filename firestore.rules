@@ -172,6 +172,58 @@ service cloud.firestore {
     }
     
     // Helper function to check if user owns the resource
+    // The organizer's refund policy (lib/tickets/refundPolicy.ts
+    // validateRefundPolicy is the same rule): absent/null, or
+    //   { v: 1, kind: 'none', full_until_hours: 0, partial: [] }
+    //   { v: 1, kind: 'standard', full_until_hours: 0..8760,
+    //     partial: up to 2 × { until_hours, percent 1..99 } }
+    // with each window ending later (fewer hours before the start) and paying
+    // less than the one before it. Whole numbers only.
+    function refundWindowOk(w, prevHours, prevPercent) {
+      return w is map
+        && w.keys().hasOnly(['until_hours', 'percent'])
+        && w.keys().hasAll(['until_hours', 'percent'])
+        && w.until_hours is int && w.until_hours >= 0 && w.until_hours < prevHours
+        && w.percent is int && w.percent >= 1 && w.percent <= 99 && w.percent < prevPercent;
+    }
+    function refundPolicyOk(data) {
+      return data.get('refund_policy', null) == null || (
+        data.refund_policy is map
+        && data.refund_policy.keys().hasOnly(['v', 'kind', 'full_until_hours', 'partial'])
+        && data.refund_policy.keys().hasAll(['v', 'kind', 'full_until_hours', 'partial'])
+        && data.refund_policy.v == 1
+        && data.refund_policy.full_until_hours is int
+        && data.refund_policy.partial is list
+        && (
+          (data.refund_policy.kind == 'none'
+            && data.refund_policy.full_until_hours == 0
+            && data.refund_policy.partial.size() == 0)
+          || (data.refund_policy.kind == 'standard'
+            && data.refund_policy.full_until_hours >= 0
+            && data.refund_policy.full_until_hours <= 8760
+            && data.refund_policy.partial.size() <= 2
+            && (data.refund_policy.partial.size() < 1
+                || refundWindowOk(data.refund_policy.partial[0], data.refund_policy.full_until_hours, 100))
+            && (data.refund_policy.partial.size() < 2
+                || refundWindowOk(data.refund_policy.partial[1],
+                     data.refund_policy.partial[0].until_hours, data.refund_policy.partial[0].percent)))
+        )
+      );
+    }
+    // Event-wide capacity across ticket types (lib/events/capacityTotal.ts):
+    // absent/null/0 (no cap), or a whole number up to 1,000,000 that is not
+    // below what has sold (tickets_sold is the Admin SDK's rollup). The
+    // inventory honours seats already sold even under a lower cap; this keeps
+    // an organizer from believing they shrank an event below its sales.
+    function capacityTotalOk(data, sold) {
+      return data.get('capacity_total', null) == null || (
+        data.capacity_total is int
+        && data.capacity_total >= 0
+        && data.capacity_total <= 1000000
+        && (data.capacity_total == 0 || data.capacity_total >= sold)
+      );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -419,6 +471,8 @@ service cloud.firestore {
         && request.resource.data.get('change_notice', null) == null
         && addOnsShapeOk(request.resource.data)
         && validPosterAlt(request.resource.data)
+        && refundPolicyOk(request.resource.data)
+        && capacityTotalOk(request.resource.data, 0)
         // Import bookkeeping, the Eventbrite ticket link and Eventbrite's
         // public counts (lib/import): Admin SDK only, so a link out or an
         // attendance figure visitors see is never typed in by a client.
@@ -519,6 +573,11 @@ service cloud.firestore {
           // add_ons_sold is the add-on stock rollup of the shards: Admin SDK only.
           request.resource.data.get('add_ons_sold', null) == resource.data.get('add_ons_sold', null) &&
           addOnsShapeOk(request.resource.data) &&
+          refundPolicyOk(request.resource.data) &&
+          // Checked when it changes, so an edit of anything else never trips on
+          // a sales rollup that briefly reads above an older cap.
+          (request.resource.data.get('capacity_total', null) == resource.data.get('capacity_total', null) ||
+            capacityTotalOk(request.resource.data, resource.data.get('tickets_sold', 0))) &&
           request.resource.data.get('published_at', null) == resource.data.get('published_at', null) &&
           validPosterAlt(request.resource.data) &&
           // Import fields (lib/import) are the server's. The one client change

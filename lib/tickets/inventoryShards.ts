@@ -79,6 +79,7 @@
  */
 
 import { adminDb } from '@/lib/firebase/admin'
+import { effectiveEventCapacity } from '@/lib/events/capacityTotal'
 
 export interface TierSoldIncrement {
   tierId: string
@@ -212,11 +213,15 @@ const nonNegInt = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** Event capacity: max_tickets ?? capacity ?? total_tickets; 0 / missing ⇒ unlimited (null). */
+/**
+ * Event capacity: max_tickets ?? capacity ?? total_tickets, capped by the
+ * organizer's event-wide `capacity_total` (lib/events/capacityTotal.ts);
+ * 0 / missing ⇒ unlimited (null). The `_event` bucket counts sold seats AND
+ * live holds across every tier, so the event-wide cap is enforced by the same
+ * transactions as any other capacity.
+ */
 export function eventCapacityOf(event: Record<string, any> | null | undefined): number | null {
-  if (!event) return null
-  const cap = Number(event.max_tickets ?? event.capacity ?? event.total_tickets ?? 0)
-  return Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : null
+  return effectiveEventCapacity(event)
 }
 
 /** Tier capacity: total_quantity ?? quantity; 0 / missing ⇒ unlimited (null). */
