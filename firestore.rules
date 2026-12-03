@@ -440,6 +440,16 @@ service cloud.firestore {
         && request.resource.data.get('community_free', null) == null
         // When it first went public (lib/events/publishedAt): the server's.
         && request.resource.data.get('published_at', null) == null
+        // Cancellation terms and sweep state (lib/events/cancel.ts): server-only, so an
+        // organizer can't pre-set admin terms and skip the coverage gate.
+        && request.resource.data.get('cancelled_by_admin', null) == null
+        && request.resource.data.get('cancel_admin_terms', null) == null
+        && request.resource.data.get('cancel_state', null) == null
+        && request.resource.data.get('cancel_lease_id', null) == null
+        && request.resource.data.get('cancel_lease_until', null) == null
+        && request.resource.data.get('cancel_runs', null) == null
+        && request.resource.data.get('cancel_notices_tracked', null) == null
+        && request.resource.data.get('cancel_progress', null) == null
         // Approval lists are for FREE events only (docs/specs/approval-lists-and-plus-ones.md).
         && !(request.resource.data.get('requires_approval', false) == true
              && request.resource.data.get('has_paid_tiers', false) == true)
@@ -475,6 +485,15 @@ service cloud.firestore {
           // change_notice is server-only (lib/events/change-notices.ts): a
           // client must not plant or erase a "Time changed" notice.
           request.resource.data.get('change_notice', null) == resource.data.get('change_notice', null) &&
+          // The refund sweep's state and lease: a client marking it 'done' (or
+          // holding the lease) would stop the resume cron with tickets unrefunded.
+          request.resource.data.get('cancel_state', null) == resource.data.get('cancel_state', null) &&
+          request.resource.data.get('cancel_lease_until', null) == resource.data.get('cancel_lease_until', null) &&
+          request.resource.data.get('cancel_admin_terms', null) == resource.data.get('cancel_admin_terms', null) &&
+          request.resource.data.get('cancel_runs', null) == resource.data.get('cancel_runs', null) &&
+          request.resource.data.get('cancel_lease_id', null) == resource.data.get('cancel_lease_id', null) &&
+          request.resource.data.get('cancel_notices_tracked', null) == resource.data.get('cancel_notices_tracked', null) &&
+          request.resource.data.get('cancel_progress', null) == resource.data.get('cancel_progress', null) &&
           request.resource.data.get('featured', false) == resource.data.get('featured', false) &&
           request.resource.data.get('is_featured', false) == resource.data.get('is_featured', false) &&
           request.resource.data.get('is_verified', false) == resource.data.get('is_verified', false) &&
