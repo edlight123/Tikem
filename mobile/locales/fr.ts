@@ -483,6 +483,15 @@ export default {
     scan: 'Scanner',
     events: 'Événements',
   },
+  // Profil > roue dentée (screens/SettingsScreen) : les titres de section.
+  settingsScreen: {
+    account: 'Compte',
+    notificationsSound: 'Notifications et son',
+    privacySafety: 'Confidentialité',
+    accessibilityDisplay: 'Accessibilité et affichage',
+    languageRegion: 'Langue',
+    legalAbout: 'Mentions légales et à propos',
+  },
   profile: {
     hostEvents: {
       row: 'Organiser des événements sur Tikèm',

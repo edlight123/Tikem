@@ -44,6 +44,7 @@ import NotificationSettingsScreen from '../screens/NotificationSettingsScreen';
 import ContentPageScreen from '../screens/ContentPageScreen';
 import PhotoCreditsScreen from '../screens/PhotoCreditsScreen';
 import AccessibilitySettingsScreen from '../screens/AccessibilitySettingsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 import FavoritesScreen from '../screens/FavoritesScreen';
 import TicketsScreen from '../screens/TicketsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -146,6 +147,9 @@ export type RootStackParamList = {
   ContentPage: { slug: string; title?: string };
   PhotoCredits: undefined;
   AccessibilitySettings: undefined;
+  // Profile's gear. `organizer` is what Profile already knows (it also counts
+  // an approved ID check); a deep link falls back to the role.
+  Settings: { organizer?: boolean } | undefined;
   PaymentWebView: { url: string; title?: string; authToken?: string | null; eventId?: string };
   StripeConnectWebView: { url: string; authToken?: string | null };
   StripeOnboarding: { accountLocation?: 'united_states' | 'canada' | 'france'; hostedOnly?: boolean } | undefined;
@@ -1246,6 +1250,7 @@ export default function AppNavigator() {
             <Stack.Screen name="ContentPage" component={ContentPageScreen} options={{ headerShown: false }} />
             <Stack.Screen name="PhotoCredits" component={PhotoCreditsScreen} options={{ headerShown: false }} />
             <Stack.Screen name="AccessibilitySettings" component={AccessibilitySettingsScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Favorites" component={FavoritesScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Messages" component={MessagesScreen} options={{ headerShown: false }} />
             <Stack.Screen name="MessageThread" component={MessageThreadScreen} options={{ headerShown: false }} />

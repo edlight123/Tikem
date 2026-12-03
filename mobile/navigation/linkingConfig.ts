@@ -27,6 +27,8 @@ export const LINKING_CONFIG = {
     // "X joined Tikèm from your invite" push (url /profile/organizer/{uid}).
     OrganizerProfile: 'profile/organizer/:organizerId',
     Notifications: 'notifications',
+    // Profile > gear: every preference (tikem://settings).
+    Settings: 'settings',
     // Friend request / accepted pushes (lib/social/friend-push): url
     // /connections?initialTab=requests; the query lands in params.initialTab.
     Connections: 'connections',

@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { setSongAutoplay, setTrailerAutoplay, useSongAutoplay, useTrailerAutoplay } from '../lib/songAutoplay';
 import { defaultAvatar } from '../lib/defaultAvatar';
-import { openTikemInstagram } from '../lib/instagram';
 import {
   ActivityIndicator,
-  Linking,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -18,7 +15,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTabBarSpace } from '../hooks/useTabBarSpace';
 import {
-  Accessibility,
   Bell,
   Pencil,
   BookOpen,
@@ -26,22 +22,16 @@ import {
   ChevronRight,
   Camera,
   Compass,
-  ExternalLink,
-  FileText,
   Heart,
   HelpCircle,
-  Instagram,
   LogOut,
   MapPin,
   Inbox,
-  Megaphone, Share2,
-  Phone,
-  RotateCcw,
-  Shield,
-  Trash2,
+  Megaphone,
+  Settings as SettingsIcon,
+  Share2,
   Users,
 } from 'lucide-react-native';
-import Constants from 'expo-constants';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { getEventDocsByIds } from '../lib/privateEvent';
 
@@ -55,14 +45,8 @@ import { getStaffEventIds } from '../lib/staffAssignments';
 import { fetchSellerAssignments } from '../lib/physicalTicketsApi';
 import { countAttended, liveTicketEventIds, sortPostersNewestFirst, toDateOrNull } from '../lib/profileStats';
 import { getVerificationRequest, type VerificationRequest } from '../lib/verification';
-import { updateSocialProfile } from '../lib/api/social';
 import { ProfileImageError, uploadProfileImage } from '../lib/profileImages';
 import { useImageChooser } from '../hooks/useImageChooser';
-import {
-  DEFAULT_PRIVACY,
-  type AttendanceVisibility,
-  type ProfileVisibility,
-} from '../types/social';
 import VerifiedBadge from '../components/VerifiedBadge';
 import StatusChip from '../components/StatusChip';
 import EventRail, { RAIL_CARD_SPACING, RAIL_CARD_WIDTH } from '../components/EventRail';
@@ -71,11 +55,8 @@ import SectionHeader from '../components/SectionHeader';
 import FindFriendsCard from '../components/FindFriendsCard';
 import { Skeleton, PosterCardSkeleton } from '../components/Skeleton';
 import { useAppAlert } from '../components/AppAlert';
-import DeleteAccountSheet from '../components/DeleteAccountSheet';
-import PhoneLinkSheet from '../components/auth/PhoneLinkSheet';
 import VerifyEmailStrip from '../components/auth/VerifyEmailStrip';
 import InviteSummary from '../components/InviteSummary';
-import { usePhoneAuthEnabled } from '../lib/phoneAuth';
 import { useOpenAttendeeTab } from '../hooks/useOpenAttendeeTab';
 import { useActiveOrg } from '../lib/activeOrg';
 import { OrgSwitcherList } from '../components/organizer/OrgSwitcher';
@@ -83,18 +64,11 @@ import TeamOrgBrandCard from '../components/organizer/TeamOrgBrandCard';
 import { Touchable } from '../components/ui/Touchable';
 import { Text as UIText } from '../components/ui/Text';
 import { ListGroup, ListRow } from '../components/ui/ListRow';
-import { Switch } from '../components/ui/Switch';
 import StatusBarBackdrop from '../components/StatusBarBackdrop';
-import MessagesButton from '../components/MessagesButton';
 import { refreshAttendeeUnread, useAttendeeUnread } from '../lib/attendeeUnread';
 import HostSetupSheet from '../components/HostSetupSheet';
 import UnreadBadge from '../components/UnreadBadge';
-
-// Tikèm's own accounts, and the studio that builds it. EdLight Labs is the
-// technology division of EdLight Initiative, not a separate company. The
-// https Instagram URL is a universal link, so it opens the Instagram app when
-// it is installed and the browser when it is not.
-const EDLIGHT_LABS_URL = 'https://www.edlight.org/labs';
+import { profileMenuSections, type ProfileMenuRowId, type ProfileMenuSection } from '../lib/profileMenu';
 
 // The poster rail shows the newest few; "view all" opens the Tickets tab,
 // which lists every one (TestFlight 2026-10-24: a heavy user's two-column wall
@@ -107,8 +81,12 @@ const AVATAR = 112;
  * a long edit form under the avatar; the form now lives on EditProfile.
  *
  * Top to bottom: the identity (big tappable avatar, name in display type,
- * location; edit is the header pencil or a tap on the name), the stat line, the organization card (organizers),
- * find friends, invites, the poster rail, privacy, then settings and sign out.
+ * location; edit is the header pencil or a tap on the name), the stat line,
+ * the activity group (Messages first), the organization card (organizers),
+ * find friends, invites, the poster rail, hosting, help, then sign out.
+ * Every preference (account, notifications, sound, privacy, accessibility,
+ * language, legal, delete account) sits behind the gear at the top right, on
+ * SettingsScreen (owner 2026-12-03, ported from Tikra 2b26914b).
  * Every section is a `styles.block` (28pt above, nothing below), so the gaps
  * stay even whichever optional sections are present.
  * Visual direction: Stitch "Tikèm, Organizer flows (mobile)" profile concept.
@@ -119,7 +97,6 @@ export default function ProfileScreen() {
   const navigation: any = useNavigation();
   const openAttendeeTab = useOpenAttendeeTab();
   const { user, userProfile, signOut, updateUserProfile, refreshUserProfile } = useAuth();
-  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   // Organizer replies the attendee hasn't opened yet: the Messages row's count,
   // from the same store as the Profile tab's dot (lib/attendeeUnread).
   const unreadMessages = useAttendeeUnread({ enabled: !!user?.uid });
@@ -128,13 +105,8 @@ export default function ProfileScreen() {
       if (user?.uid) refreshAttendeeUnread();
     }, [user?.uid])
   );
-  // "Add phone number" (WhatsApp code), behind the phone-auth flag; hidden
-  // once the account has a verified phone.
-  const phoneAuthOn = usePhoneAuthEnabled();
-  const [showPhoneLink, setShowPhoneLink] = useState(false);
-  const canAddPhone = phoneAuthOn && !isDemoMode && !!user && !user.phoneNumber;
   const { mode, setMode } = useAppMode();
-  const { language, setLanguage, t } = useI18n();
+  const { t } = useI18n();
   const showAlert = useAppAlert();
   const chooseImage = useImageChooser();
   const insets = useSafeAreaInsets();
@@ -391,6 +363,86 @@ export default function ProfileScreen() {
     ]);
   }, [showAlert, signOut, t]);
 
+  // The page's rows, as data (lib/profileMenu). Preferences are not here:
+  // they are behind the gear, on SettingsScreen.
+  const menuSections = profileMenuSections();
+  const menuRow = (id: ProfileMenuRowId) => {
+    switch (id) {
+      case 'messages':
+        // The attendee's conversations with organizers (questions sent from an
+        // event page and their answers), with a red unread badge.
+        return (
+          <ListRow
+            key={id}
+            icon={Inbox}
+            title={t('attendeeMessages.title')}
+            trailing={unreadMessages > 0 ? <UnreadBadge count={unreadMessages} /> : undefined}
+            chevron
+            onPress={() => navigation.navigate('Messages')}
+          />
+        );
+      case 'favorites':
+        return <ListRow key={id} icon={Heart} title={t('tabs.favorites')} onPress={() => navigation.navigate('Favorites')} />;
+      case 'friends':
+        return <ListRow key={id} icon={Users} title={t('profile.friends')} onPress={() => navigation.navigate('Connections')} />;
+      case 'shareEvent':
+        return (
+          <ListRow key={id} icon={Megaphone} title={t('community.share.entry')} onPress={() => navigation.navigate('ShareEvent')} />
+        );
+      case 'myShares':
+        return <ListRow key={id} icon={Share2} title={t('community.share.mine')} onPress={() => navigation.navigate('MyShares')} />;
+      case 'host':
+        // Publish-first: anyone can create an event; KYC is deferred to payout.
+        return isOwnOrganizer || activeOrg.hasTeamAccess ? (
+          <ListRow key={id} icon={Briefcase} title={t('profile.createEvent')} onPress={() => navigation.navigate('CreateEvent')} />
+        ) : (
+          // Not an organizer yet: one tap opens organizer mode, no event
+          // needed first (owner, 2026-11-17). Same server step as the web's
+          // "create your organization"; ID checks stay at payout.
+          <ListRow
+            key={id}
+            icon={Briefcase}
+            title={t('profile.hostEvents.row')}
+            value={hostingBusy ? '…' : undefined}
+            onPress={startHosting}
+          />
+        );
+      case 'help':
+        return (
+          <ListRow
+            key={id}
+            icon={HelpCircle}
+            title={t('profile.helpCenter')}
+            onPress={() => navigation.navigate('ContentPage', { slug: 'support', title: t('profile.helpCenter') })}
+          />
+        );
+      case 'guides':
+        // Step-by-step guides: the web /resources library, in-app.
+        return (
+          <ListRow
+            key={id}
+            icon={BookOpen}
+            title={t('profile.guides')}
+            onPress={() =>
+              navigation.navigate('InAppWebView', { url: 'https://www.tikem.co/resources', title: t('profile.guides') })
+            }
+          />
+        );
+      default:
+        return null;
+    }
+  };
+  const menuGroup = (key: ProfileMenuSection['key'], title?: string) => {
+    const section = menuSections.find((s) => s.key === key);
+    if (!section) return null;
+    return (
+      <View style={styles.block}>
+        {title ? <SectionHeader title={title} /> : null}
+        <ListGroup style={title ? styles.listCard : undefined}>{section.rows.map(menuRow)}</ListGroup>
+      </View>
+    );
+  };
+
   const verificationState = useMemo<'approved' | 'pending' | null>(() => {
     if (!verificationStatus?.status) return null;
     if (verificationStatus.status === 'approved') return 'approved';
@@ -436,9 +488,9 @@ export default function ProfileScreen() {
         ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
       >
-        {/* Top-right: edit + notifications. Editing is occasional, so it's an
-            icon here rather than a full-width button in the hero. Settings
-            live further down this page. */}
+        {/* Top-right: edit, notifications, settings (Messages is the first row under the stats). Editing is
+            occasional, so it's an icon here rather than a full-width button
+            in the hero. */}
         <View style={styles.topRow}>
           <Touchable
             style={styles.headerIconButton}
@@ -456,8 +508,17 @@ export default function ProfileScreen() {
           >
             <Bell size={20} color={colors.text} strokeWidth={1.75} />
           </Touchable>
-          {/* Messages up top, not only in the list below (Tikra ef0062d4). */}
-          <MessagesButton />
+          {/* Settings as a gear, far right (owner 2026-12-03, as on Tikra):
+              every preference lives on SettingsScreen; the page itself keeps
+              the things people use often. */}
+          <Touchable
+            style={styles.headerIconButton}
+            onPress={() => navigation.navigate('Settings', { organizer: isOwnOrganizer })}
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.settingsTitle')}
+          >
+            <SettingsIcon size={20} color={colors.text} strokeWidth={1.75} />
+          </Touchable>
         </View>
 
         {/* After "Verify later" at onboarding: a quiet 40pt strip, nothing more. */}
@@ -562,24 +623,7 @@ export default function ProfileScreen() {
         {/* The person's own activity, right under the stats (Tikra tester
             2026-11-25: chats were buried at the bottom of Profile). Messages
             first, with a red unread badge. */}
-        <View style={styles.block}>
-          <ListGroup style={styles.listCard}>
-            {/* The attendee's conversations with organizers (questions sent from
-                an event page and their answers). */}
-            <ListRow
-              icon={Inbox}
-              title={t('attendeeMessages.title')}
-              trailing={unreadMessages > 0 ? <UnreadBadge count={unreadMessages} /> : undefined}
-              chevron
-              onPress={() => navigation.navigate('Messages')}
-            />
-            <ListRow icon={Heart} title={t('tabs.favorites')} onPress={() => navigation.navigate('Favorites')} />
-            <ListRow icon={Users} title={t('profile.friends')} onPress={() => navigation.navigate('Connections')} />
-            {/* Seen a flyer for an event that is not on Tikèm? Share it (lib/community). */}
-            <ListRow icon={Megaphone} title={t('community.share.entry')} onPress={() => navigation.navigate('ShareEvent')} />
-            <ListRow icon={Share2} title={t('community.share.mine')} onPress={() => navigation.navigate('MyShares')} />
-          </ListGroup>
-        </View>
+        {menuGroup('activity')}
 
         {/* Role switching: only when the account has more than one hat. Sits
             right under the stats so someone with an org switches without
@@ -707,135 +751,15 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        <PrivacySection />
+        {/* Hosting: create an event, or become an organizer. */}
+        {menuGroup('tools')}
 
-        <SoundSection />
+        {menuGroup('more', t('profile.help'))}
 
-        {/* Settings */}
-        <View style={styles.block}>
-          <SectionHeader title={t('profile.settingsTitle')} />
-          <View style={styles.chipRow}>
-            {(['en', 'fr', 'ht'] as const).map((lang) => {
-              const active = language === lang;
-              return (
-                <Touchable
-                  key={lang}
-                  style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => setLanguage(lang)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{lang.toUpperCase()}</Text>
-                </Touchable>
-              );
-            })}
-          </View>
-          <ListGroup style={styles.listCard}>
-            {/* Publish-first: anyone can create an event; KYC is deferred to payout. */}
-            {isOwnOrganizer || activeOrg.hasTeamAccess ? (
-              <ListRow icon={Briefcase} title={t('profile.createEvent')} onPress={() => navigation.navigate('CreateEvent')} />
-            ) : (
-              // Not an organizer yet: one tap opens organizer mode, no event
-              // needed first (owner, 2026-11-17). Same server step as the web's
-              // "create your organization"; ID checks stay at payout.
-              <ListRow
-                icon={Briefcase}
-                title={t('profile.hostEvents.row')}
-                value={hostingBusy ? '…' : undefined}
-                onPress={startHosting}
-              />
-            )}
-            <ListRow
-              icon={Bell}
-              title={t('notificationSettings.title')}
-              onPress={() => navigation.navigate('NotificationSettings', { organizer: canUseOrganizerMode })}
-            />
-            <ListRow
-              icon={Accessibility}
-              title={t('a11y.title')}
-              onPress={() => navigation.navigate('AccessibilitySettings')}
-            />
-            {canAddPhone ? (
-              <ListRow icon={Phone} title={t('auth.phone.link.row')} onPress={() => setShowPhoneLink(true)} />
-            ) : null}
-          </ListGroup>
-        </View>
-
-        <View style={styles.block}>
-          <SectionHeader title={t('profile.help')} />
-          <ListGroup style={styles.listCard}>
-            <ListRow
-              icon={HelpCircle}
-              title={t('profile.helpCenter')}
-              onPress={() => navigation.navigate('ContentPage', { slug: 'support', title: t('profile.helpCenter') })}
-            />
-            {/* Step-by-step guides: the web /resources library, in-app. */}
-            <ListRow
-              icon={BookOpen}
-              title={t('profile.guides')}
-              onPress={() =>
-                navigation.navigate('InAppWebView', { url: 'https://www.tikem.co/resources', title: t('profile.guides') })
-              }
-            />
-            <ListRow
-              icon={FileText}
-              title={t('profile.terms')}
-              onPress={() => navigation.navigate('ContentPage', { slug: 'terms', title: t('profile.terms') })}
-            />
-            <ListRow
-              icon={Shield}
-              title={t('profile.privacy')}
-              onPress={() => navigation.navigate('ContentPage', { slug: 'privacy', title: t('profile.privacy') })}
-            />
-            <ListRow
-              icon={RotateCcw}
-              title={t('profile.refundPolicy')}
-              onPress={() => navigation.navigate('ContentPage', { slug: 'refunds', title: t('profile.refundPolicy') })}
-            />
-            <ListRow icon={Camera} title={t('profile.photoCredits')} onPress={() => navigation.navigate('PhotoCredits')} />
-            <ListRow
-              icon={Instagram}
-              title={t('profile.instagram')}
-              onPress={openTikemInstagram}
-              trailing={
-                <View style={styles.rowLeft}>
-                  <Text style={styles.aboutHandle}>@tikem.co</Text>
-                  <ExternalLink size={15} color={colors.textTertiary} />
-                </View>
-              }
-            />
-          </ListGroup>
-        </View>
-
+        {/* Sign out stays at the foot of Profile too (and inside Settings). */}
         <ListGroup style={styles.signOutCard}>
           <ListRow icon={LogOut} title={t('profile.signOut')} onPress={confirmSignOut} destructive chevron={false} />
         </ListGroup>
-
-        {/* Account deletion (App Store 5.1.1(v)): findable, never louder than Sign out. */}
-        {!isDemoMode ? (
-          <TouchableOpacity
-            style={styles.deleteAccountRow}
-            onPress={() => setShowDeleteAccount(true)}
-            accessibilityRole="button"
-          >
-            <Trash2 size={15} color={colors.textTertiary} />
-            <Text style={styles.deleteAccountText}>{t('profile.deleteAccount.row')}</Text>
-          </TouchableOpacity>
-        ) : null}
-        {/* Colophon: who builds Tikèm, and which build this is. */}
-        <TouchableOpacity
-          style={styles.colophon}
-          onPress={() => navigation.navigate('InAppWebView', { url: EDLIGHT_LABS_URL, title: 'EdLight Labs' })}
-          accessibilityRole="link"
-        >
-          <Text style={styles.colophonText}>{t('profile.builtBy')}</Text>
-          {Constants.expoConfig?.version ? (
-            <Text style={styles.colophonMeta}>
-              {t('profile.version')} {Constants.expoConfig.version}
-            </Text>
-          ) : null}
-        </TouchableOpacity>
-        <DeleteAccountSheet visible={showDeleteAccount} onClose={() => setShowDeleteAccount(false)} />
         {showHostSetup ? (
           <HostSetupSheet
             visible={showHostSetup}
@@ -843,163 +767,10 @@ export default function ProfileScreen() {
             onDone={finishHosting}
           />
         ) : null}
-        {canAddPhone || showPhoneLink ? (
-          <PhoneLinkSheet visible={showPhoneLink} onClose={() => setShowPhoneLink(false)} />
-        ) : null}
       </ScrollView>
       {/* No top bar here, so keep content from sliding under the clock. */}
       <StatusBarBackdrop />
     </SafeAreaView>
-  );
-}
-
-/**
- * Privacy, edited in place: each choice saves as it is made (optimistic, and
- * put back with an alert if the save fails). These are not part of "Edit
- * profile" because they are decisions, not profile content.
- */
-/** Device-level sound settings: for now, whether event songs start on their own. */
-function SoundSection() {
-  const { colors } = useTheme();
-  const styles = getStyles(colors);
-  const { t } = useI18n();
-  const on = useSongAutoplay();
-  const trailers = useTrailerAutoplay();
-  return (
-    <View style={styles.block}>
-      <SectionHeader title={t('profile.sound.title')} />
-      <ListGroup style={styles.listCard} inset={16}>
-        <ListRow
-          title={t('profile.sound.autoplay')}
-          trailing={
-            <Switch value={on} onValueChange={setSongAutoplay} accessibilityLabel={t('profile.sound.autoplay')} />
-          }
-        />
-        <ListRow
-          title={t('profile.sound.trailers')}
-          trailing={
-            <Switch value={trailers} onValueChange={setTrailerAutoplay} accessibilityLabel={t('profile.sound.trailers')} />
-          }
-        />
-      </ListGroup>
-    </View>
-  );
-}
-
-function PrivacySection() {
-  const { colors } = useTheme();
-  const styles = getStyles(colors);
-  const { t } = useI18n();
-  const showAlert = useAppAlert();
-  const { userProfile, refreshUserProfile } = useAuth();
-
-  const fromProfile = useCallback(
-    () => ({
-      profile_visibility: (userProfile?.privacy?.profile_visibility || DEFAULT_PRIVACY.profile_visibility) as ProfileVisibility,
-      attendance_visibility: (userProfile?.privacy?.attendance_visibility ||
-        DEFAULT_PRIVACY.attendance_visibility) as AttendanceVisibility,
-      discoverable_by_phone: userProfile?.privacy?.discoverable_by_phone ?? DEFAULT_PRIVACY.discoverable_by_phone,
-      discoverable: userProfile?.discoverable !== false,
-    }),
-    [userProfile?.privacy, userProfile?.discoverable],
-  );
-  const [state, setState] = useState(fromProfile);
-  // Re-seed whenever the screen regains focus (e.g. after the web changed it).
-  useFocusEffect(
-    useCallback(() => {
-      setState(fromProfile());
-    }, [fromProfile]),
-  );
-
-  const commit = async (patch: Partial<ReturnType<typeof fromProfile>>) => {
-    const prev = state;
-    const next = { ...state, ...patch };
-    setState(next);
-    try {
-      await updateSocialProfile({
-        // The whole privacy object every time: the server replaces it.
-        privacy: {
-          profile_visibility: next.profile_visibility,
-          attendance_visibility: next.attendance_visibility,
-          discoverable_by_phone: next.discoverable_by_phone,
-        },
-        discoverable: next.discoverable,
-      });
-      refreshUserProfile().catch(() => {});
-    } catch {
-      setState(prev);
-      showAlert(t('profile.saveErrorTitle'), t('profile.saveErrorBody'));
-    }
-  };
-
-  const segment = <V extends string>(value: V, options: { value: V; label: string }[], onPick: (v: V) => void) => (
-    <View style={styles.chipRow}>
-      {options.map((o) => {
-        const active = value === o.value;
-        return (
-          <Touchable
-            key={o.value}
-            style={[styles.chip, styles.chipFlex, active && styles.chipActive]}
-            onPress={() => !active && onPick(o.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-          >
-            <Text style={[styles.chipText, active && styles.chipTextActive]}>{o.label}</Text>
-          </Touchable>
-        );
-      })}
-    </View>
-  );
-
-  const toggle = (label: string, hint: string, on: boolean, onPress: () => void) => (
-    <View style={styles.toggleRow}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.toggleLabel}>{label}</Text>
-        {hint ? <Text style={styles.toggleHint}>{hint}</Text> : null}
-      </View>
-      <Switch value={on} onValueChange={onPress} accessibilityLabel={label} />
-    </View>
-  );
-
-  return (
-    <View style={styles.block}>
-      <SectionHeader title={t('profile.social.privacyTitle')} />
-      <View style={styles.privacyCard}>
-        <Text style={styles.fieldLabel}>{t('profile.social.profileVisibility')}</Text>
-        {segment(
-          state.profile_visibility,
-          [
-            { value: 'private' as ProfileVisibility, label: t('profile.social.profilePrivate') },
-            { value: 'public' as ProfileVisibility, label: t('profile.social.profilePublic') },
-          ],
-          (v) => commit({ profile_visibility: v }),
-        )}
-
-        <Text style={styles.fieldLabel}>{t('profile.social.attendanceTitle')}</Text>
-        {segment(
-          state.attendance_visibility,
-          [
-            { value: 'nobody' as AttendanceVisibility, label: t('profile.social.attNobody') },
-            { value: 'friends' as AttendanceVisibility, label: t('profile.social.attFriends') },
-            { value: 'everyone' as AttendanceVisibility, label: t('profile.social.attEveryone') },
-          ],
-          (v) => commit({ attendance_visibility: v }),
-        )}
-
-        {toggle(
-          t('profile.social.discoverable'),
-          '',
-          state.discoverable_by_phone,
-          () => commit({ discoverable_by_phone: !state.discoverable_by_phone }),
-        )}
-        {toggle(
-          t('profile.social.suggestable'),
-          '',
-          state.discoverable,
-          () => commit({ discoverable: !state.discoverable }),
-        )}
-      </View>
-    </View>
   );
 }
 
@@ -1116,9 +887,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     // Same width and gap as EventRail's cards; overflow is clipped by the page.
     railSkeleton: { flexDirection: 'row', gap: RAIL_CARD_SPACING, overflow: 'hidden', marginRight: -16 },
 
-    privacyCard: { backgroundColor: T.surface, borderRadius: radius.lg, padding: 16, paddingTop: 4 },
-    fieldLabel: { marginTop: 12, marginBottom: 8, fontSize: 13, fontWeight: '600', color: colors.text },
-    caption: { marginTop: 8, fontSize: 12, lineHeight: 17, color: colors.textTertiary },
     subLabel: { marginTop: 24, marginBottom: 8 },
     chipRow: { flexDirection: 'row', gap: 8, marginBottom: 4 },
     chip: {
@@ -1128,33 +896,12 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       backgroundColor: T.surfaceRaised,
       alignItems: 'center',
     },
-    chipFlex: { flex: 1, paddingHorizontal: 6 },
     // Chosen = the one pure white (POSH ladder), not a teal fill.
     chipActive: { backgroundColor: T.white },
     chipText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
     chipTextActive: { color: T.onWhite },
-    toggleRow: { marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
-    toggleLabel: { fontSize: 15, fontWeight: '500', color: colors.text },
-    toggleHint: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
     listCard: { marginTop: 12 },
     signOutCard: { marginTop: 24 },
-    rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    rowText: { fontSize: 15, fontWeight: '500', color: colors.text },
-    aboutHandle: { fontSize: 13, fontWeight: '500', color: colors.textTertiary },
-
-    deleteAccountRow: {
-      marginTop: 8,
-      marginBottom: 8,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    deleteAccountText: { fontSize: 13, fontWeight: '500', color: colors.error, opacity: 0.85 },
-    colophon: { alignItems: 'center', paddingTop: 12, paddingBottom: 24, gap: 4 },
-    colophonText: { fontSize: 12, fontWeight: '600', letterSpacing: 0.4, color: colors.textSecondary },
-    colophonMeta: { fontSize: 12, color: colors.textTertiary },
     centerEmpty: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
     emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8, textAlign: 'center' },
     emptyBody: { fontSize: 15, color: colors.textSecondary, textAlign: 'center' },
