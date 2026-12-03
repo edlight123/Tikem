@@ -16,6 +16,7 @@ import { AccountCard } from '@/components/profile/AccountCard'
 import { AttendanceDefaultBanner } from '@/components/profile/AttendanceDefaultBanner'
 import { InviteSummaryCard } from '@/components/profile/InviteSummaryCard'
 import { FollowingCard } from '@/components/profile/FollowingCard'
+import { FollowersCard } from '@/components/profile/FollowersCard'
 import { MessagesCard } from '@/components/profile/MessagesCard'
 import {
   FindFriendsCard,
@@ -39,7 +40,7 @@ interface ProfileClientProps {
 }
 
 /** The settings panels a row opens. The hash is the address: /profile#privacy. */
-const PANELS = ['edit', 'messages', 'privacy', 'preferences', 'notifications', 'following'] as const
+const PANELS = ['edit', 'messages', 'privacy', 'preferences', 'notifications', 'following', 'followers'] as const
 type PanelId = (typeof PANELS)[number]
 
 function panelFromHash(): PanelId | null {
@@ -179,6 +180,7 @@ export default function ProfileClient({
     notifications: <NotificationsCard profile={profile} onUpdate={handleUpdateProfile} />,
     messages: <MessagesCard />,
     following: <FollowingCard onCountChange={(d) => setFollowingCount((n) => Math.max(0, n + d))} />,
+    followers: <FollowersCard />,
   }
 
   return (
@@ -188,6 +190,7 @@ export default function ProfileClient({
         stats={{ ...dashboard.stats, following: followingCount }}
         onEdit={() => openPanel('edit')}
         onOpenFollowing={() => openPanel('following')}
+        onOpenFollowers={() => openPanel('followers')}
       />
 
       <AttendanceDefaultBanner

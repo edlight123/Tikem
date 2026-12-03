@@ -88,6 +88,10 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
       attendee,
       purchased_at: row.purchasedAt || new Date().toISOString(),
       checked_in_at: row.checkedInAt || null,
+      // An attendee's open refund request (lib/tickets/refundRequest): the
+      // drawer offers Approve / Deny through /api/refunds/process, as the app.
+      refund_status: String(ticketData.refund_status || ''),
+      refund_reason: String(ticketData.refund_reason || ''),
     }
   })
 

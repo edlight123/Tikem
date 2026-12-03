@@ -71,7 +71,12 @@
     "transfer_cancel_confirm": "Annuler ce transfert ? Le lien cesse de fonctionner immédiatement.",
     "transfer_cancelling": "Annulation...",
     "transfer_cancelled": "Transfert annulé. Le billet est à vous : utilisez-le ou envoyez-le de nouveau.",
-    "transfer_cancel_failed": "Impossible d'annuler le transfert. Réessayez."
+    "transfer_cancel_failed": "Impossible d'annuler le transfert. Réessayez.",
+    "transfer_friends": "Vos amis sur Tikèm",
+    "transfer_or_email": "Ou par e-mail",
+    "transfer_send_to": "Envoyer à {{name}}",
+    "transfer_friend_no_email": "{{name}} n'a pas encore ajouté d'e-mail. Envoyez-le plutôt par e-mail.",
+    "transfer_sent_friend": "{{name}} l'a reçu dans l'app et par e-mail. Il reste 24 heures pour l'accepter."
   },
   "event_tickets": {
     "ready": "Vos billets sont prêts à être utilisés",

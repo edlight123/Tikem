@@ -71,7 +71,12 @@
     "transfer_cancel_confirm": "Cancel this transfer? The link stops working right away.",
     "transfer_cancelling": "Cancelling...",
     "transfer_cancelled": "Transfer cancelled. The ticket is yours to use or send again.",
-    "transfer_cancel_failed": "We couldn't cancel the transfer. Try again."
+    "transfer_cancel_failed": "We couldn't cancel the transfer. Try again.",
+    "transfer_friends": "Your friends on Tikèm",
+    "transfer_or_email": "Or send by email",
+    "transfer_send_to": "Send to {{name}}",
+    "transfer_friend_no_email": "{{name}} hasn't added an email yet. Send it by email instead.",
+    "transfer_sent_friend": "{{name}} has it in the app and by email. They have 24 hours to accept."
   },
   "event_tickets": {
     "ready": "Your tickets are ready to use",

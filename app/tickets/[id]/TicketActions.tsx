@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Share2, Clock } from 'lucide-react'
+import { Share2, Clock, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isLiveTicketStatus } from '@/lib/tickets/status'
+import { defaultAvatarUrl } from '@/lib/defaultAvatar'
 
 /**
  * Surface pass. Nothing about the transfer flow changed — only what it looks
@@ -24,6 +25,15 @@ const SHEET_FIELD = 'rounded-lg bg-surface text-fg'
 /** The one primary action inside the dialog. */
 const PRIMARY_BTN =
   'rounded-lg bg-inverse font-bold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50'
+
+/** An accepted friend (GET /api/connections), the app's TransferTicketModal row. */
+interface Friend {
+  uid: string
+  displayName: string
+  photoURL?: string
+}
+
+const firstName = (f: Friend) => (f.displayName || '').trim().split(/\s+/)[0] || f.displayName
 
 /** The holder's own unexpired transfer (lib/tickets/transfers.ts). */
 export interface PendingTransferInfo {
@@ -55,15 +65,39 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
 
   // Transfer form state
   const [transferEmail, setTransferEmail] = useState('')
+  // Send to a friend (the app's row of faces): the server accepts toUserId for
+  // an accepted connection and keeps the friend's email private.
+  const [friends, setFriends] = useState<Friend[]>([])
+  const [friend, setFriend] = useState<Friend | null>(null)
   const [transferMessage, setTransferMessage] = useState('')
   const [transferLink, setTransferLink] = useState('')
   const [showTransferLink, setShowTransferLink] = useState(false)
 
   function closeTransferModal() {
     setShowTransferModal(false)
+    setFriend(null)
     setShowTransferLink(false)
     setTransferLink('')
   }
+
+  // Friends load when the dialog opens; none (or a failure) leaves email only.
+  useEffect(() => {
+    if (!showTransferModal) return
+    let alive = true
+    fetch('/api/connections', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((o) => {
+        if (!alive || !Array.isArray(o?.friends)) return
+        const list = (o.friends as Friend[])
+          .filter((f) => f && f.uid && f.displayName)
+          .sort((a, b) => Number(!!b.photoURL) - Number(!!a.photoURL) || a.displayName.localeCompare(b.displayName))
+        setFriends(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [showTransferModal])
 
   // Dialog behavior: close on Escape and focus the first element when opened.
   useEffect(() => {
@@ -95,7 +129,7 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ticketId,
-          toEmail: transferEmail,
+          ...(friend ? { toUserId: friend.uid } : { toEmail: transferEmail }),
           message: transferMessage
         })
       })
@@ -103,6 +137,9 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
       const data = await response.json()
 
       if (!response.ok) {
+        if (data?.code === 'friend_no_email' && friend) {
+          throw new Error(t('detail.transfer_friend_no_email', { name: firstName(friend) }))
+        }
         throw new Error(data.error || 'Transfer failed')
       }
 
@@ -113,14 +150,18 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
         setShowTransferLink(true)
         setPending({
           id: String(data.transfer.id),
-          toEmail: String(data.transfer.toEmail || transferEmail),
+          toEmail: String(data.transfer.toEmail || data.transfer.toName || friend?.displayName || transferEmail),
           token: String(data.transfer.transferToken),
           expiresAt: data.transfer.expiresAt || null,
         })
       }
 
-      setMessage({ type: 'success', text: t('detail.transfer_success') })
+      setMessage({
+        type: 'success',
+        text: friend ? t('detail.transfer_sent_friend', { name: firstName(friend) }) : t('detail.transfer_success'),
+      })
       setTransferEmail('')
+      setFriend(null)
       setTransferMessage('')
       
       // Don't auto-close modal if we're showing the transfer link
@@ -318,9 +359,51 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
                 </p>
 
                 <form onSubmit={handleTransfer} className="space-y-4">
+                  {friends.length > 0 && (
+                    <div>
+                      <p className="block text-sm font-medium text-fg-muted mb-2">{t('detail.transfer_friends')}</p>
+                      <div className="scrollbar-hide -mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
+                        {friends.map((f) => {
+                          const on = friend?.uid === f.uid
+                          return (
+                            <button
+                              key={f.uid}
+                              type="button"
+                              onClick={() => {
+                                setFriend(on ? null : f)
+                                setMessage(null)
+                              }}
+                              aria-pressed={on}
+                              aria-label={f.displayName}
+                              className="flex w-16 shrink-0 flex-col items-center gap-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                            >
+                              <span className={`relative block h-14 w-14 rounded-full ${on ? 'ring-2 ring-brand-500 ring-offset-2 ring-offset-canvas' : ''}`}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={f.photoURL || defaultAvatarUrl(f.uid || f.displayName)}
+                                  alt=""
+                                  className="h-14 w-14 rounded-full bg-surface-raised object-cover"
+                                />
+                                {on && (
+                                  <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-inverse text-on-inverse">
+                                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                                  </span>
+                                )}
+                              </span>
+                              <span className={`w-full truncate text-center text-xs ${on ? 'font-semibold text-fg' : 'text-fg-muted'}`}>
+                                {firstName(f)}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {!friend && (
                   <div>
                     <label className="block text-sm font-medium text-fg-muted mb-2">
-                      {t('detail.transfer_to_email')}
+                      {friends.length > 0 ? t('detail.transfer_or_email') : t('detail.transfer_to_email')}
                     </label>
                     <input
                       ref={emailInputRef}
@@ -332,6 +415,7 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
                       required
                     />
                   </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-medium text-fg-muted mb-2">
@@ -370,9 +454,13 @@ export default function TicketActions({ ticketId, ticketStatus, checkedIn, event
                     <button
                       type="submit"
                       className={`${PRIMARY_BTN} flex-1 px-4 py-2.5`}
-                      disabled={loading || !transferEmail}
+                      disabled={loading || (!friend && !transferEmail)}
                     >
-                      {loading ? t('detail.transfer_sending') : t('detail.transfer_send')}
+                      {loading
+                        ? t('detail.transfer_sending')
+                        : friend
+                          ? t('detail.transfer_send_to', { name: firstName(friend) })
+                          : t('detail.transfer_send')}
                     </button>
                   </div>
                 </form>

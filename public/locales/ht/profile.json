@@ -226,6 +226,11 @@
       "reaction_failed": "Nou pa t ka anrejistre reyaksyon ou.",
       "blocked": "Ou pa ka ekri moun sa a.",
       "you_blocked": "Ou bloke moun sa a. Debloke l pou w ka ekri l."
+    },
+    "followers": {
+      "title": "Abòne",
+      "empty": "Poko gen abòne",
+      "load_error": "Nou pa t ka chaje"
     }
   },
   "privacy": {

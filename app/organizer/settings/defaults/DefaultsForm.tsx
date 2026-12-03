@@ -6,6 +6,7 @@ import { useState, useMemo } from 'react';
 import { MapPin, Globe, Clock, DollarSign, Tag, Loader2 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { LOCATION_CONFIG, getCitiesForCountry } from '@/lib/filters/config';
+import { EVENT_DEFAULT_CATEGORIES, EVENT_DEFAULT_CURRENCIES, EVENT_DEFAULT_TIMEZONES } from '@/lib/organizer/eventDefaults';
 
 interface DefaultsFormProps {
   userId: string;
@@ -18,23 +19,10 @@ interface DefaultsFormProps {
   };
 }
 
-const CATEGORIES = [
-  'Music', 'Arts & Culture', 'Sports', 'Food & Drink', 'Business',
-  'Education', 'Charity', 'Community', 'Family', 'Technology'
-];
-
-const TIMEZONES = [
-  { value: 'America/Port-au-Prince', label: 'Haiti Time (EST)' },
-  { value: 'America/New_York', label: 'Eastern Time (ET)' },
-  { value: 'America/Chicago', label: 'Central Time (CT)' },
-  { value: 'America/Denver', label: 'Mountain Time (MT)' },
-  { value: 'America/Los_Angeles', label: 'Pacific Time (PT)' },
-];
-
-const CURRENCIES = [
-  { value: 'HTG', label: 'Haitian Gourde (HTG)', symbol: 'G' },
-  { value: 'USD', label: 'US Dollar (USD)', symbol: '$' },
-];
+// One list for this form and the app's settings screen (lib/organizer/eventDefaults).
+const CATEGORIES = EVENT_DEFAULT_CATEGORIES;
+const TIMEZONES = EVENT_DEFAULT_TIMEZONES;
+const CURRENCIES = EVENT_DEFAULT_CURRENCIES;
 
 export default function DefaultsForm({ userId, initialData }: DefaultsFormProps) {
   const { t } = useTranslation('organizer')

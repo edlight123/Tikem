@@ -29,6 +29,7 @@ import WhitePillCTA from '../../components/WhitePillCTA';
 import StatTriplet from '../../components/StatTriplet';
 import OrganizerScreenHeader from '../../components/organizer/OrganizerScreenHeader';
 import FormSheet from '../../components/organizer/FormSheet';
+import StatementsCard from '../../components/organizer/StatementsCard';
 import { useOverlayHeaderInset } from '../../components/OverlayHeader';
 
 import { Touchable } from '../../components/ui/Touchable';
@@ -318,6 +319,9 @@ export default function OrganizerEarningsHubScreen() {
                 />
               </View>
             ) : null}
+
+            {/* Monthly statements (PDF / CSV), as on the website's Finance page. */}
+            <StatementsCard />
 
             <View style={styles.byEventHeader}>
               <SectionHeader title={t('organizerEarningsHub.byEventTitle')} />

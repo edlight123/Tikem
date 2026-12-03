@@ -226,6 +226,11 @@
       "reaction_failed": "Couldn't save your reaction.",
       "blocked": "You can't message this person.",
       "you_blocked": "You blocked this person. Unblock them to send a message."
+    },
+    "followers": {
+      "title": "Followers",
+      "empty": "No followers yet",
+      "load_error": "Couldn't load"
     }
   },
   "privacy": {
