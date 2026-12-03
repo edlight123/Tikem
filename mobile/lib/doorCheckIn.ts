@@ -32,6 +32,8 @@ export type CheckInResponse = {
   mine?: boolean;
   /** Why a CANCELLED verdict refused: e.g. NOT_SOLD / VOIDED for printed tickets. */
   reason?: string | null;
+  /** Registration answers the organizer marked "show at the door" (an emergency contact). */
+  registrationAnswers?: { label: string; type: string; value: string | string[]; sensitive?: boolean }[];
 };
 
 export class DoorOfflineError extends Error {
@@ -152,6 +154,7 @@ export async function postCheckIn(
     row: (json.row as DoorRow) || null,
     mine: Boolean(json.mine),
     reason: typeof json.reason === 'string' ? json.reason : null,
+    ...(Array.isArray(json.registrationAnswers) ? { registrationAnswers: json.registrationAnswers } : {}),
   };
 }
 

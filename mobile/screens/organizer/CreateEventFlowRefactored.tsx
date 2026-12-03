@@ -120,6 +120,8 @@ import PosterTemplateSheet, {
   type PosterSpec,
 } from '../../components/organizer/PosterTemplateSheet';
 import AddOnsEditor from '../../components/organizer/AddOnsEditor';
+import RegistrationQuestionsEditor from '../../components/organizer/RegistrationQuestionsEditor';
+import { normalizeQuestions, type RegistrationQuestion } from '../../lib/registrationQuestions';
 import { eventAddOns, type EventAddOn } from '../../lib/addOns';
 import { incidenceForEvent, type FeeIncidence } from '../../lib/buyerPricing';
 import { isBelowMinPaidPrice, minPaidPriceFor } from '../../lib/minPaidPrice';
@@ -230,6 +232,10 @@ export interface EventDraft {
   // Add-ons (lib/addOns): paid extras sold with tickets, stored on the event
   // doc as `add_ons` (+ `add_ons_enabled`). They make the event paid for every gate.
   add_ons: EventAddOn[];
+
+  // Registration questions (lib/registrationQuestions): asked at checkout,
+  // stored on the event doc as `registration_questions`.
+  registration_questions: RegistrationQuestion[];
 
   // Free RSVP path — no paid tiers, a single attendance cap instead.
   is_rsvp: boolean;
@@ -685,6 +691,7 @@ export default function CreateEventFlowRefactored() {
     age_policy: null,
     dress_code: null,
     add_ons: [],
+    registration_questions: [],
   });
 
   // Track keyboard visibility AND height. The height drives the canvas's
@@ -899,6 +906,7 @@ export default function CreateEventFlowRefactored() {
           add_ons: eventAddOns(event as any),
           refund_draft: draftFromPolicy(normalizeRefundPolicy((event as any).refund_policy)),
           capacity_total: capacityTotalOf(event as any) ? String(capacityTotalOf(event as any)) : '',
+          registration_questions: normalizeQuestions((event as any).registration_questions),
         });
         ticketsSoldRef.current = Math.max(0, Number((event as any).tickets_sold) || 0);
         storedRefundPolicyRef.current = refundPolicySnapshot((event as any).refund_policy);
@@ -3926,6 +3934,15 @@ export default function CreateEventFlowRefactored() {
                     )}
                   </View>
                   )}
+
+                  {/* Registration questions (lib/registrationQuestions). */}
+                  <View style={{ marginTop: 16, marginBottom: 8 }}>
+                    <RegistrationQuestionsEditor
+                      value={eventDraft.registration_questions}
+                      onChange={(registration_questions) => updateDraft({ registration_questions })}
+                      hasRegistrations={soldCurrencyRef.current !== null}
+                    />
+                  </View>
 
                   {/* Poster theme — override the auto-picked gradient. Auto (default)
                       clears the override; a swatch pins that theme everywhere the

@@ -5,6 +5,7 @@ import { loadProfiles } from '@/lib/organizer/eventOrdersLoader'
 import { buyerIdOf, isGuestTicket, isUnsoldPrintedDoc, toTicketRow } from '@/lib/organizer/eventOrders'
 import { soldForPeople } from '@/lib/physical/rules'
 import { normalizeCurrency } from '@/lib/money'
+import { loadAnswersForEvent } from '@/lib/registration-questions/server'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -39,6 +40,13 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
   // guest-list tickets have no users doc: their name and contact live on the
   // ticket (attendee_name / recipient_name, guest_email / recipient_email,
   // guest_phone), so they no longer show as "Unknown".
+  // Registration answers (lib/registration-questions), keyed by ticket. Same
+  // gate as the list itself (the event's organizer side). Never blocks the page.
+  const registrationAnswers = await loadAnswersForEvent(eventId).catch((err) => {
+    console.error('Error fetching registration answers:', err)
+    return new Map()
+  })
+
   const eventCurrency = normalizeCurrency(eventData.currency, 'HTG')
   // A printed ticket nobody bought yet is a reserved seat, not an attendee.
   const datas = ticketDocs
@@ -92,6 +100,7 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
       // drawer offers Approve / Deny through /api/refunds/process, as the app.
       refund_status: String(ticketData.refund_status || ''),
       refund_reason: String(ticketData.refund_reason || ''),
+      registration_answers: registrationAnswers.get(id) || [],
     }
   })
 

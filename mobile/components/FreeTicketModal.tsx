@@ -1,3 +1,4 @@
+import RegistrationQuestionsFields, { useRegistrationAnswers } from './RegistrationQuestionsFields';
 import React, { useEffect, useState } from 'react';
 import { familyMax, freeClaimCapFor } from '../lib/family';
 import {
@@ -183,6 +184,8 @@ export default function FreeTicketModal({
     namedSlots > 0 && namedSlots === claimQuantity - 1 && plusOnes.length === namedSlots && plusOnes.some((p) => p.firstName.trim() || (isFamily && p.child))
       ? plusOnesPayload(plusOnes)
       : null;
+  // The organizer's registration questions (lib/registrationQuestions), answered before the claim.
+  const regAnswers = useRegistrationAnswers((event as any)?.registration_questions, claimQuantity);
 
   // Reset the stepper whenever the sheet reopens so a previous order's count
   // never carries over into the next claim.
@@ -254,6 +257,8 @@ export default function FreeTicketModal({
         return tf('freeTicket.errors.tooMany', 'You can claim at most 10 free tickets at a time.');
       case 'access_code_required':
         return tf('freeTicket.errors.accessCode', 'This event needs an access code.');
+      case 'registration_answers_invalid':
+        return t('registrationQuestions.serverInvalid');
       default:
         return t('freeTicket.errorBody');
     }
@@ -269,6 +274,10 @@ export default function FreeTicketModal({
       showAlert(t('freeTicket.limitedTitle'), pc('freeTicket.limitedBody', remainingTickets));
       return;
     }
+
+    // Every required registration answer first (shown under each field).
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return;
 
     setLoading(true);
 
@@ -308,6 +317,7 @@ export default function FreeTicketModal({
           ...(attribution ? { attribution } : {}),
             // Only a fully named set; otherwise the plain quantity claim.
             ...(namedPlusOnes ? { plusOnes: namedPlusOnes } : {}),
+            ...(registrationAnswers ? { registrationAnswers } : {}),
           }),
         }
       );
@@ -494,6 +504,8 @@ export default function FreeTicketModal({
               <PlusOneFields value={plusOnes} onChange={setPlusOnes} editable={!loading} family={isFamily} />
             </View>
           )}
+
+          <RegistrationQuestionsFields state={regAnswers} editable={!loading} maxHeight={300} />
 
           {/* One full-width action. No "Total: Free" line (it's an RSVP) and no
               second Cancel next to the close button. */}

@@ -318,6 +318,12 @@ export async function scrubAccountData(uid: string, email: string | null, nowIso
   await inChunks(tickets, (d) => d.ref.set(scrubPatch(d.data() || {}, TICKET_PII, nowIso), { merge: true }))
   counts.tickets_anonymized = tickets.length
 
+  // Registration answers (emergency contacts, medical notes…) are the person's
+  // own data, not the ledger: deleted outright, by uid and by checkout email.
+  const regAnswers = await docsMatching('registration_answers', [['user_id', uid], ...byEmail('buyer_email')])
+  await deleteAll(regAnswers)
+  counts.registration_answers_deleted = regAnswers.length
+
   // Orders — legal retention, strip identity.
   const orders = await docsMatching('pending_transactions', [['user_id', uid], ...byEmail('guest_email')])
   await inChunks(orders, (d) => d.ref.set(scrubPatch(d.data() || {}, ORDER_PII, nowIso), { merge: true }))

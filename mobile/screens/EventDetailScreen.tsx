@@ -1785,6 +1785,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
         tiers={selectedLines.length > 1 ? selectedLines : undefined}
         feeQuantity={selectedPaidQuantity}
         addOns={selectedAddOns}
+        registrationQuestions={(event as any)?.registration_questions}
         promoCodeId={promoCode}
         refCode={refCode}
         attribution={attribution}

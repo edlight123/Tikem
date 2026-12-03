@@ -33,6 +33,8 @@ import SegmentedTabs from '../../components/organizer/SegmentedTabs';
 import { doorBalance, doorMoney } from '../../lib/payAtDoor';
 import { isAttendeeTicket, printedSerialOf } from '../../lib/printedBundle';
 import { Users } from 'lucide-react-native';
+import RegistrationAnswersList from '../../components/RegistrationAnswersList';
+import { readStoredAnswers, type StoredAnswer } from '../../lib/registrationQuestions';
 
 type RouteParams = {
   EventAttendees: {
@@ -141,6 +143,10 @@ export default function EventAttendeesScreen() {
   // Ticket ids with an in-flight check-in write — used to disable the row's
   // button so a double-tap can't fire two check-ins.
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  // Registration answers per ticket (registration_answers, organizer-readable by
+  // firestore.rules); tap a name to show them. Never cached on the device.
+  const [answersByTicket, setAnswersByTicket] = useState<Record<string, StoredAnswer[]>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
 
   // Coming back to this screen (it stays mounted under the stack) reloads,
@@ -230,6 +236,17 @@ export default function EventAttendeesScreen() {
       serverOk.current = true;
       serverSettled.current = true;
       setAttendees(data);
+      // Best effort: a team member without attendee access simply sees none.
+      getDocs(query(collection(db, 'registration_answers'), where('event_id', '==', eventId)))
+        .then((snap) => {
+          const map: Record<string, StoredAnswer[]> = {};
+          snap.docs.forEach((d) => {
+            const list = readStoredAnswers(d.data()?.answers);
+            if (list.length) map[String(d.data()?.ticket_id || d.id)] = list;
+          });
+          setAnswersByTicket(map);
+        })
+        .catch(() => setAnswersByTicket({}));
     } catch (error) {
       console.error('Error loading attendees:', error);
       // Fail closed: a refused or failed load (e.g. access removed) must not
@@ -452,10 +469,18 @@ export default function EventAttendeesScreen() {
     const serial = printedSerialOf(item);
     const printedText = serial ? t('printedBundle.attendeeMarker', { serial }) : '';
     const sub = [item.tier_name, printedText, doorText, item.attendee_email].filter(Boolean).join(' · ');
+    const answers = answersByTicket[item.id] || [];
+    const expanded = expandedId === item.id;
 
     return (
       <View style={styles.row}>
-        <View style={styles.rowMain}>
+        <Touchable
+          style={styles.rowMain}
+          disabled={answers.length === 0}
+          onPress={() => setExpandedId(expanded ? null : item.id)}
+          accessibilityRole={answers.length ? 'button' : undefined}
+          accessibilityState={answers.length ? { expanded } : undefined}
+        >
           <Text style={[styles.attendeeName, !live && styles.rowMuted]} numberOfLines={1}>
             {item.attendee_name || item.attendee_email || t('common.general')}
           </Text>
@@ -470,7 +495,13 @@ export default function EventAttendeesScreen() {
               ) : null}
             </Text>
           )}
-        </View>
+          {answers.length > 0 && !expanded && (
+            <Text style={styles.rowSub} numberOfLines={1}>
+              {t('registrationQuestions.answersTitle')} ({answers.length})
+            </Text>
+          )}
+          {expanded && <RegistrationAnswersList answers={answers} />}
+        </Touchable>
 
         {!live ? (
           <Text style={styles.rowStateMuted}>{t('organizerAttendees.status.notValid')}</Text>

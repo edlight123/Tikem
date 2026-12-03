@@ -79,6 +79,7 @@ import {
   purchasedAddOnsFor,
   type PurchasedAddOn,
 } from '@/lib/addons/addOns'
+import { attachPendingAnswers, PENDING_ANSWERS_METADATA_KEY } from '@/lib/registration-questions/server'
 
 export const STRIPE_ORDERS_COLLECTION = 'stripe_orders'
 
@@ -144,6 +145,7 @@ type StepName =
   | 'earnings'
   | 'guest_attach'
   | 'notify'
+  | 'registration_answers'
 
 type StepClaim = 'run' | 'done' | 'in_progress' | 'stale'
 
@@ -1069,6 +1071,22 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
       await settleStep(orderRef, step, null, { [`last_error_${step}`]: String(err?.message || err) }).catch(() => undefined)
       return null
     }
+  }
+
+  // Registration answers (lib/registration-questions): staged by
+  // create-payment-intent before the card sheet opened, written on the tickets
+  // here. Idempotent (one doc per ticket id), so a retry just rewrites them.
+  if (m[PENDING_ANSWERS_METADATA_KEY]) {
+    await runStep('registration_answers', { idempotent: true }, async () => {
+      const { written } = await attachPendingAnswers({
+        pendingId: String(m[PENDING_ANSWERS_METADATA_KEY]),
+        eventId,
+        organizerId: String(eventDetails?.organizer_id || m.organizerId || ''),
+        userId: input.buyerId,
+        ticketIds,
+      })
+      return { written }
+    })
   }
 
   // Promo: the single redemption point for Stripe orders. The buyer key makes a

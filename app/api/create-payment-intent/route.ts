@@ -89,6 +89,8 @@ import {
   resolveAddOnLines,
   type AddOnLine,
 } from '@/lib/addons/addOns'
+import { eventQuestions, validateRegistrationAnswers } from '@/lib/registration-questions/questions'
+import { PENDING_ANSWERS_METADATA_KEY, stagePendingAnswers } from '@/lib/registration-questions/server'
 
 /** Stripe's minimum charge in USD, in cents. */
 const STRIPE_MIN_USD_CENTS = 50
@@ -154,6 +156,10 @@ export async function POST(request: Request) {
       // Add-ons (lib/addons/addOns.ts): `[{ id, option?, quantity }]`, picked after
       // the tickets. Priced from the event's STORED add-ons; never a client price.
       addOns: rawAddOns,
+      // Registration questions (lib/registration-questions): `{ order, attendees }`,
+      // answered BEFORE the card sheet opens. Validated here, staged server-side,
+      // and written on the tickets at fulfillment; never in Stripe metadata.
+      registrationAnswers: rawRegistrationAnswers,
     } = await request.json()
 
     // A whole number of tickets, 1..MAX_TICKETS_PER_ORDER. A fractional quantity used
@@ -481,6 +487,16 @@ export async function POST(request: Request) {
     }
     const addOnLines: AddOnLine[] = addOnResult.lines
 
+    // REGISTRATION QUESTIONS: every required answer, for the order and for each
+    // ticket, before any money moves (lib/registration-questions/questions.ts).
+    const registrationQuestions = eventQuestions(event)
+    const registrationAnswers = registrationQuestions.length > 0
+      ? validateRegistrationAnswers(registrationQuestions, rawRegistrationAnswers, quantity)
+      : null
+    if (registrationAnswers && !registrationAnswers.ok) {
+      return refuse({ error: registrationAnswers.error, code: registrationAnswers.code, errors: registrationAnswers.errors }, 400)
+    }
+
     // FREE lines in a mixed cart are held to the free-claim route's limits
     // (lib/tickets/free-claim-policy): at most 10 free tickets, and one free claim
     // per buyer per event. Without this a buyer could attach free tickets to a
@@ -785,6 +801,23 @@ export async function POST(request: Request) {
       applicationFeeAmount = applicationFeeFor(buyerPricing)
     }
 
+    // Stage the answers (server-side only) so fulfillment can put them on the
+    // tickets; the intent carries just the staging id.
+    let pendingAnswersId = ''
+    if (registrationAnswers && registrationAnswers.ok && registrationAnswers.any) {
+      try {
+        pendingAnswersId = await stagePendingAnswers({
+          eventId: String(eventId),
+          userId: identity.id,
+          buyerEmail: identity.email || buyerEmail,
+          answers: registrationAnswers,
+        })
+      } catch (stageError) {
+        console.error('[create-payment-intent] registration answers not staged', (stageError as any)?.message)
+        return refuse({ error: 'Could not save your registration answers. Please try again.', code: 'registration_answers_unsaved' }, 503)
+      }
+    }
+
     // HOLD the seats before any PaymentIntent exists (lib/tickets/seatHolds.ts). Fulfillment
     // converts the hold into a sale, so a buyer is never charged for a seat that is gone:
     // sold out (or not enough left) is a 409 here and nothing is created at Stripe.
@@ -902,6 +935,8 @@ export async function POST(request: Request) {
           ...(localDisplay ? { localFaceTotal: String(localDisplay.faceValue) } : {}),
           // The seat hold fulfillment converts into a sale (empty: nothing was held).
           seatHoldId: clientHold ? clientHold.id : '',
+          // Staged registration answers (lib/registration-questions/server.ts).
+          ...(pendingAnswersId ? { [PENDING_ANSWERS_METADATA_KEY]: pendingAnswersId } : {}),
         },
         // A converted order names the event-currency total too, so the Stripe
         // receipt the buyer gets (in USD) still shows the price they were quoted.

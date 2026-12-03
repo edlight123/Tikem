@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Camera, Search, Users, CheckCircle, XCircle, Clock, AlertCircle, Menu } from 'lucide-react'
 import { QRScanner } from './QRScanner'
+import RegistrationAnswersList from '@/components/registration-questions/RegistrationAnswersList'
+import type { QuestionType } from '@/lib/registration-questions/questions'
 import { useTranslation } from 'react-i18next'
 import { clock12, isHaitiEvent } from '@/lib/datetime/eventClock'
 import { eventZone } from '@/lib/home/feed'
@@ -36,13 +38,19 @@ interface CheckInInterfaceProps {
     qrCode: string,
     entryPoint: string,
     method?: 'scan' | 'manual'
-  ) => Promise<{ success: boolean; error?: string }>
+  ) => Promise<{
+    success: boolean
+    error?: string
+    /** Registration answers the organizer marked "show at the door". */
+    doorAnswers?: { label: string; type: string; value: string | string[]; sensitive: boolean }[]
+  }>
 }
 
 type ScanResult = {
   type: 'success' | 'error' | 'already-checked-in'
   ticket?: Ticket
   message: string
+  doorAnswers?: { label: string; type: QuestionType; value: string | string[]; sensitive: boolean }[]
 }
 
 export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterfaceProps) {
@@ -82,6 +90,8 @@ export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterface
     
     setIsProcessing(true)
     setShowScanner(false)
+    // Registration answers shown at the door stay up long enough to read.
+    let resultMs = 3000
     
     try {
       const result = await onCheckIn(event.id, qrCode, selectedEntryPoint, method)
@@ -99,8 +109,10 @@ export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterface
           setScanResult({
             type: 'success',
             ticket,
-            message: 'Check-in successful!'
+            message: 'Check-in successful!',
+            doorAnswers: (result.doorAnswers || []) as ScanResult['doorAnswers'],
           })
+          if ((result.doorAnswers || []).length > 0) resultMs = 10000
           
           // Refresh page data
           setTimeout(() => {
@@ -124,7 +136,7 @@ export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterface
       // Clear result after 3 seconds
       setTimeout(() => {
         setScanResult(null)
-      }, 3000)
+      }, resultMs)
     }
   }
 
@@ -233,6 +245,14 @@ export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterface
                     Checked in at {checkInClock(scanResult.ticket.checked_in_at)}
                   </p>
                 )}
+              </div>
+            )}
+            {scanResult.doorAnswers && scanResult.doorAnswers.length > 0 && (
+              <div className="mt-3 rounded-xl bg-black/20 p-4 text-left">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider opacity-75">
+                  {t('registrationQuestions.doorTitle', { ns: 'events', defaultValue: 'From registration' })}
+                </p>
+                <RegistrationAnswersList answers={scanResult.doorAnswers} />
               </div>
             )}
           </div>

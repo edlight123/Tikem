@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import RegistrationAnswersList from '../../components/RegistrationAnswersList';
+import type { QuestionType } from '../../lib/registrationQuestions';
+
 import {
   View,
   Text,
@@ -70,6 +73,10 @@ import { flushActivationQueue, pendingActivations } from '../../lib/physicalTick
 import { Touchable } from '../../components/ui/Touchable';
 import { doorBalance, doorMoney } from '../../lib/payAtDoor';
 import { formatEventClock, formatEventDateTime, type ClockEvent } from '../../lib/eventClock';
+import { intlLocale } from '../../lib/languages';
+
+/** A registration answer shown at the door (check-in response). */
+type DoorAnswer = { label: string; type: QuestionType; value: string | string[]; sensitive?: boolean };
 type RouteParams = {
   TicketScanner: {
     eventId: string;
@@ -258,6 +265,9 @@ export default function TicketScannerScreen() {
   }, [scannedTicketId, scannedAdmits, eventId]);
   const [doorBusy, setDoorBusy] = useState(false);
   const [doorError, setDoorError] = useState('');
+  // Registration answers the organizer marked "show at the door" for the
+  // scanned ticket (an emergency contact), from the check-in response.
+  const [doorAnswers, setDoorAnswers] = useState<{ ticketId: string; answers: DoorAnswer[] } | null>(null);
   // Offline support. `offlineReady` is how many guests we pre-loaded into the
   // cache; `isOffline` flips true the moment a read/write is served from cache
   // (i.e. no connectivity) so staff get a clear "scans will sync" signal.
@@ -818,6 +828,13 @@ export default function TicketScannerScreen() {
     try {
       const res = await postCheckIn(eventId, body);
       setIsOffline(false);
+      const answers = (res.registrationAnswers || []) as DoorAnswer[];
+      setDoorAnswers(answers.length ? { ticketId, answers } : null);
+      // Something to read: keep the result up until staff close it.
+      if (answers.length && closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       if (res.verdict === 'CHECKED_IN' || (res.verdict === 'ALREADY_CHECKED_IN' && res.mine)) {
         markGuestCheckedIn(ticketId);
         return { synced: true };
@@ -1755,6 +1772,13 @@ export default function TicketScannerScreen() {
                       )}
                     </TouchableOpacity>
                   )}
+                </View>
+              )}
+
+              {/* Registration answers shown at the door (an emergency contact). */}
+              {doorAnswers && doorAnswers.ticketId === scannedTicketId && (
+                <View style={styles.addOnBox}>
+                  <RegistrationAnswersList answers={doorAnswers.answers} title={t('registrationQuestions.doorTitle')} />
                 </View>
               )}
 

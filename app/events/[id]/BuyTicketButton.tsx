@@ -21,6 +21,8 @@ import { paymentNavigationMode } from '@/lib/utils/in-app-browser'
 import { captureAttribution } from '@/lib/attribution-client'
 import type { Attribution } from '@/lib/attribution'
 import dynamic from 'next/dynamic'
+import RegistrationQuestionsForm from '@/components/registration-questions/RegistrationQuestionsForm'
+import { normalizeQuestions, type RegistrationAnswersInput } from '@/lib/registration-questions/questions'
 
 const EmbeddedStripePayment = dynamic(() => import('./EmbeddedStripePayment'), { ssr: false })
 
@@ -116,12 +118,42 @@ interface BuyTicketButtonProps {
   /** The organizer refund policy (lib/tickets/refundPolicy.ts) and the event's zone, printed at checkout. */
   refundPolicy?: unknown
   timeZone?: string | null
+  /** The organizer's registration questions (events.registration_questions), asked before payment. */
+  registrationQuestions?: unknown
 }
 
-export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null }: BuyTicketButtonProps) {
+export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null, registrationQuestions: registrationQuestionsRaw }: BuyTicketButtonProps) {
   const { t } = useTranslation('common')
+  const { t: tq } = useTranslation('events')
   const router = useRouter()
   const { showToast } = useToast()
+
+  // REGISTRATION QUESTIONS (lib/registration-questions): answered once, before the
+  // payment sheet or the free claim, so card / Apple Pay / Google Pay never wait on
+  // them. Kept for the quantity they were given for; a new quantity asks again
+  // (prefilled). The ref is what the handlers read synchronously.
+  const registrationQuestions = useMemo(() => normalizeQuestions(registrationQuestionsRaw), [registrationQuestionsRaw])
+  const regAnswersRef = useRef<{ quantity: number; answers: RegistrationAnswersInput } | null>(null)
+  const [regAnswers, setRegAnswers] = useState<{ quantity: number; answers: RegistrationAnswersInput } | null>(null)
+  const [questionsFor, setQuestionsFor] = useState<number | null>(null)
+  const afterQuestionsRef = useRef<(() => void) | null>(null)
+  /** True when the buyer must answer first; opens the questions and resumes `then` after. */
+  function askQuestionsFirst(qty: number, then: () => void): boolean {
+    if (registrationQuestions.length === 0 || regAnswersRef.current?.quantity === qty) return false
+    afterQuestionsRef.current = then
+    setQuestionsFor(qty)
+    return true
+  }
+  function handleQuestionsSubmit(answers: RegistrationAnswersInput) {
+    const qty = questionsFor ?? 1
+    regAnswersRef.current = { quantity: qty, answers }
+    setRegAnswers(regAnswersRef.current)
+    setQuestionsFor(null)
+    const then = afterQuestionsRef.current
+    afterQuestionsRef.current = null
+    then?.()
+  }
+  const registrationBody = () => (regAnswersRef.current ? { registrationAnswers: regAnswersRef.current.answers } : {})
   // Seeded by the server, raised by a claim answer of `alreadyClaimed` (a tab
   // left open across a claim made elsewhere).
   const [heldFree, setHeldFree] = useState(userId ? heldFreeTickets : 0)
@@ -278,6 +310,13 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
    */
   function localizedClaimError(code: string): string {
     switch (code) {
+      case 'registration_answers_invalid':
+        // The questions changed since they were answered: ask again on the next try.
+        regAnswersRef.current = null
+        setRegAnswers(null)
+        return tq('registrationQuestions.serverInvalid', {
+          defaultValue: 'Please check your answers to the registration questions.',
+        })
       case 'approval_required':
       case 'too_many_plus_ones':
       case 'plus_one_name_required':
@@ -672,6 +711,10 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
     const claimedQuantity = selections?.length
       ? selections.reduce((sum, s) => sum + s.quantity, 0)
       : quantity
+    if (askQuestionsFirst(claimedQuantity, () => handleClaimFreeTicket(selections, promoCodeId, contactOverride))) {
+      setLoading(false)
+      return
+    }
 
     try {
       if (isDemoMode()) {
@@ -710,6 +753,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
                 ...(attribution ? { attribution } : {}),
                 ...(contact ? { guest: contact } : {}),
                 ...accessBody,
+                ...registrationBody(),
               }
             : {
                 eventId,
@@ -732,6 +776,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
                 ...(attribution ? { attribution } : {}),
                 ...(contact ? { guest: contact } : {}),
                 ...accessBody,
+                ...registrationBody(),
               }
         ),
       })
@@ -875,6 +920,13 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
         return
       }
 
+      // Registration questions first, then the payment sheet.
+      if (askQuestionsFirst(quantity, () => handlePurchase(method))) {
+        setShowModal(false)
+        setLoading(false)
+        return
+      }
+
       if (method === 'stripe') {
         // Use embedded payment instead of redirect (Haiti events too: a platform
         // charge in USD, see create-payment-intent).
@@ -907,6 +959,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
             tiers,
             ...guestBody,
             ...accessBody,
+            ...registrationBody(),
           }),
         })
 
@@ -1001,6 +1054,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
             mobileMoneyProvider: method,
             ...guestBody,
             ...accessBody,
+            ...registrationBody(),
           }),
         })
 
@@ -1778,6 +1832,29 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
         </BottomSheet>
       )}
 
+      {/* Registration questions: before the payment sheet or the free claim. */}
+      {questionsFor !== null && (
+        <BottomSheet
+          isOpen
+          onClose={() => {
+            setQuestionsFor(null)
+            afterQuestionsRef.current = null
+          }}
+          title={tq('registrationQuestions.formTitle', { defaultValue: 'A few questions from the organizer' })}
+        >
+          <RegistrationQuestionsForm
+            questions={registrationQuestions}
+            quantity={questionsFor}
+            initial={regAnswers?.answers ?? null}
+            onSubmit={handleQuestionsSubmit}
+            onCancel={() => {
+              setQuestionsFor(null)
+              afterQuestionsRef.current = null
+            }}
+          />
+        </BottomSheet>
+      )}
+
       {/* Embedded Stripe Payment */}
       {showEmbeddedPayment && (
         <EmbeddedStripePayment
@@ -1806,6 +1883,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
           refCode={refCode}
           attribution={attribution}
           accessCode={accessCodeRef.current}
+          registrationAnswers={regAnswers?.answers ?? null}
           onClose={() => {
             setShowEmbeddedPayment(false)
             // Reset state

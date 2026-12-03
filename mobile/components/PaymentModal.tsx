@@ -1,3 +1,4 @@
+import RegistrationQuestionsFields, { useRegistrationAnswers } from './RegistrationQuestionsFields';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -120,6 +121,8 @@ interface PaymentModalProps {
   attribution?: Attribution | null;
   /** The organizer refund policy as one line (mobile/lib/refundPolicyText.ts). */
   refundPolicyText?: string;
+  /** The event's registration questions (events.registration_questions), answered before the PaymentSheet. */
+  registrationQuestions?: unknown;
   onSuccess: (paymentMethod: string, transactionId: string) => void;
 }
 
@@ -152,6 +155,7 @@ function PaymentForm({
   refCode,
   attribution,
   refundPolicyText,
+  registrationQuestions,
   onSuccess,
   onClose,
 }: Omit<PaymentModalProps, 'visible'>) {
@@ -174,6 +178,7 @@ function PaymentForm({
 
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const regAnswers = useRegistrationAnswers(registrationQuestions, quantity);
 
   const countryCode = String(country || '').toUpperCase();
   const isHaitiEvent = countryCode === 'HT' || countryCode === 'HAITI';
@@ -285,6 +290,9 @@ function PaymentForm({
       setError(t('paymentModal.errors.organizerCardUnavailable'));
       return;
     }
+    // Registration answers before any money moves (shown under each field).
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return;
     setProcessing(true);
     setError(null);
 
@@ -309,6 +317,7 @@ function PaymentForm({
           promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...(registrationAnswers ? { registrationAnswers } : {}),
         }),
       });
 
@@ -448,6 +457,10 @@ function PaymentForm({
       }
       if (code === 'card_fx_unavailable') {
         setError(t('paymentModal.errors.cardFxUnavailable'));
+        return;
+      }
+      if (String(err?.code || code) === 'registration_answers_invalid') {
+        setError(t('registrationQuestions.serverInvalid'));
         return;
       }
       setError(friendlyCheckoutError(err, t, 'paymentModal.errors.paymentFailed'));
@@ -605,7 +618,10 @@ function PaymentForm({
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {/* The organizer's registration questions, before the PaymentSheet. */}
+        <RegistrationQuestionsFields state={regAnswers} editable={!processing} maxHeight={10000} />
+
         {/* Payment Method Selection */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('paymentModal.selectMethod')}</Text>

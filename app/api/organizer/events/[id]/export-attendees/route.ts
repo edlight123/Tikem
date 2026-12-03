@@ -10,6 +10,7 @@ import { exportResponse } from '@/lib/exports/respond'
 import { ticketStatusCell } from '@/lib/exports/ticketStatus'
 import type { ExportReport } from '@/lib/exports/types'
 import { paymentMethodLabel } from '@/lib/exports/cells'
+import { registrationAnswerExport } from '@/lib/registration-questions/export'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -57,6 +58,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const rows = await loadEventTicketRows({ ...event, id: eventId })
     rows.sort((a, b) => a.buyer.name.localeCompare(b.buyer.name, undefined, { sensitivity: 'base' }) || a.purchasedAt.localeCompare(b.purchasedAt))
 
+    // Registration questions: one column per question (lib/registration-questions/export).
+    const answerExport = await registrationAnswerExport(event, eventId, lang)
+
     const live = rows.filter((r) => isLiveTicketStatus(r.status) || String(r.status).toLowerCase() === 'checked_in')
     const checkedIn = live.filter((r) => r.checkedIn).length
     const head = eventHeader(event, lang)
@@ -88,6 +92,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             { key: 'purchased', header: l.purchased, kind: 'datetime' },
             { key: 'checkedIn', header: l.checkedIn, kind: 'datetime' },
             { key: 'id', header: l.id, width: 22, pdf: false },
+            ...answerExport.columns,
           ],
           rows: rows.map((r) => ({
             name: r.buyer.name,
@@ -100,6 +105,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             purchased: r.purchasedAt || null,
             checkedIn: r.checkedInAt || null,
             id: r.id,
+            ...answerExport.cellsFor(r.id),
           })),
           // No totals row: the list includes refunds, so a sum would overstate sales
           // (the sales audit is the money report).
