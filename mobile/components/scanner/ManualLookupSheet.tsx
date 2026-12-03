@@ -15,7 +15,6 @@ import { Search, X, ScanSearch, CloudOff } from 'lucide-react-native';
 import { colors, font, radius, spacing } from '../../theme/tokens';
 import { useI18n } from '../../contexts/I18nContext';
 import SectionHeader from '../SectionHeader';
-import StatusChip from '../StatusChip';
 
 import { Touchable } from '../ui/Touchable';
 export interface DoorGuest {
@@ -220,21 +219,26 @@ export default function ManualLookupSheet({
                 accessibilityRole="button"
                 accessibilityLabel={item.name}
               >
+                {/* Two quiet lines (owner, 2026-12-02: the stacked cards were
+                    too tall): the name, then type · code · email. */}
                 <View style={styles.rowText}>
-                  <Text style={styles.rowName} numberOfLines={1}>
+                  <Text style={[styles.rowName, !item.live && styles.rowNameMuted]} numberOfLines={1}>
                     {item.name || t('common.attendee')}
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>
-                    {[item.tier, item.email].filter(Boolean).join(' · ')}
-                  </Text>
-                  <Text style={styles.code} numberOfLines={1}>
-                    {item.ticketId.slice(0, 10).toUpperCase()}
+                    {[item.tier, item.ticketId.slice(0, 10).toUpperCase(), item.email].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 {!item.live ? (
-                  <StatusChip status="error" label={t('doorScanner.lookup.notValid')} />
+                  <View style={styles.state}>
+                    <View style={[styles.dot, { backgroundColor: colors.red }]} />
+                    <Text style={[styles.stateText, { color: colors.red }]}>{t('organizerAttendees.status.notValid')}</Text>
+                  </View>
                 ) : item.checkedIn ? (
-                  <StatusChip status="pending" label={t('doorScanner.lookup.checkedIn')} />
+                  <View style={styles.state}>
+                    <View style={[styles.dot, { backgroundColor: colors.emerald }]} />
+                    <Text style={styles.stateText}>{t('organizerAttendees.status.checkedIn')}</Text>
+                  </View>
                 ) : null}
               </Touchable>
             )}
@@ -308,32 +312,51 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
-    gap: spacing.sm,
   },
+  // A plain list row with a hairline, not a filled card per guest.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceRaised,
+    minHeight: 56,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(27,31,28,0.12)',
   },
   codeRow: {
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  rowNameMuted: {
+    color: colors.textSecondary,
+    textDecorationLine: 'line-through',
+  },
+  state: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  stateText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
   },
   rowText: {
     flex: 1,
     minWidth: 0,
   },
   rowName: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
     color: colors.textPrimary,
   },
   rowMeta: {
-    marginTop: 3,
-    fontSize: 13,
+    marginTop: 2,
+    fontSize: 12.5,
     color: colors.textSecondary,
   },
   code: {
