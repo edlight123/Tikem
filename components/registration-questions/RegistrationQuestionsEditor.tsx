@@ -34,7 +34,7 @@ const inputCls =
 const labelCls = 'mb-1.5 block text-xs font-medium text-fg-muted'
 const chipCls = (on: boolean) =>
   `rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-    on ? 'bg-emerald text-paper' : 'bg-surface text-fg-muted hover:bg-surface-high'
+    on ? 'bg-inverse text-on-inverse' : 'bg-surface text-fg-muted hover:bg-surface-high'
   }`
 
 export function usePresetCopy(): PresetCopy {

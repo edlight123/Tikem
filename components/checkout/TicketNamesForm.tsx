@@ -77,7 +77,7 @@ export default function TicketNamesForm({ slots, buyerName, initial, onSubmit, o
       })}
       <button
         type="submit"
-        className="block h-12 w-full rounded bg-emerald px-5 text-center font-semibold text-paper transition-colors hover:bg-emerald/90"
+        className="block h-12 w-full rounded bg-inverse px-5 text-center font-semibold text-on-inverse transition-colors hover:bg-inverse-hover"
       >
         {t('ticketNames.continue', { defaultValue: 'Continue' })}
       </button>

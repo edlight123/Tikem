@@ -105,7 +105,7 @@ export default function RegistrationQuestionsForm({
                 aria-checked={str === o.v}
                 onClick={() => set(str === o.v && !q.required ? '' : o.v)}
                 className={`rounded px-4 py-2 text-sm font-medium transition-colors ${
-                  str === o.v ? 'bg-emerald text-paper' : 'bg-surface text-fg-soft hover:bg-surface-high'
+                  str === o.v ? 'bg-inverse text-on-inverse' : 'bg-surface text-fg-soft hover:bg-surface-high'
                 }`}
               >
                 {o.l}
@@ -129,7 +129,7 @@ export default function RegistrationQuestionsForm({
                   aria-checked={on}
                   onClick={() => set(on ? list.filter((x) => x !== o) : [...list, o])}
                   className={`rounded px-4 py-2 text-sm font-medium transition-colors ${
-                    on ? 'bg-emerald text-paper' : 'bg-surface text-fg-soft hover:bg-surface-high'
+                    on ? 'bg-inverse text-on-inverse' : 'bg-surface text-fg-soft hover:bg-surface-high'
                   }`}
                 >
                   {o}
@@ -219,7 +219,7 @@ export default function RegistrationQuestionsForm({
       <button
         type="submit"
         disabled={busy}
-        className="block h-12 w-full rounded bg-emerald px-5 text-center font-semibold text-paper transition-colors hover:bg-emerald/90 disabled:opacity-50"
+        className="block h-12 w-full rounded bg-inverse px-5 text-center font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
       >
         {submitLabel || t('registrationQuestions.continue', { defaultValue: 'Continue' })}
       </button>
