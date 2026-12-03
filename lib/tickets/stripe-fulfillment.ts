@@ -130,7 +130,8 @@ export type StripeFulfillmentResult =
   | { outcome: 'partial'; ticketIds: string[]; failedSteps: string[] }
   /** Another runner is mid-way through this order. Retry later. */
   | { outcome: 'in_progress' }
-  | { outcome: 'capacity_refunded'; refundId: string | null }
+  /** soldOut: the refund was for a sell-out (not a bad or already-claimed order). */
+  | { outcome: 'capacity_refunded'; refundId: string | null; soldOut?: boolean }
   /** Sold out and the automatic refund FAILED — flagged needs_refund. */
   | { outcome: 'refund_failed'; error: string }
 
@@ -385,10 +386,11 @@ async function refundSoldOutOrder(
     },
     { merge: true }
   )
-  await tellBuyerAboutRefund(input, md.eventId ? String(md.eventId) : '', orderRef).catch((e) =>
+  const soldOut = isSoldOutRefundReason(reason)
+  await tellBuyerAboutRefund(input, md.eventId ? String(md.eventId) : '', orderRef, soldOut).catch((e) =>
     console.error(`${logPrefix} could not tell the buyer about the refund`, { message: e?.message })
   )
-  return { outcome: 'capacity_refunded', refundId: res.refundId || null }
+  return { outcome: 'capacity_refunded', refundId: res.refundId || null, soldOut }
 }
 
 /**
@@ -401,6 +403,10 @@ const SOLD_OUT_REFUND_COPY = {
     fallbackTitle: 'your event',
     title: 'Sold out: you were refunded',
     subject: (e: string) => `Refunded: ${e} sold out`,
+    refundedTitle: 'Your payment was refunded',
+    refundedSubject: (e: string) => `Refunded: ${e}`,
+    refundedBody: (e: string) =>
+      `We could not complete your order for ${e}, so your payment was refunded in full; it can take 5 to 10 days to show on your statement.`,
     body: (e: string) =>
       `Sorry, the tickets for ${e} sold out while you were paying. Your payment was refunded in full; it can take 5 to 10 days to show on your statement.`,
   },
@@ -408,6 +414,10 @@ const SOLD_OUT_REFUND_COPY = {
     fallbackTitle: 'votre événement',
     title: 'Complet : vous avez été remboursé',
     subject: (e: string) => `Remboursé : ${e} est complet`,
+    refundedTitle: 'Votre paiement a été remboursé',
+    refundedSubject: (e: string) => `Remboursé : ${e}`,
+    refundedBody: (e: string) =>
+      `Nous n’avons pas pu finaliser votre commande pour ${e} : votre paiement a été remboursé en totalité ; comptez 5 à 10 jours pour le voir sur votre relevé.`,
     body: (e: string) =>
       `Désolé, les billets pour ${e} se sont vendus pendant votre paiement. Votre paiement a été remboursé en totalité ; comptez 5 à 10 jours pour le voir sur votre relevé.`,
   },
@@ -415,12 +425,31 @@ const SOLD_OUT_REFUND_COPY = {
     fallbackTitle: 'evènman ou an',
     title: 'Li fini: yo ranbouse w',
     subject: (e: string) => `Ranbouse: ${e} fin vann`,
+    refundedTitle: 'Yo ranbouse peman ou',
+    refundedSubject: (e: string) => `Ranbouse: ${e}`,
+    refundedBody: (e: string) =>
+      `Nou pa t ka fini kòmand ou pou ${e}, kidonk yo ranbouse w tout kòb ou; li ka pran 5 a 10 jou pou w wè l sou relve w.`,
     body: (e: string) =>
       `Nou regrèt, tikè pou ${e} yo te fin vann pandan w t ap peye. Yo ranbouse w tout kòb ou; li ka pran 5 a 10 jou pou w wè l sou relve w.`,
   },
 } satisfies Record<EmailLang, unknown>
 
-async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string, orderRef: any): Promise<void> {
+/** Refund reasons that mean "it sold out while you paid" (inventory refusals). Pure; exported for tests. */
+const SOLD_OUT_REASONS = new Set(['capacity_exceeded', 'event_capacity', 'tier_capacity', 'addon_capacity'])
+export function isSoldOutRefundReason(reason: unknown): boolean {
+  return SOLD_OUT_REASONS.has(String(reason || '').trim().toLowerCase())
+}
+
+/** The buyer-facing wording for an automatic refund: "sold out" only when it really sold out. */
+export function soldOutRefundNotice(lang: EmailLang, eventTitle: string, soldOut: boolean) {
+  const copy = SOLD_OUT_REFUND_COPY[lang] || SOLD_OUT_REFUND_COPY.en
+  const title = String(eventTitle || '').replace(/[\r\n]+/g, ' ').trim() || copy.fallbackTitle
+  return soldOut
+    ? { title: copy.title, subject: copy.subject(title), body: copy.body(title) }
+    : { title: copy.refundedTitle, subject: copy.refundedSubject(title), body: copy.refundedBody(title) }
+}
+
+async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string, orderRef: any, soldOut: boolean): Promise<void> {
   // Once per order: the webhook and the browser's confirm call can both get here.
   const first = await adminDb.runTransaction(async (tx: any) => {
     const snap = await tx.get(orderRef)
@@ -438,12 +467,11 @@ async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string, or
   const buyerId = !isGuest && input.buyerId ? String(input.buyerId) : null
   let email = String(input.guestRecipient?.email || input.metadata?.guestEmail || '').trim()
   const lang = await resolveEmailLang({ userId: buyerId, email: email || null, event })
-  const copy = SOLD_OUT_REFUND_COPY[lang] || SOLD_OUT_REFUND_COPY.en
-  const title = String(event?.title || '').replace(/[\r\n]+/g, ' ').trim() || copy.fallbackTitle
-  const message = copy.body(title)
+  const notice = soldOutRefundNotice(lang, String(event?.title || ''), soldOut)
+  const message = notice.body
   if (buyerId) {
-    await createNotification(buyerId, 'ticket_purchased', copy.title, message, eventId ? `/events/${eventId}` : undefined, {
-      kind: 'sold_out_refund',
+    await createNotification(buyerId, 'ticket_purchased', notice.title, message, eventId ? `/events/${eventId}` : undefined, {
+      kind: soldOut ? 'sold_out_refund' : 'order_refund',
       eventId,
     })
     if (!email) {
@@ -454,7 +482,7 @@ async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string, or
   if (email) {
     await sendEmail({
       to: email,
-      subject: copy.subject(title),
+      subject: notice.subject,
       html: `<p>${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`,
     })
   }
@@ -547,7 +575,11 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
     return { outcome: 'fulfilled', ticketIds: initial.ticket_ids || [], alreadyFulfilled: true }
   }
   if (initial.status === 'refunded_capacity') {
-    return { outcome: 'capacity_refunded', refundId: initial.refund_id || null }
+    return {
+      outcome: 'capacity_refunded',
+      refundId: initial.refund_id || null,
+      soldOut: isSoldOutRefundReason(initial.capacity_reason || 'capacity_exceeded'),
+    }
   }
   if (['refund_pending', 'refund_failed'].includes(String(initial.status))) {
     return refundSoldOutOrder(
