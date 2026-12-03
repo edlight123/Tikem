@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import type { Metadata } from 'next'
 import { cookies, headers } from 'next/headers'
 import { getCurrentUser } from '@/lib/auth'
@@ -10,7 +11,7 @@ import Reveal from '@/components/ui/Reveal'
 export const metadata: Metadata = {
   title: 'Vision | Tikèm',
   description:
-    'Why Tikèm exists: one place for how Haiti goes out, in Haiti and everywhere Haitians are.',
+    'Tikèm is the ticketing platform for Haitian culture, at home and across the diaspora: Haiti, the United States, Canada and France.',
 }
 
 export const dynamic = 'force-dynamic'
@@ -31,22 +32,41 @@ async function resolveLanguage(): Promise<Lng> {
   return 'en'
 }
 
+// The page reads global from the first screen (owner, 2026-12-03: "too
+// focused on haiti … it should be also diaspora and everything"). Haiti stays
+// the heart, but the claim is a platform for the culture wherever it lives.
+// Every fact here is a shipped one: four paid markets (HT, US, CA, FR) with a
+// fee per market, card / Apple Pay / Google Pay everywhere and MonCash in
+// Haiti, three languages. No invented numbers, partners or cities.
+
+/**
+ * The photographs. People only, real and credited (lib/photoCredits.ts, keys
+ * in the comment), copied from the app's photo library. A place is named only
+ * where the photo's source says where it was taken.
+ */
+const PHOTOS = [
+  { src: '/art/vision/konpa-montreal.jpg', tag: 'konpa', place: 'Montréal', alt: 'Tabou Combo on stage in Montréal' }, // photo-montreal
+  { src: '/art/vision/kanaval-pap.jpg', tag: 'kanaval', place: 'Port-au-Prince', alt: 'Dancers in costume at the Port-au-Prince carnival' }, // photo-kilti-pap
+  { src: '/art/vision/zanmi.jpg', tag: 'fèt', place: null, alt: 'Four friends laughing together in front of a mural' }, // photo-lavi-friends
+  { src: '/art/vision/mizik.jpg', tag: 'mizik', place: null, alt: 'A saxophonist playing among Haitian flags' }, // photo-mizik-flag
+] as const
+
 type Copy = {
   heroEyebrow: string
   heroTitle1: string
   heroTitle2: string
-  heroSub: string
+  heroLead: string
   ctaExplore: string
   ctaCreate: string
-  /** The thing that is wrong today, stated plainly. */
-  problemHead: string
-  problemBody: string[]
+  storyHead: string
+  storyBody: string[]
+  marketsHead: string
+  marketsBody: string
+  /** The four paid markets, in the order they launched. */
+  markets: { country: string; cities: string[]; currency: string }[]
   principlesEyebrow: string
-  /** Each carries its Kreyòl name, because that is the point of them. */
+  /** Each leads with its Kreyòl name, because that is the point of them. */
   principles: { kreyol: string; gloss: string; body: string }[]
-  citiesHead: string
-  citiesBody: string
-  cities: string[]
   closingKreyol: string
   closingGloss: string
   closingBody: string
@@ -55,214 +75,228 @@ type Copy = {
 const DICT: Record<Lng, Copy> = {
   en: {
     heroEyebrow: 'Our vision',
-    heroTitle1: 'One place',
-    heroTitle2: 'for how Haiti goes out.',
-    heroSub: 'an Ayiti, ak toupatou Ayisyen ye.',
+    heroTitle1: 'The culture,',
+    heroTitle2: 'everywhere it lives.',
+    heroLead:
+      'Tickets for Haitian nights, at home and across the diaspora. Konpa, kanaval, rara, concerts, parties, community events: from Port-au-Prince to Miami, New York, Montréal and Paris.',
     ctaExplore: 'See what’s on',
     ctaCreate: 'Put on an event',
-    problemHead: 'the flyer disappears',
-    problemBody: [
-      'A night in Pétion-Ville lives as a JPEG in a WhatsApp status. It is beautiful, it is everywhere for about a day, and then it is gone. If you missed it, you missed it.',
-      'Cash changes hands at the door and nobody has a record of it. The promoter who filled the room cannot prove she filled it. The cousin in Montréal never knew the night existed.',
-      'None of that is a technology problem waiting for a foreign platform to notice Haiti. It is a problem that has to be built for from the inside.',
+    storyHead: 'one culture, many cities',
+    storyBody: [
+      'Haitian culture never stopped at the border. On the same weekend it fills a hall in Montréal, a lawn in Miami, a club in Paris and a street in Pétion-Ville.',
+      'Until now each of those nights lived as a flyer in a WhatsApp status, there for a day and then gone. Tikèm puts them in one place, for the people who carry the culture and for anyone who loves it.',
+    ],
+    marketsHead: 'where it lives',
+    marketsBody: 'Selling in four countries, each in its own currency. Anyone, anywhere, can buy a ticket.',
+    markets: [
+      { country: 'Haiti', cities: ['Port-au-Prince', 'Cap-Haïtien'], currency: 'HTG' },
+      { country: 'United States', cities: ['Miami', 'New York', 'Boston'], currency: 'USD' },
+      { country: 'Canada', cities: ['Montréal'], currency: 'CAD' },
+      { country: 'France', cities: ['Paris'], currency: 'EUR' },
     ],
     principlesEyebrow: 'What we hold to',
     principles: [
       {
+        kreyol: 'Lakay se toupatou',
+        gloss: 'home is everywhere',
+        body: 'A night in Pétion-Ville and a night in Little Haiti belong in the same feed. The diaspora is not a second market. It is the same people and the same music.',
+      },
+      {
         kreyol: 'Kreyòl se pa yon tradiksyon',
         gloss: 'Kreyòl is not a translation',
-        body: 'Most software arrives in Haiti in English, with French offered as a courtesy and Kreyòl not offered at all. Tikèm is written in three languages from one source. Every screen, every email, every ticket. Kreyòl is a first language of this product, not a setting.',
+        body: 'Every screen, email and ticket in English, French and Kreyòl, from one source. Read it in the language you think in.',
       },
       {
-        kreyol: 'Nou peye jan Ayiti peye',
-        gloss: 'We pay the way Haiti pays',
-        body: 'Cards are not how most of Haiti buys anything. MonCash is. A platform that starts from a card processor and bolts the rest on will always treat the gourde as an exception. We started at MonCash and the gourde, and added cards for the diaspora, in that order.',
-      },
-      {
-        kreyol: 'Lakay ak dyaspora sou menm kat la',
-        gloss: 'Home and the diaspora on one map',
-        body: 'A night at Yanvalou in Pacot and a night in Little Haiti belong in the same feed. The diaspora is not a separate market to be sold to later. It is the same people, the same music, one weekend apart, and a platform for Haiti that ignores Miami is not a platform for Haiti.',
+        kreyol: 'Peye jan w peye',
+        gloss: 'pay the way you pay',
+        body: 'Card, Apple Pay or Google Pay wherever you are, and MonCash in Haiti.',
       },
       {
         kreyol: 'Lajan an se pou òganizatè a',
-        gloss: 'The money belongs to the organizer',
-        body: 'A fee you can read before you publish: one published rate for your market, the same on every ticket. You see what you will receive, in your own currency, while you are still setting the price. Nothing about getting paid should be a surprise.',
-      },
-      {
-        kreyol: 'Kilti a se pwodwi a',
-        gloss: 'The culture is the product',
-        body: 'Not "events" in the abstract. Konpa, rasin, rabòday, twoubadou, kilti, espò. We named the categories the way people name their night out, in Kreyòl, because a category list is a small claim about whose world this is built for.',
+        gloss: 'the money belongs to the organizer',
+        body: 'One published fee for your market, shown before you publish, so you see what you will receive in your own currency.',
       },
     ],
-    citiesHead: 'where that is',
-    citiesBody:
-      'Six cities to start, chosen because they are where Haitians already are on a Friday night.',
-    cities: ['Port-au-Prince', 'Cap-Haïtien', 'Miami', 'New York', 'Montréal', 'Paris'],
     closingKreyol: 'Nou wè aswè a.',
     closingGloss: 'see you tonight',
-    closingBody:
-      'If you run nights, we would rather build this with you than at you. Put on an event and tell us what is missing.',
+    closingBody: 'Wherever you are, whoever you bring.',
   },
   fr: {
     heroEyebrow: 'Notre vision',
-    heroTitle1: 'Un seul endroit',
-    heroTitle2: 'pour la façon dont Haïti sort.',
-    heroSub: 'an Ayiti, ak toupatou Ayisyen ye.',
+    heroTitle1: 'La culture,',
+    heroTitle2: 'partout où elle vit.',
+    heroLead:
+      'Des billets pour les soirées haïtiennes, au pays et dans toute la diaspora. Konpa, kanaval, rara, concerts, fêtes, événements communautaires : de Port-au-Prince à Miami, New York, Montréal et Paris.',
     ctaExplore: 'Voir ce qui se passe',
     ctaCreate: 'Organiser un événement',
-    problemHead: 'l’affiche disparaît',
-    problemBody: [
-      'Une soirée à Pétion-Ville vit sous forme de JPEG dans un statut WhatsApp. Elle est belle, elle est partout pendant une journée, puis elle n’existe plus. Si vous l’avez manquée, c’est manqué.',
-      'L’argent passe de main en main à l’entrée et personne n’en garde la trace. La promotrice qui a rempli la salle ne peut pas le prouver. Le cousin à Montréal n’a jamais su que la soirée existait.',
-      'Rien de tout cela n’est un problème technique qui attend qu’une plateforme étrangère remarque Haïti. C’est un problème qu’il faut construire de l’intérieur.',
+    storyHead: 'une culture, plusieurs villes',
+    storyBody: [
+      'La culture haïtienne ne s’est jamais arrêtée à la frontière. Le même week-end, elle remplit une salle à Montréal, une pelouse à Miami, un club à Paris et une rue à Pétion-Ville.',
+      'Jusqu’ici, chacune de ces soirées vivait sous forme d’affiche dans un statut WhatsApp, là un jour puis disparue. Tikèm les réunit en un seul endroit, pour celles et ceux qui portent la culture et pour quiconque l’aime.',
+    ],
+    marketsHead: 'là où elle vit',
+    marketsBody: 'En vente dans quatre pays, chacun dans sa monnaie. N’importe qui, n’importe où, peut acheter un billet.',
+    markets: [
+      { country: 'Haïti', cities: ['Port-au-Prince', 'Cap-Haïtien'], currency: 'HTG' },
+      { country: 'États-Unis', cities: ['Miami', 'New York', 'Boston'], currency: 'USD' },
+      { country: 'Canada', cities: ['Montréal'], currency: 'CAD' },
+      { country: 'France', cities: ['Paris'], currency: 'EUR' },
     ],
     principlesEyebrow: 'Ce à quoi nous tenons',
     principles: [
       {
+        kreyol: 'Lakay se toupatou',
+        gloss: 'chez soi, c’est partout',
+        body: 'Une soirée à Pétion-Ville et une soirée à Little Haiti ont leur place dans le même fil. La diaspora n’est pas un second marché. C’est le même peuple et la même musique.',
+      },
+      {
         kreyol: 'Kreyòl se pa yon tradiksyon',
-        gloss: 'Le kreyòl n’est pas une traduction',
-        body: 'La plupart des logiciels arrivent en Haïti en anglais, le français offert par politesse et le kreyòl pas du tout. Tikèm est écrit en trois langues depuis une seule source. Chaque écran, chaque email, chaque billet. Le kreyòl est une langue première de ce produit, pas un réglage.',
+        gloss: 'le kreyòl n’est pas une traduction',
+        body: 'Chaque écran, chaque email et chaque billet en anglais, en français et en kreyòl, depuis une seule source. Lisez dans la langue dans laquelle vous pensez.',
       },
       {
-        kreyol: 'Nou peye jan Ayiti peye',
-        gloss: 'Nous payons comme Haïti paie',
-        body: 'La carte bancaire n’est pas la façon dont la majorité d’Haïti achète quoi que ce soit. MonCash l’est. Une plateforme qui part d’un processeur de cartes traitera toujours la gourde comme une exception. Nous avons commencé par MonCash et la gourde, puis ajouté les cartes pour la diaspora, dans cet ordre.',
-      },
-      {
-        kreyol: 'Lakay ak dyaspora sou menm kat la',
-        gloss: 'Le pays et la diaspora sur une même carte',
-        body: 'Une soirée au Yanvalou à Pacot et une soirée à Little Haiti appartiennent au même fil. La diaspora n’est pas un marché séparé à vendre plus tard. C’est le même peuple, la même musique, à un week-end d’écart, et une plateforme pour Haïti qui ignore Miami n’est pas une plateforme pour Haïti.',
+        kreyol: 'Peye jan w peye',
+        gloss: 'payez comme vous payez',
+        body: 'Carte, Apple Pay ou Google Pay où que vous soyez, et MonCash en Haïti.',
       },
       {
         kreyol: 'Lajan an se pou òganizatè a',
-        gloss: 'L’argent appartient à l’organisateur',
-        body: 'Des frais lisibles avant de publier : un tarif publié pour votre marché, le même sur chaque billet. Vous voyez ce que vous recevrez, dans votre monnaie, pendant que vous fixez encore le prix. Rien, dans le fait d’être payé, ne devrait surprendre.',
-      },
-      {
-        kreyol: 'Kilti a se pwodwi a',
-        gloss: 'La culture est le produit',
-        body: 'Pas « les événements » dans l’abstrait. Konpa, rasin, rabòday, twoubadou, kilti, espò. Nous avons nommé les catégories comme on nomme sa soirée, en kreyòl, parce qu’une liste de catégories dit déjà pour qui tout cela est construit.',
+        gloss: 'l’argent appartient à l’organisateur',
+        body: 'Un tarif publié pour votre marché, affiché avant de publier, pour voir ce que vous recevrez dans votre propre monnaie.',
       },
     ],
-    citiesHead: 'où cela se passe',
-    citiesBody:
-      'Six villes pour commencer, choisies parce que c’est là que les Haïtiens sont déjà un vendredi soir.',
-    cities: ['Port-au-Prince', 'Cap-Haïtien', 'Miami', 'New York', 'Montréal', 'Paris'],
     closingKreyol: 'Nou wè aswè a.',
     closingGloss: 'à ce soir',
-    closingBody:
-      'Si vous organisez des soirées, nous préférons construire ceci avec vous. Organisez un événement et dites-nous ce qui manque.',
+    closingBody: 'Où que vous soyez, avec qui vous voulez.',
   },
   ht: {
     heroEyebrow: 'Vizyon nou',
-    heroTitle1: 'Yon sèl kote',
-    heroTitle2: 'pou jan Ayiti soti.',
-    heroSub: 'an Ayiti, ak toupatou Ayisyen ye.',
+    heroTitle1: 'Kilti a,',
+    heroTitle2: 'toupatou li ye.',
+    heroLead:
+      'Tikè pou sware ayisyen, lakay ak nan tout dyaspora a. Konpa, kanaval, rara, konsè, fèt, evènman kominote: depi Pòtoprens rive Miami, New York, Monreyal ak Pari.',
     ctaExplore: 'Gade sa k ap fèt',
     ctaCreate: 'Fè yon evènman',
-    problemHead: 'afich la disparèt',
-    problemBody: [
-      'Yon sware Petyonvil ap viv kòm yon JPEG nan yon estati WhatsApp. Li bèl, li toupatou pandan yon jounen, epi li ale. Si w te rate l, ou rate l.',
-      'Lajan pase men ak men nan pòt la epi pèsonn pa gen yon trak li. Pwomotè ki te plen sal la pa ka pwouve li te plen l. Kouzen an Monreyal pa t janm konnen sware a te egziste.',
-      'Anyen nan sa a pa yon pwoblèm teknoloji k ap tann yon platfòm etranje remake Ayiti. Se yon pwoblèm ou dwe bati depi anndan.',
+    storyHead: 'yon sèl kilti, anpil vil',
+    storyBody: [
+      'Kilti ayisyen pa janm rete sou fwontyè a. Menm wikenn nan, li plen yon sal Monreyal, yon lakou Miami, yon klib Pari ak yon lari Petyonvil.',
+      'Jiska kounye a, chak sware sa yo te viv kòm yon afich nan yon estati WhatsApp, la pou yon jou epi l ale. Tikèm mete yo yon sèl kote, pou moun ki pote kilti a ak pou tout moun ki renmen l.',
+    ],
+    marketsHead: 'kote li ye',
+    marketsBody: 'N ap vann nan kat peyi, chak ak pwòp lajan pa l. Nenpòt moun, nenpòt kote, ka achte yon tikè.',
+    markets: [
+      { country: 'Ayiti', cities: ['Pòtoprens', 'Okap'], currency: 'HTG' },
+      { country: 'Etazini', cities: ['Miami', 'New York', 'Boston'], currency: 'USD' },
+      { country: 'Kanada', cities: ['Monreyal'], currency: 'CAD' },
+      { country: 'Lafrans', cities: ['Pari'], currency: 'EUR' },
     ],
     principlesEyebrow: 'Sa nou kenbe',
     principles: [
       {
+        kreyol: 'Lakay se toupatou',
+        gloss: 'lakay se toupatou',
+        body: 'Yon sware Petyonvil ak yon sware Little Haiti gen plas yo nan menm fil la. Dyaspora a se pa yon dezyèm mache. Se menm pèp la, menm mizik la.',
+      },
+      {
         kreyol: 'Kreyòl se pa yon tradiksyon',
-        gloss: 'Kreyòl is not a translation',
-        body: 'Pifò lojisyèl rive ann Ayiti an anglè, franse bay kòm yon politès, epi kreyòl pa bay menm. Tikèm ekri nan twa lang depi yon sèl sous. Chak ekran, chak imel, chak tikè. Kreyòl se yon premye lang pwodwi sa a, se pa yon paramèt.',
+        gloss: 'kreyòl se pa yon tradiksyon',
+        body: 'Chak ekran, chak imel ak chak tikè an anglè, an franse ak an kreyòl, depi yon sèl sous. Li nan lang ou panse a.',
       },
       {
-        kreyol: 'Nou peye jan Ayiti peye',
-        gloss: 'We pay the way Haiti pays',
-        body: 'Kat bankè se pa jan pifò moun ann Ayiti achte anyen. MonCash se sa. Yon platfòm ki kòmanse ak yon pwosesè kat ap toujou trete goud la tankou yon eksepsyon. Nou kòmanse ak MonCash ak goud la, epi nou ajoute kat pou dyaspora a, nan lòd sa a.',
-      },
-      {
-        kreyol: 'Lakay ak dyaspora sou menm kat la',
-        gloss: 'Home and the diaspora on one map',
-        body: 'Yon sware nan Yanvalou Pacot ak yon sware nan Little Haiti nan menm fil la. Dyaspora a se pa yon mache apa pou vann pita. Se menm pèp la, menm mizik la, yon wikenn apa, epi yon platfòm pou Ayiti ki inyore Miami se pa yon platfòm pou Ayiti.',
+        kreyol: 'Peye jan w peye',
+        gloss: 'peye jan w peye',
+        body: 'Kat, Apple Pay oswa Google Pay kote w ye a, ak MonCash ann Ayiti.',
       },
       {
         kreyol: 'Lajan an se pou òganizatè a',
-        gloss: 'The money belongs to the organizer',
-        body: 'Yon frè ou ka li anvan w pibliye : yon sèl pri ki pibliye pou mache w, menm bagay la sou chak tikè. Ou wè sa w ap resevwa, nan pwòp lajan w, pandan w ap toujou mete pri a. Anyen nan touche lajan w pa ta dwe yon sipriz.',
-      },
-      {
-        kreyol: 'Kilti a se pwodwi a',
-        gloss: 'The culture is the product',
-        body: 'Se pa "evènman" nan abstrè. Konpa, rasin, rabòday, twoubadou, kilti, espò. Nou nonmen kategori yo jan moun nonmen sware yo, an kreyòl, paske yon lis kategori se deja yon ti deklarasyon sou pou kiyès bagay sa a bati.',
+        gloss: 'lajan an se pou òganizatè a',
+        body: 'Yon sèl frè ki pibliye pou mache w, ou wè l anvan w pibliye, konsa ou konnen sa w ap resevwa nan pwòp lajan w.',
       },
     ],
-    citiesHead: 'kote sa ye',
-    citiesBody:
-      'Sis vil pou kòmanse, chwazi paske se la Ayisyen deja ye yon vandredi swa.',
-    cities: ['Pòtoprens', 'Okap', 'Miami', 'New York', 'Monreyal', 'Pari'],
     closingKreyol: 'Nou wè aswè a.',
-    closingGloss: 'see you tonight',
-    closingBody:
-      'Si w fè sware, nou pito bati sa a avèk ou pase sou ou. Fè yon evènman epi di nou sa ki manke.',
+    closingGloss: 'n a wè aswè a',
+    closingBody: 'Kote w ye, ak moun ou vle.',
   },
 }
+
+// 40px buttons on the 4px radius, as on the rest of the site. The secondary
+// sits on a fill, not inside a hairline.
+const BTN_PRIMARY =
+  'inline-flex h-10 items-center rounded bg-inverse px-5 !text-meta font-semibold text-on-inverse outline-none transition-colors hover:bg-inverse-hover focus-visible:ring-2 focus-visible:ring-fg/70'
+const BTN_SECONDARY =
+  'inline-flex h-10 items-center rounded bg-surface-raised px-5 !text-meta font-medium text-fg outline-none transition-colors hover:bg-surface-high focus-visible:ring-2 focus-visible:ring-fg/70'
+
+const EYEBROW = '!text-eyebrow font-medium uppercase tracking-[0.14em] text-fg-subtle'
+const SERIF_HEAD = 'font-display lowercase italic !text-[clamp(26px,3.6vw,38px)] !leading-[1.05] text-fg'
 
 export default async function VisionPage() {
   const lng = await resolveLanguage()
   const c = DICT[lng]
   const user = await getCurrentUser()
+  // In Kreyòl the gloss would only repeat the heading, so it is left out.
+  const showGloss = lng !== 'ht'
 
   return (
     <div className="surface-dark min-h-screen pb-mobile-nav">
       <Navbar user={user} isAdmin={isAdmin(((user as any)?.email_verified) ? user?.email : null)} />
 
-      {/* ── Hero. One claim, in the grotesk, with the Kreyòl line underneath in
-             the editorial serif. Teal appears once on this page, on the rule
-             below the eyebrow, and nowhere else. ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-14 pt-16 sm:px-6 sm:pb-20 sm:pt-24 lg:px-8">
-        <p className="!text-eyebrow font-medium uppercase tracking-[0.14em] text-fg-subtle">
-          {c.heroEyebrow}
-        </p>
+      {/* ── Hero. One claim in the sans, then the photographs: the culture in
+             more than one city, people first. Teal appears once on the page,
+             on the rule under the eyebrow. ── */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pb-24 sm:pt-20 lg:px-8">
+        <p className={EYEBROW}>{c.heroEyebrow}</p>
         <span aria-hidden className="mt-3 block h-px w-10 bg-brand-400" />
-        <h1 className="mt-6 max-w-4xl font-grotesk font-bold uppercase !text-[clamp(38px,7vw,84px)] !leading-[1.01] tracking-tight text-fg">
+        <h1 className="mt-6 max-w-4xl font-sans font-bold uppercase !text-[clamp(36px,6.4vw,76px)] !leading-[1.01] tracking-[-0.02em] text-fg">
           {c.heroTitle1}
           <br />
           {c.heroTitle2}
         </h1>
-        <p className="mt-6 font-display lowercase italic !text-[clamp(18px,2.6vw,26px)] !leading-snug text-fg-muted">
-          {c.heroSub}
-        </p>
-        <div className="mt-10 flex flex-wrap items-center gap-3">
-          <Link
-            href="/discover"
-            className="inline-flex min-h-11 items-center rounded-xl bg-inverse px-6 py-3 text-sm font-medium text-on-inverse transition-opacity hover:opacity-90"
-          >
+        <p className="mt-6 max-w-[52ch] !text-body !leading-relaxed text-fg-muted sm:!text-lead">{c.heroLead}</p>
+        <div className="mt-8 flex flex-wrap items-center gap-2.5">
+          <Link href="/discover" className={BTN_PRIMARY}>
             {c.ctaExplore}
           </Link>
-          <Link
-            href="/create"
-            className="inline-flex min-h-11 items-center rounded-xl border border-line px-6 py-3 text-sm font-normal text-fg-soft transition-colors hover:bg-surface hover:text-fg"
-          >
+          <Link href="/create" className={BTN_SECONDARY}>
             {c.ctaCreate}
           </Link>
         </div>
+
+        <ul className="mt-12 grid grid-cols-2 gap-2 sm:mt-16 sm:gap-3 lg:grid-cols-4">
+          {PHOTOS.map((p, i) => (
+            <li key={p.src} className={i >= 2 ? 'hidden sm:block' : ''}>
+              <figure className="relative aspect-[4/5] overflow-hidden rounded bg-surface">
+                <Image
+                  src={p.src}
+                  alt={p.alt}
+                  fill
+                  priority={i < 2}
+                  sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 50vw"
+                  quality={85}
+                  className="object-cover"
+                />
+                <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-scrim-strong to-transparent" />
+                <figcaption className="absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 p-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2 sm:p-4">
+                  <span className="font-display lowercase italic !text-title !leading-none text-fg">{p.tag}</span>
+                  {p.place && (
+                    <span className="max-w-full truncate !text-eyebrow font-medium uppercase tracking-[0.12em] text-fg-muted">
+                      {p.place}
+                    </span>
+                  )}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      {/* ── The problem, said plainly and without a diagram. ── */}
+      {/* ── The story, in two short paragraphs. ── */}
       <Reveal>
-        <section className="border-t border-line">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-            <h2 className="font-display lowercase italic !text-[clamp(26px,4vw,40px)] !leading-[1.05] text-fg">
-              {c.problemHead}
-            </h2>
-            <div className="mt-7 max-w-[62ch] space-y-5">
-              {c.problemBody.map((p, i) => (
-                <p
-                  key={i}
-                  className={
-                    i === 0
-                      ? '!text-lead !leading-relaxed text-fg-soft sm:!text-lead'
-                      : '!text-body !leading-relaxed text-fg-muted'
-                  }
-                >
+        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
+          <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-12">
+            <h2 className={SERIF_HEAD}>{c.storyHead}</h2>
+            <div className="max-w-[60ch] space-y-4">
+              {c.storyBody.map((p, i) => (
+                <p key={i} className={`!text-body !leading-relaxed ${i === 0 ? 'text-fg-soft' : 'text-fg-muted'}`}>
                   {p}
                 </p>
               ))}
@@ -271,92 +305,91 @@ export default async function VisionPage() {
         </section>
       </Reveal>
 
-      {/* ── The principles. Each one leads with its Kreyòl name, because that
-             is the substance of the claim, not decoration on top of it. ── */}
+      {/* ── Where. The four paid markets, each a filled cell: country,
+             cities, currency. Real markets only. ── */}
       <Reveal>
-      <section className="border-t border-line">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-          <p className="!text-eyebrow font-medium uppercase tracking-[0.14em] text-fg-subtle">
-            {c.principlesEyebrow}
-          </p>
-          {/* Reveal is NOT used per item here: it renders a <div>, and
-              <ol><div><li> is invalid nesting. The section reveals as a whole
-              instead. */}
-          <ol className="mt-10 space-y-px overflow-hidden rounded-2xl bg-surface-low">
-            {c.principles.map((p, i) => (
-              <li key={p.kreyol} className="border-b border-line-soft p-6 last:border-b-0 sm:p-8">
-                  <div className="flex gap-5 sm:gap-8">
-                    <span
-                      aria-hidden
-                      className="shrink-0 pt-1 font-mono text-caption tabular-nums text-fg-faint"
+        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
+          <h2 className={SERIF_HEAD}>{c.marketsHead}</h2>
+          <p className="mt-3 max-w-[58ch] !text-body !leading-relaxed text-fg-muted">{c.marketsBody}</p>
+          <ul className="mt-8 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            {c.markets.map((m) => (
+              <li key={m.currency} className="flex min-h-[124px] flex-col rounded bg-surface p-4 sm:min-h-[148px] sm:p-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className={EYEBROW}>{m.country}</p>
+                  <p className="!text-eyebrow font-medium tabular-nums tracking-[0.12em] text-fg-faint">{m.currency}</p>
+                </div>
+                <ul className="mt-auto space-y-1 pt-6">
+                  {m.cities.map((city) => (
+                    <li
+                      key={city}
+                      className="font-sans !text-[clamp(15px,2vw,22px)] font-bold uppercase !leading-tight tracking-[-0.01em] text-fg"
                     >
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="font-grotesk !text-lead font-bold leading-tight text-fg sm:!text-section">
-                        {p.kreyol}
-                      </h3>
-                      {/* The gloss sits under the Kreyòl, quieter, so a reader
-                          who needs it has it and a reader who doesn't isn't
-                          talked down to. */}
-                      <p className="mt-1 font-display lowercase italic !text-body text-fg-subtle">
-                        {p.gloss}
-                      </p>
-                      <p className="mt-4 max-w-[60ch] !text-body !leading-relaxed text-fg-muted">
-                        {p.body}
-                      </p>
-                    </div>
-                  </div>
+                      {city}
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
-          </ol>
-        </div>
-      </section>
-      </Reveal>
-
-      {/* ── Where. Six names, set large, no map graphic. ── */}
-      <Reveal>
-        <section className="border-t border-line">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-            <h2 className="font-display lowercase italic !text-[clamp(26px,4vw,40px)] !leading-[1.05] text-fg">
-              {c.citiesHead}
-            </h2>
-            <p className="mt-4 max-w-[58ch] !text-body !leading-relaxed text-fg-muted">
-              {c.citiesBody}
-            </p>
-            <ul className="mt-9 flex flex-wrap gap-x-8 gap-y-3">
-              {c.cities.map((city) => (
-                <li
-                  key={city}
-                  className="font-grotesk !text-[clamp(20px,3.4vw,34px)] font-bold uppercase !leading-none tracking-tight text-fg-soft"
-                >
-                  {city}
-                </li>
-              ))}
-            </ul>
-          </div>
+          </ul>
         </section>
       </Reveal>
 
-      {/* ── Close on the sign-off the rest of the site uses. ── */}
+      {/* ── The principles. Each leads with its Kreyòl name; the gloss sits
+             under it, quieter. No cards: type and space carry it. ── */}
       <Reveal>
-        <section className="border-t border-line">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-            <h2 className="font-grotesk font-bold uppercase !text-[clamp(30px,5.5vw,60px)] !leading-[1.02] tracking-tight text-fg">
-              {c.closingKreyol}
-            </h2>
-            <p className="mt-3 font-display lowercase italic !text-lead text-fg-subtle">
-              {c.closingGloss}
-            </p>
-            <p className="mt-7 max-w-[56ch] !text-body !leading-relaxed text-fg-muted">
-              {c.closingBody}
-            </p>
-            <Link
-              href="/create"
-              className="mt-9 inline-flex min-h-11 items-center rounded-xl bg-inverse px-6 py-3 text-sm font-medium text-on-inverse transition-opacity hover:opacity-90"
-            >
-              {c.ctaCreate}
-            </Link>
+        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
+          <p className={EYEBROW}>{c.principlesEyebrow}</p>
+          <ol className="mt-8 grid gap-x-12 gap-y-10 md:grid-cols-2">
+            {c.principles.map((p, i) => (
+              <li key={p.kreyol} className="flex gap-4 sm:gap-6">
+                <span aria-hidden className="shrink-0 pt-1 !text-caption tabular-nums text-fg-faint">
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-sans !text-lead font-bold !leading-tight text-fg sm:!text-title">{p.kreyol}</h3>
+                  {showGloss && (
+                    <p className="mt-1 font-display lowercase italic !text-body text-fg-subtle">{p.gloss}</p>
+                  )}
+                  <p className="mt-3 max-w-[48ch] !text-body !leading-relaxed text-fg-muted">{p.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </Reveal>
+
+      {/* ── Close on a photograph and the sign-off the rest of the site uses. ── */}
+      <Reveal>
+        <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8">
+          <div className="relative overflow-hidden rounded bg-surface">
+            <div className="relative aspect-[4/5] sm:aspect-[16/8]">
+              <Image
+                src="/art/world-photos/lavi-lannwit.jpg"
+                alt=""
+                fill
+                sizes="(min-width: 1152px) 1104px, 100vw"
+                quality={85}
+                className="object-cover"
+              />
+              <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-scrim-strong via-scrim-light to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-10">
+                <h2 className="font-sans font-bold uppercase !text-[clamp(30px,5vw,56px)] !leading-[1.02] tracking-[-0.02em] text-fg">
+                  {c.closingKreyol}
+                </h2>
+                {showGloss && (
+                  <p className="mt-2 font-display lowercase italic !text-lead text-fg-soft">{c.closingGloss}</p>
+                )}
+                <p className="mt-4 max-w-[44ch] !text-body !leading-relaxed text-fg-soft">{c.closingBody}</p>
+                <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                  <Link href="/discover" className={BTN_PRIMARY}>
+                    {c.ctaExplore}
+                  </Link>
+                  <Link href="/create" className={BTN_SECONDARY}>
+                    {c.ctaCreate}
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </Reveal>
