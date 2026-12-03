@@ -193,6 +193,11 @@ export async function POST(request: NextRequest) {
             attendee_name:
               String(recipientProfile.full_name || recipientProfile.name || '').trim() || null,
             attendee_email: String(user.email || '').trim().toLowerCase() || null,
+            // A named plus-one / family seat belongs to the old holder's party: the new holder is
+            // read by name at the door, never the previous guest's.
+            plus_one_name: null,
+            plus_one_phone: null,
+            plus_one_child: null,
             // New signed QR in the SAME write as the change of hands: the
             // previous holder's code, screenshot and wallet pass stop
             // admitting the moment the recipient owns the ticket.

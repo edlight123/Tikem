@@ -94,6 +94,12 @@ describe('POST /api/tickets/transfer/respond', () => {
     expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'seller' })
   })
 
+  it('a transferred ticket drops the previous holder\'s plus-one name', async () => {
+    seed({ plus_one_name: 'Old Guest', plus_one_phone: '+12505550123', plus_one_child: true })
+    expect((await accept()).status).toBe(200)
+    expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'buyer2', plus_one_name: null, plus_one_phone: null, plus_one_child: null })
+  })
+
   it('moves a ticket the sender still holds', async () => {
     seed({})
     const res = await accept()
