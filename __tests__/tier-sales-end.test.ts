@@ -57,7 +57,7 @@ describe('every sales gate uses it', () => {
   it('both ticket pickers', () => {
     expect(read('components/EventbriteStyleTicketSelector.tsx')).toContain('tierSalesEnded(tier, { start: eventStartsAt, end: eventEndsAt }, now)')
     const app = read('mobile/components/TieredTicketSelector.tsx')
-    expect(app.match(/tierSalesEnded\(tier, \{ start: eventStart, end: eventEnd \}, now\)/g)).toHaveLength(2)
+    expect(app.match(/tierSalesEnded\(tier, \{ start: eventStart( as any)?, end: eventEnd( as any)? \}, now\)/g)).toHaveLength(2)
   })
 
   it.each(['en', 'fr', 'ht'])(
