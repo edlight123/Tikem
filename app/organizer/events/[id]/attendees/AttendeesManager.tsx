@@ -28,6 +28,8 @@ import {
   ticketDisplayTone,
   ticketIsActionable,
 } from '@/lib/organizer/ticketStatusDisplay'
+import RegistrationAnswersList from '@/components/registration-questions/RegistrationAnswersList'
+import { formatAnswerValue, type StoredAnswer } from '@/lib/registration-questions/questions'
 
 interface Ticket {
   id: string
@@ -53,6 +55,8 @@ interface Ticket {
   /** 'requested' while the attendee's refund request waits on the organizer. */
   refund_status?: string
   refund_reason?: string
+  /** Answers to the organizer's registration questions (lib/registration-questions). */
+  registration_answers?: StoredAnswer[]
   attendee?: {
     id: string
     full_name?: string
@@ -196,6 +200,39 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null)
+  const { t: te } = useTranslation('events')
+
+  // Registration answers get a column once anyone has answered (first two, short).
+  const columns = useMemo(() => {
+    const base = buildColumns(tx)
+    if (!tickets.some((t) => (t.registration_answers || []).length > 0)) return base
+    const yesNo = {
+      yes: te('registrationQuestions.yes', { defaultValue: 'Yes' }),
+      no: te('registrationQuestions.no', { defaultValue: 'No' }),
+    }
+    const answersColumn: OrgColumn<Ticket> = {
+      key: 'registration_answers',
+      header: te('registrationQuestions.column', { defaultValue: 'Answers' }),
+      render: (t: Ticket) => {
+        const list = t.registration_answers || []
+        if (list.length === 0) return <span className="text-sm text-fg-subtle">{EMPTY_VALUE}</span>
+        return (
+          <div className="max-w-[260px] space-y-0.5">
+            {list.slice(0, 2).map((a, i) => (
+              <p key={i} className="truncate text-xs text-fg-muted">
+                <span className="text-fg-subtle">{a.label}: </span>
+                {a.sensitive ? '•••' : formatAnswerValue(a, yesNo)}
+              </p>
+            ))}
+            {list.length > 2 && <p className="text-xs text-fg-subtle">+{list.length - 2}</p>}
+          </div>
+        )
+      },
+      cellClassName: 'hidden xl:table-cell',
+      headerClassName: 'hidden xl:table-cell',
+    }
+    return [...base, answersColumn]
+  }, [tickets, tx, te])
 
   const stats = useMemo(() => {
     const count = (f: FilterStatus) => tickets.filter((t) => matchesFilter(t, f)).length
@@ -358,7 +395,7 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
 
       {/* Table */}
       <OrgDataTable<Ticket>
-        columns={buildColumns(tx)}
+        columns={columns}
         rows={filteredTickets}
         rowKey={(t) => t.id}
         onRowClick={(t) => setSelectedTicket(t)}
@@ -389,6 +426,14 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
         }
       >
         {selectedTicket && <AttendeeDetail ticket={selectedTicket} />}
+        {selectedTicket && (selectedTicket.registration_answers || []).length > 0 && (
+          <section className="px-6 pb-6">
+            <p className="label-mono uppercase mb-3 text-fg-muted">
+              {te('registrationQuestions.answersTitle', { defaultValue: 'Registration answers' })}
+            </p>
+            <RegistrationAnswersList answers={selectedTicket.registration_answers || []} />
+          </section>
+        )}
       </Drawer>
 
       <EmailAttendeesSheet

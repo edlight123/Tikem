@@ -7,13 +7,22 @@ import { revalidatePath } from 'next/cache'
 import { loadTicketDocsForEvent } from '@/lib/tickets/loadTicketsForEvent'
 import { parseTicketCode } from '@/lib/scan/doorRules'
 import { checkInTicket as checkInTicketTransactional } from '@/lib/scan/checkInTicket'
+import { doorAnswersForTicket } from '@/lib/registration-questions/server'
+
+/** A registration answer the organizer marked "show at the door". */
+interface DoorAnswer {
+  label: string
+  type: string
+  value: string | string[]
+  sensitive: boolean
+}
 
 export async function checkInTicket(
   eventId: string,
   qrCode: string,
   entryPoint: string,
   method: 'scan' | 'manual' = 'scan'
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; doorAnswers?: DoorAnswer[] }> {
   // ── Auth + ownership check ────────────────────────────────────────────────
   const user = await getCurrentUser()
   if (!user) return { success: false, error: 'Not authenticated' }
@@ -85,7 +94,14 @@ export async function checkInTicket(
     revalidatePath(`/organizer/events/${eventId}/check-in`)
     revalidatePath(`/organizer/events/${eventId}/attendees`)
 
-    return { success: true }
+    // Key registration answers for this attendee (an emergency contact). Best effort.
+    const doorAnswers = await doorAnswersForTicket(eventId, ticketDoc.id).catch(() => [])
+    return {
+      success: true,
+      ...(doorAnswers.length > 0
+        ? { doorAnswers: doorAnswers.map((a) => ({ label: a.label, type: a.type, value: a.value, sensitive: a.sensitive === true })) }
+        : {}),
+    }
   } catch (error) {
     console.error('Check-in error:', error)
     return { success: false, error: 'Check-in failed' }

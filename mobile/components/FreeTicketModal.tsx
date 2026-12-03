@@ -1,3 +1,4 @@
+import RegistrationQuestionsFields, { useRegistrationAnswers } from './RegistrationQuestionsFields';
 import React, { useEffect, useState } from 'react';
 import { familyMax, freeClaimCapFor } from '../lib/family';
 import {
@@ -20,6 +21,7 @@ import WhitePillCTA from './WhitePillCTA';
 import type { Attribution } from '../lib/attribution';
 import { displayCapacity, freeClaimCap } from '../lib/ticketPricing';
 import { MAX_DOOR_TICKETS_PER_PERSON, doorMoney, doorPriceOf, isDoorEvent, lowestDoorPrice } from '../lib/payAtDoor';
+import { TicketNameFields, ticketSlotsFor, useTicketNames } from './TicketNameFields';
 import { PlusOneFields, plusOnesPayload, resizePlusOnes, type PlusOneDraft } from './AttendRequestSheet';
 
 /**
@@ -183,6 +185,20 @@ export default function FreeTicketModal({
     namedSlots > 0 && namedSlots === claimQuantity - 1 && plusOnes.length === namedSlots && plusOnes.some((p) => p.firstName.trim() || (isFamily && p.child))
       ? plusOnesPayload(plusOnes)
       : null;
+  // A name on every ticket (components/TicketNameFields), unless the plus-one
+  // fields above already name the extra tickets.
+  const tierNameOf = (id: string) =>
+    String(((event as any)?.ticket_tiers || []).find((x: any) => String(x?.id) === id)?.name || '');
+  const ticketSlots = ticketSlotsFor(
+    tierId ? [{ tierId, quantity: claimQuantity, tierName }] : null,
+    claimQuantity,
+    tierNameOf
+  );
+  // Off when the plus-one fields already name the extra tickets, or when the
+  // organizer asks for one name per order (events.ticket_names).
+  const ticketNames = useTicketNames(ticketSlots, userName, namedSlots === 0 && (event as any)?.ticket_names !== 'per_order');
+  // The organizer's registration questions (lib/registrationQuestions), answered before the claim.
+  const regAnswers = useRegistrationAnswers((event as any)?.registration_questions, claimQuantity);
 
   // Reset the stepper whenever the sheet reopens so a previous order's count
   // never carries over into the next claim.
@@ -190,6 +206,7 @@ export default function FreeTicketModal({
     if (visible) {
       setQuantity(1);
       setPlusOnes([]);
+      ticketNames.reset();
     }
   }, [visible]);
 
@@ -254,6 +271,8 @@ export default function FreeTicketModal({
         return tf('freeTicket.errors.tooMany', 'You can claim at most 10 free tickets at a time.');
       case 'access_code_required':
         return tf('freeTicket.errors.accessCode', 'This event needs an access code.');
+      case 'registration_answers_invalid':
+        return t('registrationQuestions.serverInvalid');
       default:
         return t('freeTicket.errorBody');
     }
@@ -269,6 +288,13 @@ export default function FreeTicketModal({
       showAlert(t('freeTicket.limitedTitle'), pc('freeTicket.limitedBody', remainingTickets));
       return;
     }
+
+    // A first and last name on every ticket, then every required registration
+    // answer (each shown under its field).
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return;
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return;
 
     setLoading(true);
 
@@ -308,6 +334,8 @@ export default function FreeTicketModal({
           ...(attribution ? { attribution } : {}),
             // Only a fully named set; otherwise the plain quantity claim.
             ...(namedPlusOnes ? { plusOnes: namedPlusOnes } : {}),
+            ...(registrationAnswers ? { registrationAnswers } : {}),
+            ...(holderNames.length > 0 ? { holderNames } : {}),
           }),
         }
       );
@@ -494,6 +522,10 @@ export default function FreeTicketModal({
               <PlusOneFields value={plusOnes} onChange={setPlusOnes} editable={!loading} family={isFamily} />
             </View>
           )}
+
+          <TicketNameFields state={ticketNames} editable={!loading} />
+
+          <RegistrationQuestionsFields state={regAnswers} editable={!loading} maxHeight={300} />
 
           {/* One full-width action. No "Total: Free" line (it's an RSVP) and no
               second Cancel next to the close button. */}

@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { adminDb } from '@/lib/firebase/admin'
 import { getGuestOrderByToken, markGuestOrderClaimed } from '@/lib/guest/identity'
+import { reassignAnswersOwner } from '@/lib/registration-questions/server'
 
 export async function POST(request: Request) {
   try {
@@ -67,6 +68,12 @@ export async function POST(request: Request) {
     )
 
     const moved = results.filter(Boolean).length
+    // Their registration answers follow the tickets (readable by the new account).
+    await reassignAnswersOwner(
+      order.ticketIds.filter((_, i) => results[i]),
+      order.guestId,
+      user.id
+    ).catch((err) => console.error('[guest-claim] answers not reassigned', (err as any)?.message))
     await markGuestOrderClaimed(order.orderKey, user.id)
 
     return NextResponse.json({ success: true, moved, total: order.ticketIds.length })

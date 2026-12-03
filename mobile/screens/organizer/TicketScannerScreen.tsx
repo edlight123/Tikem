@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import RegistrationAnswersList from '../../components/RegistrationAnswersList';
+import type { QuestionType } from '../../lib/registrationQuestions';
+
 import {
   View,
   Text,
@@ -70,6 +73,9 @@ import { flushActivationQueue, pendingActivations } from '../../lib/physicalTick
 import { Touchable } from '../../components/ui/Touchable';
 import { doorBalance, doorMoney } from '../../lib/payAtDoor';
 import { formatEventClock, formatEventDateTime, type ClockEvent } from '../../lib/eventClock';
+
+/** A registration answer shown at the door (check-in response). */
+type DoorAnswer = { label: string; type: QuestionType; value: string | string[]; sensitive?: boolean };
 type RouteParams = {
   TicketScanner: {
     eventId: string;
@@ -258,6 +264,9 @@ export default function TicketScannerScreen() {
   }, [scannedTicketId, scannedAdmits, eventId]);
   const [doorBusy, setDoorBusy] = useState(false);
   const [doorError, setDoorError] = useState('');
+  // Registration answers the organizer marked "show at the door" for the
+  // scanned ticket (an emergency contact), from the check-in response.
+  const [doorAnswers, setDoorAnswers] = useState<{ ticketId: string; answers: DoorAnswer[] } | null>(null);
   // Offline support. `offlineReady` is how many guests we pre-loaded into the
   // cache; `isOffline` flips true the moment a read/write is served from cache
   // (i.e. no connectivity) so staff get a clear "scans will sync" signal.
@@ -390,7 +399,9 @@ export default function TicketScannerScreen() {
           // scanner needs to validate/display). Fall back to a generic label
           // rather than caching the email address on disk.
           manifest[d.id] = {
-            name: (x.plus_one_name ? `${x.plus_one_name}${x.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}` : '') || x.attendee_name || x.user_name || x.userName || '',
+            // The name on the ticket (holder_name: named at checkout), a
+            // plus-one, else the buyer.
+            name: x.holder_name || (x.plus_one_name ? `${x.plus_one_name}${x.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}` : '') || x.attendee_name || x.user_name || x.userName || '',
             tier: x.tier_name || x.ticket_tier_name || x.ticket_type || x.ticketType || x.tierName || '',
             status: x.status || 'active',
             checkedIn: !!x.checked_in_at || x.checked_in === true,
@@ -411,7 +422,9 @@ export default function TicketScannerScreen() {
             live: isLiveStatus(x.status),
           });
         });
-        setOfflineReady(snap.size);
+        // Valid tickets only: a cancelled or refunded ticket is cached (so a
+        // scan of it still reads "not valid") but is not a guest to admit.
+        setOfflineReady(list.filter((g) => g.live).length);
         setIsOffline(snap.metadata.fromCache);
         setGuests(list);
         setListUnavailable(false);
@@ -432,7 +445,7 @@ export default function TicketScannerScreen() {
           const raw = await AsyncStorage.getItem(`scanner_manifest_${eventId}`);
           if (!cancelled && raw) {
             const manifest = JSON.parse(raw) as Record<string, { name: string; tier: string; status: string; checkedIn: boolean }>;
-            setOfflineReady(Object.keys(manifest).length);
+            setOfflineReady(Object.values(manifest).filter((m) => isLiveStatus(m.status)).length);
             setIsOffline(true);
             setGuests(
               Object.entries(manifest).map(([id, m]) => ({
@@ -631,7 +644,7 @@ export default function TicketScannerScreen() {
         live: r.live,
       })),
     );
-    setOfflineReady(payload.rows.length);
+    setOfflineReady(payload.rows.filter((r) => r.live).length);
     setListUnavailable(false);
     setIsOffline(fromCache);
   };
@@ -818,6 +831,13 @@ export default function TicketScannerScreen() {
     try {
       const res = await postCheckIn(eventId, body);
       setIsOffline(false);
+      const answers = (res.registrationAnswers || []) as DoorAnswer[];
+      setDoorAnswers(answers.length ? { ticketId, answers } : null);
+      // Something to read: keep the result up until staff close it.
+      if (answers.length && closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       if (res.verdict === 'CHECKED_IN' || (res.verdict === 'ALREADY_CHECKED_IN' && res.mine)) {
         markGuestCheckedIn(ticketId);
         return { synced: true };
@@ -870,6 +890,7 @@ export default function TicketScannerScreen() {
 
       // A family member or plus-one (lib/family): their own name, marked when a child.
       const attendeeName =
+        ticketData.holder_name ||
         (ticketData.plus_one_name
           ? `${ticketData.plus_one_name}${ticketData.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}`
           : '') ||
@@ -1755,6 +1776,13 @@ export default function TicketScannerScreen() {
                       )}
                     </TouchableOpacity>
                   )}
+                </View>
+              )}
+
+              {/* Registration answers shown at the door (an emergency contact). */}
+              {doorAnswers && doorAnswers.ticketId === scannedTicketId && (
+                <View style={styles.addOnBox}>
+                  <RegistrationAnswersList answers={doorAnswers.answers} title={t('registrationQuestions.doorTitle')} />
                 </View>
               )}
 

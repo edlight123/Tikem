@@ -49,6 +49,7 @@ import PosterEventCard from '../components/PosterEventCard';
 import VerifiedBadge from '../components/VerifiedBadge';
 import { OrganizerProfileSkeleton } from '../components/Skeleton';
 import { fetchConnections } from '../lib/api/social';
+import { backendFetch } from '../lib/api/backend';
 import { fetchPublicProfileDetails, type PublicProfileDetails } from '../lib/api/publicDetails';
 import { goBackOrHome } from '../lib/goBackOrHome';
 import { type FriendshipState } from '../types/social';
@@ -387,6 +388,8 @@ export default function OrganizerProfileScreen({ route, navigation }: any) {
         });
         setIsFollowing(true);
         setFollowDocId(docRef.id);
+        // Tell the organizer ("X started following you"); once per follower, best effort.
+        backendFetch('/api/organizers/follow/notify', { method: 'POST', body: JSON.stringify({ organizerId }) }).catch(() => {});
         setStats(prev => ({ ...prev, followerCount: prev.followerCount + 1 }));
       }
     } catch (error) {

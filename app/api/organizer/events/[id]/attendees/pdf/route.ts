@@ -10,6 +10,8 @@ import { marketTimezone } from '@/lib/notifications/policy'
 import { renderAttendeeListPdf, type PdfAttendee } from '@/lib/attendees/attendeeListPdf'
 import { toDate } from '@/lib/postEvent/timing'
 import { haitiHourOptions, isHaitiCountry, isHaitiZone } from '@/lib/datetime/eventClock'
+import { loadAnswersForEvent } from '@/lib/registration-questions/server'
+import { doorSheetLines } from '@/lib/registration-questions/export'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -55,6 +57,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const tz = (typeof event.timezone === 'string' && event.timezone) || marketTimezone(event.country) || 'America/New_York'
 
     const tickets = await adminDb.collection('tickets').where('event_id', '==', eventId).get()
+    // Registration answers under each name (lib/registration-questions). Best effort.
+    const answers = await loadAnswersForEvent(eventId).catch(() => new Map())
     const attendees: PdfAttendee[] = []
     for (const d of tickets.docs as any[]) {
       const t = d.data() || {}
@@ -64,10 +68,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       if (!live) continue
       const inAt = t.checked_in === true || t.checked_in_at ? toDate(t.checked_in_at) || new Date() : null
       attendees.push({
-        name: String(t.attendee_name || t.guest_name || '').trim(),
+        // The name on the ticket (holder_name / plus-one), else the buyer.
+        name: String(t.holder_name || t.plus_one_name || t.attendee_name || t.guest_name || '').trim(),
         tier: String(t.tier_name || t.ticket_type || '').trim(),
         checkedInAt: inAt,
         live,
+        notes: doorSheetLines(answers.get(String(d.id)), lang),
       })
     }
 

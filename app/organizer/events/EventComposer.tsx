@@ -131,6 +131,8 @@ import {
 } from '@/lib/events/venue-details'
 import { EVENT_LANGUAGES, cleanEventLanguages, eventLanguageLabel, type EventLanguage } from '@/lib/event-languages'
 import type { FlyerRead } from '@/lib/flyer/parse'
+import RegistrationQuestionsEditor from '@/components/registration-questions/RegistrationQuestionsEditor'
+import { normalizeQuestions, questionProblem, type RegistrationQuestion } from '@/lib/registration-questions/questions'
 import { useOrgRole } from '@/components/organizer/OrgRoleProvider'
 import { POSTER_ALT_MAX, cleanPosterAlt } from '@/lib/posterAlt'
 import RefundCapacityFields from '@/components/organizer/RefundCapacityFields'
@@ -170,6 +172,7 @@ import {
   ShoppingBag,
   Eye,
   EyeOff,
+  ClipboardList,
 } from 'lucide-react'
 
 const CATEGORIES = [
@@ -808,7 +811,17 @@ export default function EventComposer({
       : [{ id: makeId(), name: 'General Admission', price: '10', qty: '100', free: false }]
   )
 
-  // Add-ons (lib/addons/addOns.ts): paid extras sold with tickets, saved on the event.
+  // Registration questions (lib/registration-questions): asked at checkout, saved on the event.
+  const [registrationQuestions, setRegistrationQuestions] = useState<RegistrationQuestion[]>(() =>
+    normalizeQuestions((event as any)?.registration_questions)
+  )
+
+  // A name on every ticket (lib/tickets/holder-names), or one name per order.
+  // Absent on the event means per ticket (Stephanie, 2026-12-02: "the default
+  // should be per person").
+  const [namePerTicket, setNamePerTicket] = useState<boolean>(() => (event as any)?.ticket_names !== 'per_order')
+
+  // Add-ons (lib/addons/addOns.ts): extras sold with tickets, saved on the event.
   const [addOnDrafts, setAddOnDrafts] = useState<AddOnDraft[]>(() => draftsFromAddOns((event as any)?.add_ons, initialZone))
 
   /** Which tier's detail panel is expanded (null = all collapsed, the default). */
@@ -1762,6 +1775,9 @@ export default function EventComposer({
       // Add-ons ride on the event doc; firestore.rules require the flag with them.
       add_ons: savedAddOns,
       add_ons_enabled: savedAddOns.length > 0,
+      // Registration questions ride on the event doc (answers never do).
+      registration_questions: normalizeQuestions(registrationQuestions),
+      ticket_names: namePerTicket ? 'per_ticket' : 'per_order',
       video_url: videoUrl.trim(),
       theme_key: themeKey || '',
       spotify_url: spotifyUrl.trim() || null,
@@ -2008,6 +2024,17 @@ export default function EventComposer({
         type: 'error',
         title: t('composer.refunds.fixTitle', { defaultValue: 'Check refunds and capacity' }),
         message: t('composer.refunds.fixMsg', { defaultValue: 'Fix the refund policy or event capacity marked in red.' }),
+        duration: 5000,
+      })
+      return
+    }
+    if (registrationQuestions.some((q) => questionProblem(q) !== null)) {
+      showToast({
+        type: 'error',
+        title: te('registrationQuestions.fixTitle', { defaultValue: 'Check your registration questions' }),
+        message: te('registrationQuestions.fixMsg', {
+          defaultValue: 'Each question needs its wording, and a choice question at least two choices.',
+        }),
         duration: 5000,
       })
       return
@@ -3996,6 +4023,40 @@ export default function EventComposer({
                 {t('composer.comingSoon', { defaultValue: 'Coming soon' })}
               </span>
             </div>
+          </div>
+
+          {/* Registration questions (lib/registration-questions) */}
+          <div className="mt-8 border-t border-line pt-6">
+            <SectionTitle
+              icon={ClipboardList}
+              info={te('registrationQuestions.info', {
+                defaultValue: 'Ask people something when they register: an emergency contact, past experience, dietary needs.',
+              })}
+            >
+              {te('registrationQuestions.title', { defaultValue: 'Registration questions' })}
+            </SectionTitle>
+            {/* A name for every ticket, or one per order (lib/tickets/holder-names). */}
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-body text-fg-soft">
+                {te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+                <InfoPopover
+                  label={te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+                  text={te('ticketNames.settingHint', {
+                    defaultValue: 'When someone books several tickets, they enter who each one is for. Turn off to ask for one name per order.',
+                  })}
+                />
+              </span>
+              <Toggle
+                on={namePerTicket}
+                onChange={setNamePerTicket}
+                label={te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+              />
+            </div>
+            <RegistrationQuestionsEditor
+              value={registrationQuestions}
+              onChange={setRegistrationQuestions}
+              hasRegistrations={isEdit && Number((event as any)?.tickets_sold || 0) > 0}
+            />
           </div>
 
           {/* Page Settings */}

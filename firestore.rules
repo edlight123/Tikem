@@ -171,6 +171,15 @@ service cloud.firestore {
       return resource.data.event_id;
     }
     
+    // Registration questions (lib/registration-questions/questions.ts): the
+    // QUESTIONS ride on the event doc (public, like the rest of it), at most 10.
+    // The answers live in registration_answers below, never on the event.
+    function registrationQuestionsShapeOk(data) {
+      return data.get('registration_questions', null) == null || (
+        data.registration_questions is list && data.registration_questions.size() <= 10
+      );
+    }
+
     // Helper function to check if user owns the resource
     // The organizer's refund policy (lib/tickets/refundPolicy.ts
     // validateRefundPolicy is the same rule): absent/null, or
@@ -473,6 +482,7 @@ service cloud.firestore {
         && validPosterAlt(request.resource.data)
         && refundPolicyOk(request.resource.data)
         && capacityTotalOk(request.resource.data, 0)
+        && registrationQuestionsShapeOk(request.resource.data)
         // Import bookkeeping, the Eventbrite ticket link and Eventbrite's
         // public counts (lib/import): Admin SDK only, so a link out or an
         // attendance figure visitors see is never typed in by a client.
@@ -580,6 +590,7 @@ service cloud.firestore {
             capacityTotalOk(request.resource.data, resource.data.get('tickets_sold', 0))) &&
           request.resource.data.get('published_at', null) == resource.data.get('published_at', null) &&
           validPosterAlt(request.resource.data) &&
+          registrationQuestionsShapeOk(request.resource.data) &&
           // Import fields (lib/import) are the server's. The one client change
           // allowed: marking a synced Eventbrite copy as edited here
           // (imported.locally_edited = true), so the daily sync stops
@@ -709,6 +720,30 @@ service cloud.firestore {
         managesOrg(get(/databases/$(database)/documents/events/$(resource.data.event_id)).data.organizer_id);
     }
     
+    // Registration answers (lib/registration-questions/server.ts), one doc per
+    // ticket. Personal data (emergency contacts, medical notes): readable only by
+    // the person who registered and the event's organizer side with attendee
+    // access (owner, org admin/manager, event members granted viewAttendees).
+    // Platform admins and door staff go through server routes (Admin SDK); the
+    // door sees only answers the organizer marked "show at the door". Never
+    // client-written: checkout validates and writes them.
+    match /registration_answers/{ticketId} {
+      allow read: if isSignedIn() && (
+        resource.data.get('user_id', null) == request.auth.uid ||
+        isEventOwner(resource.data.get('event_id', '')) ||
+        canViewAttendees(resource.data.get('event_id', ''))
+      );
+      allow write: if false;
+    }
+    // A paid order's answers staged before payment: server only.
+    match /registration_answers_pending/{pendingId} {
+      allow read, write: if false;
+    }
+    // A paid order's ticket holder names staged before payment: server only.
+    match /ticket_holder_names_pending/{pendingId} {
+      allow read, write: if false;
+    }
+
     // Tickets collection - users can access their own tickets, organizers can access all tickets
     match /tickets/{ticketId} {
       allow read: if isSignedIn() && (

@@ -40,6 +40,7 @@ import {
   resolveOrphan,
   type ExistingTier,
 } from '../tierReconcile';
+import { normalizeQuestions, type RegistrationQuestion } from '../registrationQuestions';
 
 /** The lowest door price on a pay-at-the-door event, for cards (null otherwise). */
 function doorPriceFrom(eventData: { pay_at_door?: boolean; ticket_tiers?: Array<{ door_price?: string }> }): number | null {
@@ -148,6 +149,10 @@ export interface CreateEventData {
   guestlist?: LineupRecord[];
   /** Add-ons sold with the tickets (lib/addOns), already normalized by the caller. */
   add_ons?: EventAddOn[];
+  /** Registration questions asked at checkout (lib/registrationQuestions); answers live elsewhere. */
+  registration_questions?: RegistrationQuestion[];
+  /** A name on every ticket (default) or one per order. */
+  ticket_names?: 'per_ticket' | 'per_order';
   /** Free RSVP event — no paid tiers; a single free tier caps attendance. */
   is_rsvp?: boolean;
   /** Reserve free, pay the organizer on arrival. */
@@ -537,6 +542,12 @@ function webParityFields(eventData: CreateEventData) {
     // The language(s) it is held in, cleaned to the codes firestore.rules
     // accepts; only when the caller set them.
     ...(eventData.languages !== undefined ? { languages: cleanEventLanguages(eventData.languages) } : {}),
+    ...(eventData.registration_questions !== undefined
+      ? { registration_questions: normalizeQuestions(eventData.registration_questions) }
+      : {}),
+    ...(eventData.ticket_names !== undefined
+      ? { ticket_names: eventData.ticket_names === 'per_order' ? 'per_order' : 'per_ticket' }
+      : {}),
     // Add-ons ride on the event doc; firestore.rules require add_ons_enabled with them.
     ...(eventData.add_ons !== undefined
       ? (() => {

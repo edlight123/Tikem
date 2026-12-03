@@ -1,3 +1,4 @@
+import { readHolderNames } from '@/lib/tickets/holder-names'
 import { NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase/admin'
 import { clientIpKey, consumeRateLimit } from '@/lib/rate-limit'
@@ -30,6 +31,8 @@ import {
   parseAttendInput,
   type PlusOne,
 } from '@/lib/events/approval'
+import { eventQuestions, validateRegistrationAnswers } from '@/lib/registration-questions/questions'
+import { saveAnswersForTickets } from '@/lib/registration-questions/server'
 
 /**
  * Error responses carry BOTH a human-readable English `error` (unchanged wording,
@@ -79,7 +82,7 @@ export async function POST(request: Request) {
     // they have no uid to hold a grant, so they present the code with the claim and
     // it is verified server-side before anything is created. A signed-in claimant
     // still unlocks through /api/events/verify-access and is admitted by their grant.
-    const { eventId, quantity = 1, tierId, selections, promoCode, refCode, guest, accessCode, attribution: rawAttribution, plusOnes: rawPlusOnes } =
+    const { eventId, quantity = 1, tierId, selections, promoCode, refCode, guest, accessCode, attribution: rawAttribution, plusOnes: rawPlusOnes, registrationAnswers: rawRegistrationAnswers, holderNames: rawHolderNames } =
       await request.json()
     // Whole-number quantities only. A line with quantity 0 is dropped (selectors send
     // untouched tiers at 0); any other non-integer refuses the claim rather than being
@@ -273,6 +276,19 @@ export async function POST(request: Request) {
       }
     }
 
+    // Registration questions (lib/registration-questions): every required answer,
+    // for the order and for each ticket, before anything is issued.
+    const registrationQuestions = eventQuestions(event)
+    const registrationAnswers = registrationQuestions.length > 0
+      ? validateRegistrationAnswers(registrationQuestions, rawRegistrationAnswers, ticketQuantity)
+      : null
+    if (registrationAnswers && !registrationAnswers.ok) {
+      return NextResponse.json(
+        { error: registrationAnswers.error, code: registrationAnswers.code, errors: registrationAnswers.errors },
+        { status: 400 }
+      )
+    }
+
     // The tier resolution, price gate, one-claim lock, inventory reservation,
     // ticket creation, delivery and notifications are shared with approval lists
     // (lib/tickets/free-claim-issue), so the two can never drift apart.
@@ -288,7 +304,8 @@ export async function POST(request: Request) {
         promoter,
         attribution,
       },
-      { plusOnes }
+      // A name per ticket (lib/tickets/holder-names); none from older clients.
+      { plusOnes, holderNames: readHolderNames(rawHolderNames, ticketQuantity) }
     )
     if (!outcome.ok) return fail(outcome.error, outcome.code, outcome.status)
     if (outcome.kind === 'existing') {
@@ -306,6 +323,18 @@ export async function POST(request: Request) {
       })
     }
     const { tickets: createdTickets, claims, promoApplied } = outcome
+    // The answers ride on the tickets just issued (server-side only). The tickets
+    // exist already, so a failed write is logged rather than failing the claim.
+    if (registrationAnswers && registrationAnswers.ok && registrationAnswers.any) {
+      await saveAnswersForTickets({
+        eventId: String(eventId),
+        organizerId: String(event.organizer_id || ''),
+        userId: identity.id,
+        buyerEmail: identity.email || null,
+        ticketIds: createdTickets.map((t: any) => String(t?.id || '')),
+        answers: registrationAnswers,
+      }).catch((err: any) => console.error('[claim-free] registration answers not saved', err?.message || err))
+    }
     console.log('=== SUCCESS ===')
     // What was actually issued (a single-type claim above a type's limit is clamped).
     const issuedCount = createdTickets.length || ticketQuantity

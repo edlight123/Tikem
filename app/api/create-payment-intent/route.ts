@@ -89,6 +89,9 @@ import {
   resolveAddOnLines,
   type AddOnLine,
 } from '@/lib/addons/addOns'
+import { eventQuestions, validateRegistrationAnswers } from '@/lib/registration-questions/questions'
+import { PENDING_ANSWERS_METADATA_KEY, stagePendingAnswers } from '@/lib/registration-questions/server'
+import { PENDING_HOLDER_NAMES_COLLECTION, PENDING_HOLDER_NAMES_METADATA_KEY, readHolderNames } from '@/lib/tickets/holder-names'
 
 /** Stripe's minimum charge in USD, in cents. */
 const STRIPE_MIN_USD_CENTS = 50
@@ -154,6 +157,13 @@ export async function POST(request: Request) {
       // Add-ons (lib/addons/addOns.ts): `[{ id, option?, quantity }]`, picked after
       // the tickets. Priced from the event's STORED add-ons; never a client price.
       addOns: rawAddOns,
+      // Registration questions (lib/registration-questions): `{ order, attendees }`,
+      // answered BEFORE the card sheet opens. Validated here, staged server-side,
+      // and written on the tickets at fulfillment; never in Stripe metadata.
+      registrationAnswers: rawRegistrationAnswers,
+      // A name per ticket (lib/tickets/holder-names): `[{ tierId, name }]`.
+      // Staged server-side below; older clients send none.
+      holderNames: rawHolderNames,
     } = await request.json()
 
     // A whole number of tickets, 1..MAX_TICKETS_PER_ORDER. A fractional quantity used
@@ -481,6 +491,16 @@ export async function POST(request: Request) {
     }
     const addOnLines: AddOnLine[] = addOnResult.lines
 
+    // REGISTRATION QUESTIONS: every required answer, for the order and for each
+    // ticket, before any money moves (lib/registration-questions/questions.ts).
+    const registrationQuestions = eventQuestions(event)
+    const registrationAnswers = registrationQuestions.length > 0
+      ? validateRegistrationAnswers(registrationQuestions, rawRegistrationAnswers, quantity)
+      : null
+    if (registrationAnswers && !registrationAnswers.ok) {
+      return refuse({ error: registrationAnswers.error, code: registrationAnswers.code, errors: registrationAnswers.errors }, 400)
+    }
+
     // FREE lines in a mixed cart are held to the free-claim route's limits
     // (lib/tickets/free-claim-policy): at most 10 free tickets, and one free claim
     // per buyer per event. Without this a buyer could attach free tickets to a
@@ -785,6 +805,46 @@ export async function POST(request: Request) {
       applicationFeeAmount = applicationFeeFor(buyerPricing)
     }
 
+    // Stage the answers (server-side only) so fulfillment can put them on the
+    // tickets; the intent carries just the staging id.
+    let pendingAnswersId = ''
+    if (registrationAnswers && registrationAnswers.ok && registrationAnswers.any) {
+      try {
+        pendingAnswersId = await stagePendingAnswers({
+          eventId: String(eventId),
+          userId: identity.id,
+          buyerEmail: identity.email || buyerEmail,
+          answers: registrationAnswers,
+        })
+      } catch (stageError) {
+        console.error('[create-payment-intent] registration answers not staged', (stageError as any)?.message)
+        return refuse({ error: 'Could not save your registration answers. Please try again.', code: 'registration_answers_unsaved' }, 503)
+      }
+    }
+
+    // Names on the tickets (lib/tickets/holder-names): staged like the answers,
+    // since metadata cannot carry them. Best effort: a failed stage only means
+    // the tickets carry the buyer's name, so it never blocks the payment.
+    let pendingHolderNamesId = ''
+    const holderNames = readHolderNames(rawHolderNames, quantity)
+    if (holderNames.length > 0) {
+      try {
+        const ref = adminDb.collection(PENDING_HOLDER_NAMES_COLLECTION).doc()
+        const now = new Date()
+        await ref.set({
+          event_id: String(eventId),
+          user_id: identity.id,
+          names: holderNames,
+          created_at: now.toISOString(),
+          // Same TTL policy as staged answers: long enough for any checkout.
+          expires_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+        })
+        pendingHolderNamesId = ref.id
+      } catch (stageError) {
+        console.error('[create-payment-intent] holder names not staged', (stageError as any)?.message)
+      }
+    }
+
     // HOLD the seats before any PaymentIntent exists (lib/tickets/seatHolds.ts). Fulfillment
     // converts the hold into a sale, so a buyer is never charged for a seat that is gone:
     // sold out (or not enough left) is a 409 here and nothing is created at Stripe.
@@ -902,6 +962,10 @@ export async function POST(request: Request) {
           ...(localDisplay ? { localFaceTotal: String(localDisplay.faceValue) } : {}),
           // The seat hold fulfillment converts into a sale (empty: nothing was held).
           seatHoldId: clientHold ? clientHold.id : '',
+          // Staged registration answers (lib/registration-questions/server.ts).
+          ...(pendingAnswersId ? { [PENDING_ANSWERS_METADATA_KEY]: pendingAnswersId } : {}),
+          // Staged ticket holder names (lib/tickets/holder-names).
+          ...(pendingHolderNamesId ? { [PENDING_HOLDER_NAMES_METADATA_KEY]: pendingHolderNamesId } : {}),
         },
         // A converted order names the event-currency total too, so the Stripe
         // receipt the buyer gets (in USD) still shows the price they were quoted.

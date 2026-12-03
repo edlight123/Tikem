@@ -355,6 +355,13 @@ interface EmbeddedStripePaymentProps {
    * BEFORE the card is charged, so the confirmation recipient is fixed by then.
    */
   guest?: { name: string; email: string; phone: string } | null
+  /**
+   * Answers to the organizer's registration questions (lib/registration-questions),
+   * collected before this sheet opened. The server validates and stores them.
+   */
+  registrationAnswers?: { order?: Record<string, unknown>; attendees?: Array<Record<string, unknown>> } | null
+  /** A name per ticket (lib/tickets/holder-names), staged by create-payment-intent. */
+  holderNames?: Array<{ tierId: string; name: string }> | null
   onClose: () => void
 }
 
@@ -376,12 +383,16 @@ export default function EmbeddedStripePayment({
   attribution,
   accessCode,
   guest,
+  registrationAnswers,
+  holderNames,
   onClose
 }: EmbeddedStripePaymentProps) {
   // Stable dependency for the PaymentIntent effect (an object would re-fire it).
   const attributionKey = attribution ? JSON.stringify(attribution) : ''
   const addOnsKey =
     addOns && addOns.length > 0 ? JSON.stringify(addOns.map((a) => ({ id: a.id, option: a.option, quantity: a.quantity }))) : ''
+  const registrationAnswersKey = registrationAnswers ? JSON.stringify(registrationAnswers) : ''
+  const holderNamesKey = holderNames && holderNames.length > 0 ? JSON.stringify(holderNames) : ''
   const tiersKey = tiers && tiers.length > 0 ? JSON.stringify(tiers.map((l) => ({ tierId: l.tierId, quantity: l.quantity }))) : ''
   const { t, i18n } = useTranslation('common')
   const [clientSecret, setClientSecret] = useState<string | null>(null)
@@ -453,6 +464,8 @@ export default function EmbeddedStripePayment({
             ...(attributionKey ? { attribution: JSON.parse(attributionKey) } : {}),
             ...(guest ? { guest } : {}),
             ...(accessCode ? { accessCode } : {}),
+            ...(registrationAnswersKey ? { registrationAnswers: JSON.parse(registrationAnswersKey) } : {}),
+            ...(holderNamesKey ? { holderNames: JSON.parse(holderNamesKey) } : {}),
           }),
         })
 
@@ -472,6 +485,14 @@ export default function EmbeddedStripePayment({
           }
           if (data?.code === 'card_fx_unavailable') {
             throw new Error(t('checkout.card_fx_unavailable', { defaultValue: data.error }))
+          }
+          if (data?.code === 'registration_answers_invalid') {
+            throw new Error(
+              t('registrationQuestions.serverInvalid', {
+                ns: 'events',
+                defaultValue: 'Please check your answers to the registration questions.',
+              })
+            )
           }
           if (data?.code === 'organizer_payments_unavailable') {
             throw new Error(
@@ -505,7 +526,7 @@ export default function EmbeddedStripePayment({
     // checkout doesn't re-mint a PaymentIntent (and a second guest order) on every
     // parent re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId, quantity, tierId, tiersKey, addOnsKey, promoCodeId, refCode, attributionKey, accessCode, guest?.name, guest?.email, guest?.phone])
+  }, [eventId, quantity, tierId, tiersKey, addOnsKey, promoCodeId, refCode, attributionKey, accessCode, guest?.name, guest?.email, guest?.phone, registrationAnswersKey, holderNamesKey])
 
   const appearance = {
     theme: 'night' as const,

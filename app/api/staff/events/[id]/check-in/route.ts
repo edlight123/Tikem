@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { authorizeDoorAccess, performDoorCheckIn } from '@/lib/scan/doorService'
 import { normalizeEntryPoint } from '@/lib/scan/doorRules'
 import { orderAddOnsForTicket } from '@/lib/addons/server'
+import { doorAnswersForTicket } from '@/lib/registration-questions/server'
+import { doorVisibleAnswers, type StoredAnswer } from '@/lib/registration-questions/questions'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,7 +49,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       result.row && ['CHECKED_IN', 'ALREADY_CHECKED_IN'].includes(result.verdict)
         ? await orderAddOnsForTicket(eventId, result.row.id).catch(() => null)
         : null
-    return NextResponse.json({ ok: result.verdict === 'CHECKED_IN', ...result, ...(orderAddOns ? { addOns: orderAddOns } : {}) })
+    // Registration answers the organizer marked "show at the door" (an emergency
+    // contact) for this attendee. Health answers only to a caller with
+    // attendee-list access (doorVisibleAnswers): never to plain door staff or
+    // Tikèm's door crew. Best-effort, never the verdict.
+    const doorAnswers =
+      result.row && ['CHECKED_IN', 'ALREADY_CHECKED_IN'].includes(result.verdict)
+        ? doorVisibleAnswers<StoredAnswer>(await doorAnswersForTicket(eventId, result.row.id).catch((): StoredAnswer[] => []), access.canViewAttendees)
+        : []
+    return NextResponse.json({
+      ok: result.verdict === 'CHECKED_IN',
+      ...result,
+      ...(orderAddOns ? { addOns: orderAddOns } : {}),
+      ...(doorAnswers.length > 0
+        ? { registrationAnswers: doorAnswers.map((a) => ({ label: a.label, type: a.type, value: a.value, sensitive: a.sensitive === true })) }
+        : {}),
+    })
   } catch (error) {
     console.error('[staff/check-in] failed', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -33,6 +33,8 @@ import SegmentedTabs from '../../components/organizer/SegmentedTabs';
 import { doorBalance, doorMoney } from '../../lib/payAtDoor';
 import { isAttendeeTicket, printedSerialOf } from '../../lib/printedBundle';
 import { Users } from 'lucide-react-native';
+import RegistrationAnswersList from '../../components/RegistrationAnswersList';
+import { readStoredAnswers, type StoredAnswer } from '../../lib/registrationQuestions';
 
 type RouteParams = {
   EventAttendees: {
@@ -51,6 +53,16 @@ interface Attendee {
   checked_in_at: any;
   checked_in?: boolean;
   status: string;
+  /** The person this ticket is for, when the buyer named each ticket. */
+  holder_name?: string;
+  /** Older named plus-ones (approval lists / family registration). */
+  plus_one_name?: string;
+  plus_one_child?: boolean;
+  /** What ties the tickets of one order together (see orderKeyOf). */
+  payment_id?: string;
+  inventory_reservation_id?: string;
+  reservation_id?: string;
+  attendee_id?: string;
   /** Pay at the door (lib/payAtDoor). */
   payment_method?: string;
   door_price?: number;
@@ -76,6 +88,34 @@ const isLive = (a: Attendee): boolean => {
   return s === '' || s === 'valid' || s === 'confirmed' || s === 'active' || s === 'checked_in';
 };
 
+/** Who the ticket is for: the name on the ticket, else the buyer. */
+const ticketName = (a: Attendee): string =>
+  String(a.holder_name || a.plus_one_name || a.attendee_name || a.attendee_email || '').trim();
+
+/**
+ * The tickets of one order share a key: the payment (paid), or the seat
+ * reservation behind one RSVP (free). Older tickets with neither fall back to
+ * the buyer, so a person's tickets still sit together.
+ */
+const orderKeyOf = (a: Attendee): string =>
+  String(a.payment_id || a.inventory_reservation_id || a.reservation_id || a.attendee_id || a.attendee_email || a.id);
+
+/** purchased_at as epoch ms (Timestamp, {seconds}, ISO string), 0 when unknown. */
+const purchasedMs = (a: Attendee): number => {
+  const v: any = a.purchased_at;
+  if (!v) return 0;
+  const d = typeof v?.toDate === 'function' ? v.toDate() : typeof v?.seconds === 'number' ? new Date(v.seconds * 1000) : new Date(v);
+  const ms = d?.getTime?.();
+  return Number.isFinite(ms) ? ms : 0;
+};
+
+type SortMode = 'order' | 'name' | 'type';
+
+/** One line of the list: a group heading, or a ticket. */
+type ListItem =
+  | { kind: 'header'; key: string; title: string; sub?: string; muted?: boolean }
+  | { kind: 'row'; key: string; attendee: Attendee; inGroup: boolean };
+
 /**
  * Last loaded ticket list per event, kept in memory for this app session only
  * (nothing written to disk). Re-opening the list, or opening it from a
@@ -96,6 +136,14 @@ function slimAttendee(a: Attendee): Attendee {
     attendee_name: a.attendee_name,
     attendee_email: a.attendee_email,
     tier_name: (a as any).tier_name,
+    holder_name: a.holder_name,
+    plus_one_name: a.plus_one_name,
+    plus_one_child: a.plus_one_child,
+    payment_id: a.payment_id,
+    inventory_reservation_id: a.inventory_reservation_id,
+    reservation_id: a.reservation_id,
+    attendee_id: a.attendee_id,
+    purchased_at: iso(a.purchased_at),
     price_paid: (a as any).price_paid,
     currency: (a as any).currency,
     status: a.status,
@@ -138,9 +186,16 @@ export default function EventAttendeesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'checked_in' | 'not_checked_in'>('all');
+  // How the list is organised (Stephanie, 2026-12-02: names were "all
+  // disorganised"). By order is the default: a family's tickets sit together.
+  const [sortMode, setSortMode] = useState<SortMode>('order');
   // Ticket ids with an in-flight check-in write — used to disable the row's
   // button so a double-tap can't fire two check-ins.
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  // Registration answers per ticket (registration_answers, organizer-readable by
+  // firestore.rules); tap a name to show them. Never cached on the device.
+  const [answersByTicket, setAnswersByTicket] = useState<Record<string, StoredAnswer[]>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
 
   // Coming back to this screen (it stays mounted under the stack) reloads,
@@ -199,6 +254,8 @@ export default function EventAttendeesScreen() {
     return attendees.filter((a) => {
       if (q && !(
         a.attendee_name?.toLowerCase().includes(q) ||
+        a.holder_name?.toLowerCase().includes(q) ||
+        a.plus_one_name?.toLowerCase().includes(q) ||
         a.attendee_email?.toLowerCase().includes(q)
       )) {
         return false;
@@ -208,6 +265,73 @@ export default function EventAttendeesScreen() {
       return true;
     });
   }, [attendees, searchQuery, filterStatus]);
+
+  // The visible list as headings + rows. Valid tickets are grouped by the
+  // chosen mode; cancelled / refunded tickets always go last, in their own
+  // section, never mixed in with real guests.
+  const listItems = useMemo<ListItem[]>(() => {
+    const byName = (a: Attendee, b: Attendee) =>
+      ticketName(a).localeCompare(ticketName(b), undefined, { sensitivity: 'base' });
+    const live = filteredAttendees.filter(isLive);
+    const dead = filteredAttendees.filter((a) => !isLive(a));
+    const items: ListItem[] = [];
+
+    if (sortMode === 'order') {
+      const groups = new Map<string, Attendee[]>();
+      for (const a of live) {
+        const k = orderKeyOf(a);
+        const g = groups.get(k);
+        if (g) g.push(a);
+        else groups.set(k, [a]);
+      }
+      const ordered = [...groups.entries()]
+        .map(([k, list]) => ({
+          k,
+          // Within an order: in the order they were issued, then by type.
+          list: list.sort((a, b) => purchasedMs(a) - purchasedMs(b) || String(a.tier_name || '').localeCompare(String(b.tier_name || '')) || a.id.localeCompare(b.id)),
+          at: Math.min(...list.map(purchasedMs).map((ms) => ms || Number.MAX_SAFE_INTEGER)),
+        }))
+        // Newest order first, the way the organizer watches them come in.
+        .sort((a, b) => (b.at === Number.MAX_SAFE_INTEGER ? 0 : b.at) - (a.at === Number.MAX_SAFE_INTEGER ? 0 : a.at));
+      for (const { k, list, at } of ordered) {
+        const buyer = list[0];
+        const count = list.length;
+        const sub = [
+          buyer.attendee_email,
+          count === 1 ? t('organizerAttendees.groups.oneTicket') : t('organizerAttendees.groups.tickets').replace('{count}', String(count)),
+          at !== Number.MAX_SAFE_INTEGER ? formatDate(new Date(at), 'MMM d, h:mm a') : '',
+        ].filter(Boolean).join(' · ');
+        items.push({ kind: 'header', key: `o:${k}`, title: buyer.attendee_name || buyer.attendee_email || t('common.general'), sub });
+        for (const a of list) items.push({ kind: 'row', key: a.id, attendee: a, inGroup: true });
+      }
+    } else if (sortMode === 'type') {
+      const groups = new Map<string, Attendee[]>();
+      for (const a of live) {
+        const k = String(a.tier_name || t('organizerAttendees.groups.noType'));
+        const g = groups.get(k);
+        if (g) g.push(a);
+        else groups.set(k, [a]);
+      }
+      for (const [k, list] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        items.push({ kind: 'header', key: `t:${k}`, title: k, sub: String(list.length) });
+        for (const a of list.sort(byName)) items.push({ kind: 'row', key: a.id, attendee: a, inGroup: false });
+      }
+    } else {
+      for (const a of [...live].sort(byName)) items.push({ kind: 'row', key: a.id, attendee: a, inGroup: false });
+    }
+
+    if (dead.length > 0) {
+      items.push({
+        kind: 'header',
+        key: 'cancelled',
+        title: t('organizerAttendees.groups.cancelled'),
+        sub: String(dead.length),
+        muted: true,
+      });
+      for (const a of [...dead].sort(byName)) items.push({ kind: 'row', key: a.id, attendee: a, inGroup: false });
+    }
+    return items;
+  }, [filteredAttendees, sortMode, t, formatDate]);
 
   const loadAttendees = async () => {
     serverOk.current = false;
@@ -230,6 +354,17 @@ export default function EventAttendeesScreen() {
       serverOk.current = true;
       serverSettled.current = true;
       setAttendees(data);
+      // Best effort: a team member without attendee access simply sees none.
+      getDocs(query(collection(db, 'registration_answers'), where('event_id', '==', eventId)))
+        .then((snap) => {
+          const map: Record<string, StoredAnswer[]> = {};
+          snap.docs.forEach((d) => {
+            const list = readStoredAnswers(d.data()?.answers);
+            if (list.length) map[String(d.data()?.ticket_id || d.id)] = list;
+          });
+          setAnswersByTicket(map);
+        })
+        .catch(() => setAnswersByTicket({}));
     } catch (error) {
       console.error('Error loading attendees:', error);
       // Fail closed: a refused or failed load (e.g. access removed) must not
@@ -332,7 +467,7 @@ export default function EventAttendeesScreen() {
   const handleManualCheckIn = (attendee: Attendee) => {
     if (bulkRunning || pendingIds.has(attendee.id) || isCheckedIn(attendee) || !isLive(attendee)) return;
 
-    const name = attendee.attendee_name || attendee.attendee_email || t('common.attendee');
+    const name = ticketName(attendee) || t('common.attendee');
 
     showAlert(
       t('organizerAttendees.checkInConfirmTitle'),
@@ -382,7 +517,7 @@ export default function EventAttendeesScreen() {
   };
 
   const handleUndoCheckIn = (attendee: Attendee) => {
-    const name = attendee.attendee_name || attendee.attendee_email || t('common.general');
+    const name = ticketName(attendee) || t('common.general');
     showAlert(t('organizerAttendees.undoTitle').replace('{name}', name), '', [
       { text: t('organizerAttendees.undoReasons.mistake'), onPress: () => undoCheckIn(attendee, 'mistake') },
       { text: t('organizerAttendees.undoReasons.wrong_person'), onPress: () => undoCheckIn(attendee, 'wrong_person') },
@@ -436,7 +571,25 @@ export default function EventAttendeesScreen() {
   // list, why is each name a card?"). Name, then tier and email on one quiet
   // line — never "N/A" or a 0 HTG price on a free ticket — and the door state
   // on the right: a check + time once in, a small Check in button before.
-  const renderAttendee = ({ item }: { item: Attendee }) => {
+  const renderItem = ({ item: entry }: { item: ListItem }) => {
+    if (entry.kind === 'header') {
+      return (
+        <View style={styles.groupHeader}>
+          <Text style={[styles.groupTitle, entry.muted && styles.groupTitleMuted]} numberOfLines={1}>
+            {entry.title}
+          </Text>
+          {!!entry.sub && (
+            <Text style={styles.groupSub} numberOfLines={1}>
+              {entry.sub}
+            </Text>
+          )}
+        </View>
+      );
+    }
+    return renderAttendee(entry.attendee, entry.inGroup);
+  };
+
+  const renderAttendee = (item: Attendee, inGroup: boolean) => {
     const checkedIn = isCheckedIn(item);
     const live = isLive(item);
     const pending = pendingIds.has(item.id);
@@ -447,17 +600,34 @@ export default function EventAttendeesScreen() {
         ? t('doorScanner.door.paidAtDoor')
         : t('doorScanner.door.owesAmount', { amount: doorMoney(door.owes, door.currency, language) })
       : '';
+    const name = ticketName(item) || t('common.general');
+    // Outside an order group, say who booked a ticket named for someone else.
+    const buyer = String(item.attendee_name || '').trim();
+    const bookedBy =
+      !inGroup && buyer && buyer.toLowerCase() !== name.toLowerCase()
+        ? t('organizerAttendees.groups.bookedBy').replace('{name}', buyer)
+        : '';
+    const childTag = item.plus_one_child ? t('attendRequests.sheet.child') : '';
+    // In an order group the heading already carries the buyer's email.
     // Printed: a small marker with the serial in place of a price (they carry
     // price_paid 0 and are never revenue).
     const serial = printedSerialOf(item);
     const printedText = serial ? t('printedBundle.attendeeMarker', { serial }) : '';
-    const sub = [item.tier_name, printedText, doorText, item.attendee_email].filter(Boolean).join(' · ');
+    const sub = [item.tier_name, childTag, printedText, doorText, bookedBy, inGroup ? '' : item.attendee_email].filter(Boolean).join(' · ');
+    const answers = answersByTicket[item.id] || [];
+    const expanded = expandedId === item.id;
 
     return (
-      <View style={styles.row}>
-        <View style={styles.rowMain}>
+      <View style={[styles.row, inGroup && styles.rowInGroup]}>
+        <Touchable
+          style={styles.rowMain}
+          disabled={answers.length === 0}
+          onPress={() => setExpandedId(expanded ? null : item.id)}
+          accessibilityRole={answers.length ? 'button' : undefined}
+          accessibilityState={answers.length ? { expanded } : undefined}
+        >
           <Text style={[styles.attendeeName, !live && styles.rowMuted]} numberOfLines={1}>
-            {item.attendee_name || item.attendee_email || t('common.general')}
+            {name}
           </Text>
           {(!!sub || paid) && (
             <Text style={styles.rowSub} numberOfLines={1}>
@@ -470,7 +640,13 @@ export default function EventAttendeesScreen() {
               ) : null}
             </Text>
           )}
-        </View>
+          {answers.length > 0 && !expanded && (
+            <Text style={styles.rowSub} numberOfLines={1}>
+              {t('registrationQuestions.answersTitle')} ({answers.length})
+            </Text>
+          )}
+          {expanded && <RegistrationAnswersList answers={answers} />}
+        </Touchable>
 
         {!live ? (
           <Text style={styles.rowStateMuted}>{t('organizerAttendees.status.notValid')}</Text>
@@ -481,10 +657,7 @@ export default function EventAttendeesScreen() {
             disabled={pending || bulkRunning}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={t('organizerAttendees.undoTitle').replace(
-              '{name}',
-              item.attendee_name || item.attendee_email || ''
-            )}
+            accessibilityLabel={t('organizerAttendees.undoTitle').replace('{name}', name)}
           >
             <Ionicons name="checkmark-circle" size={16} color={colors.success} />
             {!!item.checked_in_at && (
@@ -582,9 +755,29 @@ export default function EventAttendeesScreen() {
         />
       </View>
 
+      {/* Sort: by order / name / ticket type */}
+      <View style={styles.sortRow} accessibilityRole="tablist">
+        <Text style={styles.sortLabel}>{t('organizerAttendees.sort.label')}</Text>
+        {(['order', 'name', 'type'] as SortMode[]).map((m) => {
+          const on = sortMode === m;
+          return (
+            <Touchable
+              key={m}
+              onPress={() => setSortMode(m)}
+              style={[styles.sortChip, on && styles.sortChipOn]}
+              hitSlop={6}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.sortChipText, on && styles.sortChipTextOn]}>{t(`organizerAttendees.sort.${m}`)}</Text>
+            </Touchable>
+          );
+        })}
+      </View>
+
       {/* Attendees list */}
       <FlatList keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
-        data={filteredAttendees}
+        data={listItems}
         ListHeaderComponent={
           filterStatus === 'not_checked_in' && notCheckedInCount > 0 && !searchQuery ? (
             <View style={styles.bulkRow}>
@@ -603,8 +796,8 @@ export default function EventAttendeesScreen() {
             </View>
           ) : null
         }
-        renderItem={renderAttendee}
-        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.key}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
         refreshControl={
           <RefreshControl
@@ -675,6 +868,57 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
   rowMain: {
     flex: 1,
     minWidth: 0,
+  },
+  rowInGroup: {
+    paddingLeft: 12,
+  },
+  groupHeader: {
+    paddingTop: 18,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  groupTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  groupTitleMuted: {
+    color: colors.textSecondary,
+  },
+  groupSub: {
+    marginTop: 2,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    marginBottom: 4,
+  },
+  sortLabel: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginRight: 2,
+  },
+  sortChip: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+  },
+  sortChipOn: {
+    backgroundColor: colors.surfaceRaised,
+  },
+  sortChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  sortChipTextOn: {
+    color: colors.text,
+    fontWeight: '600',
   },
   attendeeName: {
     fontSize: 15,

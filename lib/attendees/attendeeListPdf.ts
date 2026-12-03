@@ -18,6 +18,8 @@ export interface PdfAttendee {
   tier: string
   checkedInAt: Date | null
   live: boolean
+  /** Registration answers, "Label: answer", one muted line each under the name. */
+  notes?: string[]
 }
 
 export interface AttendeePdfInput {
@@ -166,8 +168,11 @@ export function renderAttendeeListPdf(input: AttendeePdfInput): Uint8Array {
   header()
 
   const footerY = PAGE_H - 28
+  const NOTE_LINE = 11
   people.forEach((p, i) => {
-    if (rowY + ROW > footerY - 12) {
+    const notes = (p.notes || []).filter(Boolean)
+    const rowH = ROW + notes.length * NOTE_LINE
+    if (rowY + rowH > footerY - 12) {
       doc.addPage()
       rowY = M + 10
       header()
@@ -175,7 +180,7 @@ export function renderAttendeeListPdf(input: AttendeePdfInput): Uint8Array {
     const top = rowY
     if (i % 2 === 1) {
       doc.setFillColor(ZEBRA)
-      doc.rect(M, top, PAGE_W - 2 * M, ROW, 'F')
+      doc.rect(M, top, PAGE_W - 2 * M, rowH, 'F')
     }
     const base = top + ROW / 2 + 3.5
     doc.setFont('helvetica', 'normal')
@@ -204,7 +209,15 @@ export function renderAttendeeListPdf(input: AttendeePdfInput): Uint8Array {
       doc.setTextColor(INK)
       doc.text(input.timeOf(p.checkedInAt), colIn, base, { align: 'right' })
     }
-    rowY += ROW
+    if (notes.length > 0) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      doc.setTextColor(MUTED)
+      notes.forEach((line, n) => {
+        doc.text(doc.splitTextToSize(line, colIn - colName)[0], colName, base + (n + 1) * NOTE_LINE)
+      })
+    }
+    rowY += rowH
   })
 
   // ── Footer on every page ──

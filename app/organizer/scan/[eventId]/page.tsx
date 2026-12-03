@@ -144,7 +144,8 @@ export default async function DoorModeScanPage({ params }: { params: Promise<{ e
       // guest-list tickets carry it on the ticket, with no users doc behind them.
       attendee_name: String(ticketData.attendee_name || ticketData.recipient_name || ''),
       // A plus-one or family member (lib/events/family): their own name, and whether they're a child.
-      plus_one_name: String(ticketData.plus_one_name || ''),
+      // A ticket named for someone at checkout (lib/tickets/holder-names) reads the same way.
+      plus_one_name: String(ticketData.holder_name || ticketData.plus_one_name || ''),
       plus_one_child: ticketData.plus_one_child === true,
       price_paid: ticketData.price_paid || 0,
       // Pay at the door (lib/tickets/pay-at-door): what is owed on arrival.

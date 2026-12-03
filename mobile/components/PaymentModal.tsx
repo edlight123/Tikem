@@ -1,3 +1,4 @@
+import RegistrationQuestionsFields, { useRegistrationAnswers } from './RegistrationQuestionsFields';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -23,6 +24,8 @@ import { priceOrder } from '../lib/buyerPricing';
 import { radius } from '../theme/tokens';
 import { classifyCheckoutError, friendlyCheckoutError } from '../lib/checkoutErrors';
 import type { Attribution } from '../lib/attribution';
+import { useAuth } from '../contexts/AuthContext';
+import { TicketNameFields, ticketSlotsFor, useTicketNames } from './TicketNameFields';
 
 // Expo Go can't load native modules like Stripe. Detect it reliably via
 // expo-constants. (The old `Platform.constants.expoConfig` check was always
@@ -120,6 +123,10 @@ interface PaymentModalProps {
   attribution?: Attribution | null;
   /** The organizer refund policy as one line (mobile/lib/refundPolicyText.ts). */
   refundPolicyText?: string;
+  /** The event's registration questions (events.registration_questions), answered before the PaymentSheet. */
+  registrationQuestions?: unknown;
+  /** The organizer's choice: a name on every ticket (default) or one per order. */
+  namePerTicket?: boolean;
   onSuccess: (paymentMethod: string, transactionId: string) => void;
 }
 
@@ -152,6 +159,8 @@ function PaymentForm({
   refCode,
   attribution,
   refundPolicyText,
+  registrationQuestions,
+  namePerTicket = true,
   onSuccess,
   onClose,
 }: Omit<PaymentModalProps, 'visible'>) {
@@ -174,6 +183,14 @@ function PaymentForm({
 
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const regAnswers = useRegistrationAnswers(registrationQuestions, quantity);
+  // A name on every ticket of a multi-ticket order (components/TicketNameFields).
+  const { userProfile } = useAuth();
+  const ticketNames = useTicketNames(
+    ticketSlotsFor(tiers && tiers.length > 1 ? tiers : null, quantity),
+    String((userProfile as any)?.full_name || (userProfile as any)?.display_name || ''),
+    namePerTicket
+  );
 
   const countryCode = String(country || '').toUpperCase();
   const isHaitiEvent = countryCode === 'HT' || countryCode === 'HAITI';
@@ -285,6 +302,11 @@ function PaymentForm({
       setError(t('paymentModal.errors.organizerCardUnavailable'));
       return;
     }
+    // Ticket names and registration answers before any money moves (shown under each field).
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return;
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return;
     setProcessing(true);
     setError(null);
 
@@ -309,6 +331,8 @@ function PaymentForm({
           promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...(registrationAnswers ? { registrationAnswers } : {}),
+          ...(holderNames.length > 0 ? { holderNames } : {}),
         }),
       });
 
@@ -450,14 +474,35 @@ function PaymentForm({
         setError(t('paymentModal.errors.cardFxUnavailable'));
         return;
       }
+      if (String(err?.code || code) === 'registration_answers_invalid') {
+        setError(t('registrationQuestions.serverInvalid'));
+        return;
+      }
       setError(friendlyCheckoutError(err, t, 'paymentModal.errors.paymentFailed'));
     } finally {
       setProcessing(false);
     }
   };
 
+  // The ticket names and registration answers for the Haiti rails (MonCash,
+  // NatCash, Sogepay), checked before the buyer leaves for the gateway and sent
+  // with the order (the server validates and stages them, lib/checkout/orderExtras).
+  // Null when something is missing: the fields show what to fix.
+  const orderExtrasBody = (): Record<string, unknown> | null => {
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return null;
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return null;
+    return {
+      ...(holderNames.length > 0 ? { holderNames } : {}),
+      ...(registrationAnswers ? { registrationAnswers } : {}),
+    };
+  };
+
   // Sogepay Payment (Haiti card processing)
   const handleSogepayPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -473,6 +518,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
         }),
       });
 
@@ -494,6 +540,8 @@ function PaymentForm({
 
   // MonCash Payment (Haiti Mobile Money) - MerchantApi
   const handleMonCashPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -509,6 +557,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
           mobileMoneyProvider: 'moncash',
           forceFormPost: true,
         }),
@@ -534,6 +583,8 @@ function PaymentForm({
 
   // NatCash Payment (same backend as MonCash MerchantApi)
   const handleNatCashPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -549,6 +600,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
           mobileMoneyProvider: 'natcash',
           forceFormPost: true,
         }),
@@ -605,7 +657,11 @@ function PaymentForm({
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {/* The organizer's registration questions, before the PaymentSheet. */}
+        <TicketNameFields state={ticketNames} editable={!processing} />
+        <RegistrationQuestionsFields state={regAnswers} editable={!processing} maxHeight={10000} />
+
         {/* Payment Method Selection */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('paymentModal.selectMethod')}</Text>

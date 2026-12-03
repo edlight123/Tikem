@@ -454,6 +454,9 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                   maxFreePerPerson={freeClaimCap((event as any).ticket_tiers, null, freeClaimCapFor(event as any))}
                   addOns={(event as any).add_ons}
                   addOnsSold={(event as any).add_ons_sold ?? null}
+                  registrationQuestions={(event as any).registration_questions}
+                  accountName={(user as any)?.full_name ?? null}
+                  namePerTicket={(event as any).ticket_names !== 'per_order'}
                   refundPolicy={(event as any).refund_policy}
                   timeZone={eventZone(event)}
                 />
@@ -880,6 +883,9 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                       maxFreePerPerson={freeClaimCap((event as any).ticket_tiers, null, freeClaimCapFor(event as any))}
                   addOns={(event as any).add_ons}
                   addOnsSold={(event as any).add_ons_sold ?? null}
+                  registrationQuestions={(event as any).registration_questions}
+                  accountName={(user as any)?.full_name ?? null}
+                  namePerTicket={(event as any).ticket_names !== 'per_order'}
                   refundPolicy={(event as any).refund_policy}
                   timeZone={eventZone(event)}
                     />

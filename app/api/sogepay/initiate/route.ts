@@ -44,6 +44,7 @@ import { freeLinesRefusal } from '@/lib/tickets/free-claim-policy'
 import { freeQuantityOf } from '@/lib/tickets/free-claim-policy'
 import { approvalFreeLinesRefusal } from '@/lib/events/approval'
 import { screenPurchaseAttempt } from '@/lib/tickets/purchase-screens'
+import { prepareOrderExtras } from '@/lib/checkout/orderExtras'
 
 export const runtime = 'nodejs'
 
@@ -70,7 +71,20 @@ export async function POST(request: Request) {
     // `accessCode` is how a GUEST clears a password-protected event: no uid means no
     // grant to hold, so the code rides along and is verified server-side before the
     // order exists.
-    const { eventId, quantity = 1, tierId, promoCode, refCode, tiers, guest, accessCode, attribution: rawAttribution } = body || {}
+    const {
+      eventId,
+      quantity = 1,
+      tierId,
+      promoCode,
+      refCode,
+      tiers,
+      guest,
+      accessCode,
+      attribution: rawAttribution,
+      // Registration answers and a name per ticket (lib/checkout/orderExtras).
+      registrationAnswers: rawRegistrationAnswers,
+      holderNames: rawHolderNames,
+    } = body || {}
 
     if (!eventId) return NextResponse.json({ error: 'Event ID is required' }, { status: 400 })
 
@@ -415,6 +429,21 @@ export async function POST(request: Request) {
     // face total, the stored Haiti platform settings). Sogepay charges in the event
     // currency, so the fee needs no conversion. The incidence and fee are stamped on
     // the ORDER; fulfillment derives the tickets' buyer_fee_charged proof from them.
+    // Registration answers and the name on each ticket (lib/checkout/orderExtras):
+    // validated against the STORED questions before any money moves, staged
+    // server-side, and written on the tickets by fulfillment.
+    const extras = await prepareOrderExtras({
+      event,
+      eventId: String(eventId),
+      userId: identity.id,
+      buyerEmail: identity.email || null,
+      quantity: totalQuantity,
+      rawRegistrationAnswers,
+      rawHolderNames,
+      logPrefix: '[sogepay]',
+    })
+    if (!extras.ok) return NextResponse.json(extras.body, { status: extras.status })
+
     const platformSettings = await getPlatformSettings()
     const buyerPricing = priceOrderCents(Math.round(originalAmount * 100), event, {
       quantity: totalQuantity,
@@ -479,6 +508,8 @@ export async function POST(request: Request) {
         buyer_fee: buyerFee || 0,
         buyer_fee_original: buyerFee || 0,
         payment_method: 'sogepay',
+        // Staged registration answers and ticket names (lib/checkout/orderExtras).
+        ...extras.fields,
         funds_rail: 'sogepay',
         status: 'pending',
         currency: originalCurrency,

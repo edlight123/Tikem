@@ -44,6 +44,7 @@
  */
 
 import { grantTicketHolderRead } from '@/lib/events/private-access'
+import { PENDING_HOLDER_NAMES_COLLECTION, PENDING_HOLDER_NAMES_METADATA_KEY, holderNameQueue, readHolderNames } from '@/lib/tickets/holder-names'
 import { createHmac } from 'node:crypto'
 import { adminDb } from '@/lib/firebase/admin'
 import { addTicketToEarnings } from '@/lib/earnings'
@@ -79,6 +80,7 @@ import {
   purchasedAddOnsFor,
   type PurchasedAddOn,
 } from '@/lib/addons/addOns'
+import { attachPendingAnswers, PENDING_ANSWERS_METADATA_KEY } from '@/lib/registration-questions/server'
 
 export const STRIPE_ORDERS_COLLECTION = 'stripe_orders'
 
@@ -144,6 +146,7 @@ type StepName =
   | 'earnings'
   | 'guest_attach'
   | 'notify'
+  | 'registration_answers'
 
 type StepClaim = 'run' | 'done' | 'in_progress' | 'stale'
 
@@ -964,13 +967,34 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
     updated_at: nowIso,
   })
 
+  // The name on each ticket (lib/tickets/holder-names), staged by
+  // create-payment-intent. Resolved per index before the write so a retried
+  // delivery names the same tickets the same way. Unreadable or absent = the
+  // tickets carry the buyer's name, as before.
+  const holderNameByIndex: string[] = await (async () => {
+    const pendingId = String(m[PENDING_HOLDER_NAMES_METADATA_KEY] || '')
+    if (!pendingId) return []
+    try {
+      const snap = await adminDb.collection(PENDING_HOLDER_NAMES_COLLECTION).doc(pendingId).get()
+      const data = snap.exists ? (snap.data() as any) : null
+      if (!data || String(data.event_id || '') !== String(eventId)) return []
+      const take = holderNameQueue(readHolderNames(data.names, quantity))
+      return ticketPlan.map((plan) => take(plan.tierId))
+    } catch (err: any) {
+      console.warn('[fulfillment] holder names unreadable', { paymentId: input.paymentId, message: err?.message })
+      return []
+    }
+  })()
+  const holderNameFields = (i: number) => (holderNameByIndex[i] ? { holder_name: holderNameByIndex[i] } : {})
+
   await adminDb.runTransaction(async (tx: any) => {
     const orderSnap = await tx.get(orderRef)
     if (orderSnap.exists && orderSnap.data()?.tickets_issued_at) return
     const refs = ticketIds.map((id) => ticketsRef.doc(id))
     const snaps = await Promise.all(refs.map((r) => tx.get(r)))
     refs.forEach((ref, i) => {
-      if (!snaps[i].exists) tx.set(ref, { ...buildTicket(ticketIds[i], ticketPlan[i]), ...addOnTicketFields(i, ticketPlan[i]) })
+      if (!snaps[i].exists)
+        tx.set(ref, { ...buildTicket(ticketIds[i], ticketPlan[i]), ...addOnTicketFields(i, ticketPlan[i]), ...holderNameFields(i) })
     })
     tx.set(
       orderRef,
@@ -1069,6 +1093,22 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
       await settleStep(orderRef, step, null, { [`last_error_${step}`]: String(err?.message || err) }).catch(() => undefined)
       return null
     }
+  }
+
+  // Registration answers (lib/registration-questions): staged by
+  // create-payment-intent before the card sheet opened, written on the tickets
+  // here. Idempotent (one doc per ticket id), so a retry just rewrites them.
+  if (m[PENDING_ANSWERS_METADATA_KEY]) {
+    await runStep('registration_answers', { idempotent: true }, async () => {
+      const { written } = await attachPendingAnswers({
+        pendingId: String(m[PENDING_ANSWERS_METADATA_KEY]),
+        eventId,
+        organizerId: String(eventDetails?.organizer_id || m.organizerId || ''),
+        userId: input.buyerId,
+        ticketIds,
+      })
+      return { written }
+    })
   }
 
   // Promo: the single redemption point for Stripe orders. The buyer key makes a
