@@ -99,6 +99,18 @@ export function viewerKey(input: { uid?: string | null; deviceId?: unknown; cook
   return null
 }
 
+/**
+ * A repeat open by the same viewer counts toward total views at most once per
+ * this window per event: reloading the page must not inflate the figure
+ * (security review, PR #133).
+ */
+export const VIEW_REPEAT_WINDOW_MS = 30 * 60 * 1000
+
+/** The 30-minute bucket a moment falls in (UTC epoch buckets). */
+export function viewRepeatBucket(now: Date): string {
+  return `open:${Math.floor(now.getTime() / VIEW_REPEAT_WINDOW_MS)}`
+}
+
 /** Document id of the once-per-day marker. Hashed: no viewer id is stored in clear. */
 export function viewDedupeId(eventId: string, viewer: string, day: string): string {
   return createHash('sha256').update(`${eventId}|${viewer}|${day}`).digest('hex').slice(0, 40)
@@ -174,6 +186,13 @@ export async function recordEventView(
   }
 
   const now = (deps.now || (() => new Date()))()
+  // At most one counted open per viewer per event per 30-minute bucket. The
+  // short-lived marker sits beside the daily ones (event_view_seen, TTL on
+  // expires_at) and is hashed the same way.
+  const bucket = viewRepeatBucket(now)
+  const bucketEnd = (Math.floor(now.getTime() / VIEW_REPEAT_WINDOW_MS) + 1) * VIEW_REPEAT_WINDOW_MS
+  const openFresh = await deps.claimDedupe(viewDedupeId(eventId, viewer, bucket), new Date(bucketEnd + 60_000))
+  if (!openFresh) return 'deduped'
   const day = viewDayKey(now, eventViewTimezone(event, deps.marketTimezone))
   const fresh = await deps.claimDedupe(viewDedupeId(eventId, viewer, day), new Date(now.getTime() + VIEW_SEEN_TTL_MS))
   await deps.increment(eventId, day, {

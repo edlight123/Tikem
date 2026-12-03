@@ -105,7 +105,8 @@ describe('recordEventView', () => {
     expect(await recordEventView({ eventId: 'ev1', deviceId: DEVICE }, deps)).toBe('counted')
     expect(await recordEventView({ eventId: 'ev1', deviceId: DEVICE }, deps)).toBe('deduped')
     expect(increments).toEqual([{ eventId: 'ev1', day: '2026-11-22' }])
-    expect(claims[0].expiresAt.getTime() - new Date('2026-11-22T15:00:00Z').getTime()).toBe(VIEW_SEEN_TTL_MS)
+    // claims[0] is the 30-minute repeat marker, claims[1] the daily one.
+    expect(claims[1].expiresAt.getTime() - new Date('2026-11-22T15:00:00Z').getTime()).toBe(VIEW_SEEN_TTL_MS)
   })
 
   it('counts different viewers separately', async () => {
@@ -143,14 +144,31 @@ describe('recordEventView', () => {
 })
 
 describe('repeat views and sources', () => {
-  it('counts a repeat open as a view but not a unique viewer', async () => {
+  it('counts a repeat open (after 30 minutes) as a view but not a unique viewer', async () => {
     const { deps, all } = makeDeps()
     await recordEventView({ eventId: 'ev1', deviceId: DEVICE, source: 'share' }, deps)
+    deps.now = () => new Date('2026-11-22T15:31:00Z')
     await recordEventView({ eventId: 'ev1', deviceId: DEVICE, source: 'search' }, deps)
     expect(all).toEqual([
       { eventId: 'ev1', day: '2026-11-22', unique: true, source: 'share', organizerId: 'org1' },
       { eventId: 'ev1', day: '2026-11-22', unique: false, source: 'search', organizerId: 'org1' },
     ])
+  })
+
+  it('reloading within 30 minutes never inflates total views', async () => {
+    const { deps, all, claims } = makeDeps()
+    expect(await recordEventView({ eventId: 'ev1', deviceId: DEVICE }, deps)).toBe('counted')
+    for (let i = 0; i < 20; i++) {
+      deps.now = () => new Date(Date.parse('2026-11-22T15:00:00Z') + i * 60_000)
+      expect(await recordEventView({ eventId: 'ev1', deviceId: DEVICE }, deps)).toBe('deduped')
+    }
+    expect(all).toHaveLength(1)
+    // The repeat marker lives only until just after its 30-minute bucket ends.
+    expect(claims[0].expiresAt.getTime()).toBe(Date.parse('2026-11-22T15:31:00Z'))
+    // Another event, or another viewer, is its own count.
+    await recordEventView({ eventId: 'ev2', deviceId: DEVICE }, deps)
+    await recordEventView({ eventId: 'ev1', uid: 'fan1' }, deps)
+    expect(all).toHaveLength(3)
   })
 
   it('defaults the source to direct', async () => {

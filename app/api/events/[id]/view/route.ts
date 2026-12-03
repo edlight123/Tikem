@@ -12,8 +12,10 @@
  *
  * Hygiene: obvious bots and prefetches ignored (isBotViewRequest); a per-IP
  * in-memory throttle, plus the shared Firestore limiter (consumeRateLimit,
- * hashed key) for signed-out callers, who are the ones able to cycle ids; the
- * IP is never stored. Unique viewers count once per event per day; the
+ * hashed key) for signed-out callers, who are the ones able to cycle ids, and
+ * one keyed on the uid for signed-in callers; the IP is never stored. A repeat
+ * open by the same viewer counts toward total views at most once per 30
+ * minutes per event (lib/events/views VIEW_REPEAT_WINDOW_MS). Unique viewers count once per event per day; the
  * organizer and their team never count; published events only.
  */
 import { randomBytes } from 'node:crypto'
@@ -83,6 +85,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // consumeRateLimit). Fails open: a limiter outage must not stop counting.
     if (!uid) {
       const { limited } = await consumeRateLimit({ key: `event-view:${ip}`, limit: 120, windowMs: 10 * 60_000, failOpen: true })
+      if (limited) return done('throttled')
+    } else {
+      // Signed-in callers get their own cross-instance budget, keyed on the uid.
+      const { limited } = await consumeRateLimit({ key: `event-view:uid:${uid}`, limit: 120, windowMs: 10 * 60_000, failOpen: true })
       if (limited) return done('throttled')
     }
 
