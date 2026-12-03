@@ -6,9 +6,9 @@ import { TikemWordmark } from '../TikemWordmark';
 interface AuthHeadlineProps {
   /** Small teal, uppercase, letter-spaced eyebrow — e.g. "HAITI & THE DIASPORA". */
   eyebrow: string;
-  /** Leading (white) part of the big serif headline — e.g. "Where Haiti goes ". */
+  /** Leading (white) part of the big serif headline — e.g. "The culture, ". */
   lead: string;
-  /** Accent (teal) part of the headline — e.g. "out." */
+  /** Accent (teal) part of the headline — e.g. "everywhere." */
   accent: string;
 }
 

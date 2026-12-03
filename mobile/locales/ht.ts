@@ -365,8 +365,8 @@ export default {
       noAccount: 'Ou pa gen kont?',
       signUp: 'Enskri',
       eyebrow: 'AYITI AK DYASPORA A',
-      headlineLead: 'Kote Ayiti ',
-      headlineAccent: 'soti.',
+      headlineLead: 'Kilti a, ',
+      headlineAccent: 'toupatou.',
     },
     // Phone sign-in with a WhatsApp code (behind the phone-auth flag).
     phone: {

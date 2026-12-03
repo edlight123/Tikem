@@ -72,7 +72,7 @@ export default function Footer() {
               <TikemWordmark className="text-headline text-fg" />
             </Link>
             <p className="mt-3 font-display lowercase italic text-lead text-fg-muted">
-              {t('footer.tagline_short', { defaultValue: 'where Haiti goes out.' })}
+              {t('footer.tagline_short', { defaultValue: 'the culture, everywhere.' })}
             </p>
             <p className="mt-4 max-w-sm text-caption leading-relaxed text-fg-subtle">
               Port-au-Prince · Cap-Haïtien · Miami · New York · Montréal · Paris
