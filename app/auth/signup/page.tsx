@@ -8,8 +8,7 @@ import { createUserWithEmailAndPassword, updateProfile, signInWithPopup, GoogleA
 import { doc, setDoc, getDoc } from 'firebase/firestore'
 import { syncPublicProfileClient } from '@/lib/firestore/public-profile-client'
 import Link from 'next/link'
-import { BRAND } from '@/config/brand'
-import { TikemWordmark } from '@/components/ui/TikemLogo'
+import { AuthShell } from '@/components/auth/AuthShell'
 import type { UserRole } from '@/types/database'
 import PhoneField from '@/components/ui/PhoneField'
 import { safeSameOriginPath } from '@/lib/safeUrl'
@@ -151,22 +150,15 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-canvas px-4 py-10">
-      <div aria-hidden className="pointer-events-none absolute left-1/2 top-[-20%] h-[460px] w-[460px] max-w-full -translate-x-1/2 rounded-full blur-[150px]" />
-      <div className="relative max-w-md w-full space-y-7">
-        <div className="text-center">
-          <Link href="/" className="inline-flex justify-center">
-            <TikemWordmark italic className="text-hero text-fg" />
-          </Link>
-          <p className="mt-1.5 text-sm text-fg-muted">{BRAND.tagline}</p>
-          <h1 className="mt-6 font-display italic text-2xl md:text-3xl text-fg">
-            {t('signup.title')}
-          </h1>
-        </div>
+    <AuthShell>
+      <div className="space-y-6">
+        <h1 className="font-display italic text-headline text-fg">
+          {t('signup.title')}
+        </h1>
 
         <form className="space-y-5" onSubmit={handleSignup}>
           {error && (
-            <div className="rounded-xl bg-danger-strong/10 px-4 py-3 text-sm text-danger-soft">
+            <div className="rounded bg-danger-strong/10 px-4 py-3 text-sm text-danger-soft">
               {error}
             </div>
           )}
@@ -185,7 +177,7 @@ export default function SignupPage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="block w-full px-4 py-3 text-base rounded-lg bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
+                className="block w-full px-4 py-2.5 text-base rounded bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
                 placeholder={t('signup.full_name_placeholder')}
               />
             </div>
@@ -202,7 +194,7 @@ export default function SignupPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="block w-full px-4 py-3 text-base rounded-lg bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
+                className="block w-full px-4 py-2.5 text-base rounded bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
                 placeholder={t('signup.email_placeholder')}
               />
               <EmailSuggestion {...emailSuggestion.props} />
@@ -237,7 +229,7 @@ export default function SignupPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full px-4 py-3 pr-11 text-base rounded-lg bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
+                  className="block w-full px-4 py-2.5 pr-11 text-base rounded bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-brand-400/50"
                   placeholder={t('signup.password_placeholder')}
                   minLength={6}
                 />
@@ -280,7 +272,7 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full flex justify-center py-3.5 px-4 rounded text-on-inverse text-base font-semibold bg-inverse hover:bg-inverse-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-canvas focus:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full flex h-10 items-center justify-center px-4 rounded text-on-inverse text-base font-semibold bg-inverse hover:bg-inverse-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-canvas focus:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {loading ? t('signup.submit_loading') : t('signup.submit')}
           </button>
@@ -298,7 +290,7 @@ export default function SignupPage() {
             type="button"
             onClick={handleGoogleSignup}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded bg-surface-raised text-fg text-base font-semibold hover:bg-surface-high focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-canvas focus:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full flex h-10 items-center justify-center gap-3 px-4 rounded bg-surface-raised text-fg text-base font-semibold hover:bg-surface-high focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-canvas focus:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24">
               <path
@@ -334,6 +326,6 @@ export default function SignupPage() {
           </div>
         </form>
       </div>
-    </div>
+    </AuthShell>
   )
 }
