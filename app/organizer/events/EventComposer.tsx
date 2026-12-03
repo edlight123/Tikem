@@ -59,6 +59,8 @@ import {
 import { isRsvpEvent, rsvpTierFields, rsvpTierToKeep } from '@/lib/tickets/rsvp-tier'
 import { useToast } from '@/components/ui/Toast'
 import ImageUpload from '@/components/ImageUpload'
+import { pairedOriginal } from '@/lib/posterOriginal'
+import { isPermissionDenied, shouldRetryWithoutOriginal, withoutOriginal } from '@/lib/events/originalFallback'
 import PosterTemplatePicker, { holidayPreviewSrc, makePoster, type PosterFacts, type PosterSpec } from '@/components/organizer/PosterTemplatePicker'
 import { holidayDate, holidayPosterSpec, holidayTemplateById, holidayText, occasionsWithTemplates } from '@/lib/holidayTemplates'
 import SpotifySongPicker from '@/components/organizer/SpotifySongPicker'
@@ -703,6 +705,15 @@ export default function EventComposer({
     }
     return holidaySeed ? holidayPosterSpec(holidaySeed.tpl) : null
   })
+  // The photo the flyer was cropped from and the framing (lib/posterOriginal),
+  // remembered WITH the flyer it belongs to: once the flyer is anything else
+  // (a library pick, a template) it no longer applies and is not saved.
+  const [posterOriginal, setPosterOriginal] = useState<{ for: string; url: string | null; crop: unknown } | null>(() =>
+    event?.banner_image_url
+      ? { for: event.banner_image_url, url: (event as any).banner_original_url || null, crop: (event as any).banner_crop || null }
+      : null
+  )
+  const keptOriginal = pairedOriginal(bannerUrl, posterOriginal, !!posterSpec)
   const [posterPhoto, setPosterPhoto] = useState<string>(() => {
     const b = event?.banner_image_url || ''
     return b.includes('/posters/') ? '' : b
@@ -1165,6 +1176,9 @@ export default function EventComposer({
       setShowSummary(true)
     }
     if (d.banner_image_url) setBannerUrl(d.banner_image_url)
+    if (d.banner_image_url && d.banner_original_url) {
+      setPosterOriginal({ for: d.banner_image_url, url: d.banner_original_url, crop: d.banner_crop || null })
+    }
     if (d.poster_template && typeof d.poster_template.template === 'string') setPosterSpec(d.poster_template)
     if (s0.date) setStartDate(s0.date)
     if (s0.time) setStartTime(s0.time)
@@ -1731,6 +1745,8 @@ export default function EventComposer({
       currency: normalizeEventCurrencyForCountry(country, currency),
       banner_image_url: bannerUrl || null,
       poster_template: posterSpec || null,
+      // What "Adjust" re-frames from (firestore.rules: posterOriginalOk).
+      ...pairedOriginal(bannerUrl, posterOriginal, !!posterSpec),
       poster_alt: cleanPosterAlt(posterAlt) || null,
       is_online: isOnline,
       // Recurrence is create-only: on edit preserve the stored flag; on create it
@@ -2255,7 +2271,11 @@ export default function EventComposer({
         if (imported?.source === 'eventbrite' && imported.locally_edited !== true) {
           editData.imported = { ...imported, locally_edited: true }
         }
-        const { error } = await (await getShim()).from('events').update(editData).eq('id', event.id)
+        let { error } = await (await getShim()).from('events').update(editData).eq('id', event.id)
+        // The kept original is best effort (lib/events/originalFallback).
+        if (shouldRetryWithoutOriginal(error, editData)) {
+          ;({ error } = await (await getShim()).from('events').update(withoutOriginal(editData)).eq('id', event.id))
+        }
         if (error) throw error
         const tierDocIds = tiers.map((tr) => tr.docId)
         const { before: sourceTiers, rowDocIds } = await syncTiers(event.id, cleanTiers, isRsvp, {
@@ -2419,7 +2439,11 @@ export default function EventComposer({
         return
       }
 
-      const { data: created, error } = await (await getShim()).from('events').insert(createData).select().single()
+      let { data: created, error } = await (await getShim()).from('events').insert(createData).select().single()
+      // The kept original is best effort (lib/events/originalFallback).
+      if (shouldRetryWithoutOriginal(error, createData)) {
+        ;({ data: created, error } = await (await getShim()).from('events').insert(withoutOriginal(createData)).select().single())
+      }
       if (error) throw error
       if (created?.id) {
         const { rowDocIds: newIds } = await syncTiers(created.id, cleanTiers, isRsvp)
@@ -2443,7 +2467,12 @@ export default function EventComposer({
         title: isEdit
           ? t('composer.toasts.errSaveTitle', { defaultValue: 'Could not save changes' })
           : t('composer.toasts.errCreateTitle', { defaultValue: 'Could not create event' }),
-        message: err?.message || t('composer.toasts.tryAgain', { defaultValue: 'Please try again.' }),
+        // Firestore's own words ("Missing or insufficient permissions") mean nothing to an organizer.
+        message: isPermissionDenied(err)
+          ? t('composer.toasts.errDenied', {
+              defaultValue: 'Your changes could not be saved. Please try again, and contact us if it keeps happening.',
+            })
+          : err?.message || t('composer.toasts.tryAgain', { defaultValue: 'Please try again.' }),
         duration: 5000,
       })
     } finally {
@@ -4239,11 +4268,15 @@ export default function EventComposer({
             <ImageUpload
               variant="flyer"
               currentImage={bannerUrl}
-              onImageUploaded={(url) => {
+              onImageUploaded={(url, extra) => {
                 setBannerUrl(url)
                 setPosterPhoto(url)
                 setPosterSpec(null)
+                setPosterOriginal(extra?.originalUrl ? { for: url, url: extra.originalUrl, crop: extra.crop } : null)
               }}
+              adjustable={!posterSpec}
+              originalImage={keptOriginal.banner_original_url}
+              originalCrop={keptOriginal.banner_crop}
               endpoint={guest ? '/api/guest-upload' : undefined}
               onUploadingChange={setFlyerUploading}
               onMakePoster={() => setPosterOpen(true)}

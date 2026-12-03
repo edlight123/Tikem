@@ -10,6 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { eventUpdateKeeps } from './helpers/eventRules'
 
 const root = join(__dirname, '..')
 const rules = readFileSync(join(root, 'firestore.rules'), 'utf8')
@@ -34,9 +35,8 @@ describe('firestore.rules: showcase markers are server-only', () => {
   })
 
   it('a client update cannot add, change or remove seed_batch', () => {
-    expect(update).toMatch(
-      /request\.resource\.data\.get\('seed_batch', null\) == resource\.data\.get\('seed_batch', null\)/
-    )
+    // Kept by serverOnlyEventFieldsKept() (one doc diff), or a pair of its own.
+    expect(eventUpdateKeeps('seed_batch')).toBe(true)
   })
 
   it('uses .get() so legacy events without the field stay writable', () => {

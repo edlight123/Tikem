@@ -30,7 +30,9 @@ import {
   Modal,
   Switch,
   KeyboardTypeOptions,
+  Image as RNImage,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useSwipeToClose } from '../../hooks/useSwipeToClose';
 import { useAppAlert } from '../../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,6 +42,7 @@ import * as ImagePicker from 'expo-image-picker';
 import FlyerLibrarySheet, { SelectedFlyer } from '../../components/FlyerLibrarySheet';
 import { useImageCrop } from '../../components/ImageCropModal';
 import { POSTER_ASPECT } from '../../lib/imageCrop';
+import { pairedOriginal, posterAdjustSource, reusableOriginal, type StoredCrop } from '../../lib/posterOriginal';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import DateTimeField from '../../components/organizer/DateTimeField';
@@ -70,7 +73,7 @@ import { nationalDayForEventDate, nationalDayName } from '../../lib/nationalDays
 import { OCCASION_KEYS, ideaById, ideaDate, ideaText, occasionByKey, occasionName, parseOccasion, suggestOccasion } from '../../lib/occasions';
 import { EVENT_LANGUAGES, cleanEventLanguages, eventLanguageLabel } from '../../lib/eventLanguages';
 import OccasionIcon from '../../components/OccasionIcon';
-import { createSingleFlight, saveThenLeave } from '../../lib/eventSave';
+import { createSingleFlight, isPermissionDenied, saveThenLeave } from '../../lib/eventSave';
 import { useHoldUpdateReload } from '../../lib/otaUpdates';
 import { getEventById } from '../../lib/api/organizer';
 import { db } from '../../config/firebase';
@@ -162,6 +165,14 @@ export interface EventDraft {
   description: string;
   category: string;
   banner_image_url: string;
+  /**
+   * The photo the flyer was cropped from, the framing, and the flyer they
+   * belong to (lib/posterOriginal). Once banner_image_url is anything else (a
+   * library pick, a template) they no longer apply and are not saved.
+   */
+  banner_original_url?: string | null;
+  banner_crop?: StoredCrop | null;
+  banner_original_for?: string | null;
   /** The template behind a "Make a poster" poster, redrawn on save. */
   poster_template?: PosterSpec | null;
 
@@ -848,6 +859,9 @@ export default function CreateEventFlowRefactored() {
           // legacy fallback) — reading only cover left edit mode showing the
           // empty "Upload Flyer" state for events that DO have a poster.
           banner_image_url: (event as any).banner_image_url || event.cover_image_url || '',
+          banner_original_url: (event as any).banner_original_url || null,
+          banner_crop: (event as any).banner_crop || null,
+          banner_original_for: (event as any).banner_image_url || event.cover_image_url || null,
           poster_template: (event as any).poster_template || null,
           venue_name: event.venue_name || '',
           country: (event as any).country || 'HT',
@@ -1108,6 +1122,92 @@ export default function CreateEventFlowRefactored() {
   const [showPosterTemplates, setShowPosterTemplates] = useState(false);
 
   const cropImage = useImageCrop();
+  // Frame a picked flyer 4:5 (pinch to zoom, drag to move). Cancel keeps the old flyer.
+  // The photo it was cropped from is kept too (downscaled), so Adjust can
+  // re-frame the flyer later without a new upload.
+  async function applyPickedFlyer(asset: ImagePicker.ImagePickerAsset) {
+    const framed = await cropImage(asset as any, POSTER_ASPECT, { keepOriginal: true });
+    if (!framed) return;
+    if (!framed.cropped) showAlert(t('imageCrop.titlePoster'), t('imageCrop.failed'));
+    updateDraft({
+      banner_image_url: framed.uri,
+      poster_template: null,
+      banner_original_url: framed.cropped ? framed.originalUri ?? null : null,
+      banner_crop: framed.cropped ? framed.crop ?? null : null,
+      banner_original_for: framed.uri,
+    });
+  }
+
+  // ── Adjust: re-frame the CURRENT flyer (no new upload) ──
+  // From the kept original at its last framing, else from the flyer itself
+  // (older and imported events). Not for a template poster (redrawn on save).
+  const flyerOriginal = pairedOriginal(
+    eventDraft.banner_image_url,
+    { for: eventDraft.banner_original_for, url: eventDraft.banner_original_url, crop: eventDraft.banner_crop },
+    !!eventDraft.poster_template,
+  );
+  const flyerAdjustSource = posterAdjustSource({
+    banner: eventDraft.banner_image_url,
+    original: flyerOriginal.banner_original_url,
+    crop: flyerOriginal.banner_crop,
+    hasTemplate: !!eventDraft.poster_template,
+  });
+  const [adjustingFlyer, setAdjustingFlyer] = useState(false);
+  // Flyers that couldn't be downloaded here (an imported poster's host refused):
+  // only Replace is offered for them.
+  const [unadjustable, setUnadjustable] = useState<string[]>([]);
+  const canAdjustFlyer = !!flyerAdjustSource && !unadjustable.includes(flyerAdjustSource.url);
+
+  async function adjustFlyer() {
+    const src = flyerAdjustSource;
+    if (!src || adjustingFlyer) return;
+    setAdjustingFlyer(true);
+    // The screen already holds OTA reloads while it is open (useHoldUpdateReload).
+    try {
+      // The cropper and its WebView read a local file: a remote flyer is
+      // downloaded to the cache first (on the device, never through our server).
+      let local = src.url;
+      let mimeType = 'image/jpeg';
+      if (/^https?:\/\//i.test(src.url)) {
+        const tmp = `${FileSystem.cacheDirectory}adjust-${Date.now()}`;
+        const res = await FileSystem.downloadAsync(src.url, tmp);
+        if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+        const type = String(res.headers?.['Content-Type'] || res.headers?.['content-type'] || '').split(';')[0].trim();
+        if (/^image\/[\w.+-]+$/.test(type)) mimeType = type;
+        const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/gif' ? 'gif' : 'jpg';
+        local = `${tmp}.${ext}`;
+        await FileSystem.moveAsync({ from: res.uri, to: local });
+      }
+      const size = await new Promise<{ width: number; height: number }>((resolve, reject) =>
+        RNImage.getSize(local, (width, height) => resolve({ width, height }), reject),
+      );
+      const reuse = reusableOriginal(src);
+      const framed = await cropImage({ uri: local, ...size, mimeType }, POSTER_ASPECT, {
+        initialCrop: src.crop,
+        // An imported flyer keeps a copy of what it was cropped from.
+        keepOriginal: !reuse,
+      });
+      if (!framed) return;
+      if (!framed.cropped) {
+        // The flyer stays as it was.
+        showAlert(t('imageCrop.titlePoster'), t('organizerCreateEventFlow.canvas.adjustUnavailable'));
+        return;
+      }
+      updateDraft({
+        banner_image_url: framed.uri,
+        poster_template: null,
+        banner_original_url: reuse ?? framed.originalUri ?? null,
+        banner_crop: framed.crop ?? null,
+        banner_original_for: framed.uri,
+      });
+    } catch (e) {
+      console.warn('Adjust flyer failed:', (e as any)?.message || e);
+      setUnadjustable((u) => (u.includes(src.url) ? u : [...u, src.url]));
+      showAlert(t('imageCrop.titlePoster'), t('organizerCreateEventFlow.canvas.adjustUnavailable'));
+    } finally {
+      setAdjustingFlyer(false);
+    }
+  }
   const pickImage = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -1122,10 +1222,7 @@ export default function CreateEventFlowRefactored() {
       if (!result.canceled && result.assets?.[0]) {
         // Cancel keeps the flyer that was there. Library and template posters
         // never come through here, so they are not cropped.
-        const framed = await cropImage(result.assets[0], POSTER_ASPECT);
-        if (!framed) return;
-        if (!framed.cropped) showAlert(t('imageCrop.titlePoster'), t('imageCrop.failed'));
-        updateDraft({ banner_image_url: framed.uri, poster_template: null });
+        await applyPickedFlyer(result.assets[0]);
       }
     } catch (e) {
       console.error('Error picking flyer:', e);
@@ -1145,8 +1242,13 @@ export default function CreateEventFlowRefactored() {
     try {
       let url = eventDraft.banner_image_url;
       if (isDeviceOnlyImageUri(url)) {
+        const local = url;
         url = await uploadEventFlyer(userProfile?.id || '', url);
-        updateDraft({ banner_image_url: url });
+        // The kept original (Adjust) stays paired with the uploaded flyer.
+        updateDraft({
+          banner_image_url: url,
+          ...(eventDraft.banner_original_for === local ? { banner_original_for: url } : {}),
+        });
       }
       const { read } = await backendJson<{ read: FlyerRead }>('/api/flyers/read', {
         method: 'POST',
@@ -2051,7 +2153,10 @@ export default function CreateEventFlowRefactored() {
         ? t('organizerCreateEventFlow.posterUploadFailed')
         : error?.code === 'deadline-exceeded'
           ? t('organizerCreateEventFlow.saveTimedOut')
-          : error?.message || (isEditMode ? t('organizerCreateEventFlow.saveFailedUpdate') : t('organizerCreateEventFlow.saveFailedCreate'));
+          : // Firestore's own words ("Missing or insufficient permissions") mean nothing to an organizer.
+            isPermissionDenied(error)
+            ? t('organizerCreateEventFlow.saveDenied')
+            : error?.message || (isEditMode ? t('organizerCreateEventFlow.saveFailedUpdate') : t('organizerCreateEventFlow.saveFailedCreate'));
 
   const submitEvent = async (options: SaveEventOptions) => {
     if (!userProfile?.id) {
@@ -2076,6 +2181,18 @@ export default function CreateEventFlowRefactored() {
     // Never save a holiday poster's live preview: it is a picture, not a stored poster.
     if (typeof eventData.banner_image_url === 'string' && eventData.banner_image_url.includes('/api/posters/preview')) {
       eventData.banner_image_url = '';
+    }
+
+    // The kept original goes only with the flyer it was cropped into.
+    {
+      const kept = pairedOriginal(
+        eventData.banner_image_url,
+        { for: eventDraft.banner_original_for, url: eventDraft.banner_original_url, crop: eventDraft.banner_crop },
+        !!eventData.poster_template,
+      );
+      (eventData as any).banner_original_url = kept.banner_original_url;
+      (eventData as any).banner_crop = kept.banner_crop;
+      delete (eventData as any).banner_original_for;
     }
 
     // Paid events in Stripe Connect markets need a payout account that can
@@ -2661,8 +2778,25 @@ export default function CreateEventFlowRefactored() {
                 />
                 <View style={styles.changeFlyerPill}>
                   <Ionicons name="camera-outline" size={16} color={colors.white} />
-                  <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.changeFlyer')}</Text>
+                  <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.replaceFlyer')}</Text>
                 </View>
+                {canAdjustFlyer && (
+                  <TouchableOpacity
+                    style={[styles.changeFlyerPill, styles.adjustFlyerPill]}
+                    onPress={adjustFlyer}
+                    disabled={adjustingFlyer}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('organizerCreateEventFlow.canvas.adjustFlyer')}
+                    accessibilityHint={t('organizerCreateEventFlow.canvas.adjustFlyerHint')}
+                  >
+                    {adjustingFlyer ? (
+                      <ActivityIndicator size="small" color={colors.white} />
+                    ) : (
+                      <Ionicons name="crop-outline" size={16} color={colors.white} />
+                    )}
+                    <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.adjustFlyer')}</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[styles.changeFlyerPill, styles.makePosterPill]}
                   onPress={() => setShowPosterTemplates(true)}
@@ -4333,12 +4467,16 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     borderRadius: radius.button,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
-  // Second pill under "Change flyer" (same shape, stacked).
+  // Second pill under "Replace" (same shape, stacked).
   makePosterPill: {
     top: 58,
   },
   readFlyerPill: {
     top: 102,
+  },
+  // Fourth: "Adjust" (re-frame the current flyer).
+  adjustFlyerPill: {
+    top: 146,
   },
   changeFlyerText: {
     fontSize: 13,

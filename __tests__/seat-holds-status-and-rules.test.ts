@@ -7,6 +7,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { eventUpdateKeeps } from './helpers/eventRules'
 
 const mockOrders: Record<string, any> = {}
 const mockRate = { limited: false }
@@ -56,9 +57,8 @@ describe('firestore.rules: inventory_shards_n is server-only', () => {
   const rules = readFileSync(join(__dirname, '..', 'firestore.rules'), 'utf8')
   it('cannot be set on create or changed on update by a client', () => {
     expect(rules).toContain("request.resource.data.get('inventory_shards_n', null) == null")
-    expect(rules).toContain(
-      "request.resource.data.get('inventory_shards_n', null) == resource.data.get('inventory_shards_n', null)"
-    )
+    // Kept on update by serverOnlyEventFieldsKept() (one doc diff).
+    expect(eventUpdateKeeps('inventory_shards_n')).toBe(true)
   })
 })
 

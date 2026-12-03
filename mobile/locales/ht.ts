@@ -2874,6 +2874,7 @@ export default {
     saveFailedUpdate: 'Pa t kapab mete evènman an ajou. Tanpri eseye ankò.',
     posterUploadFailed: "Nouvo flyer ou a pa t monte, kidonk anyen pa t anrejistre. Verifye koneksyon ou epi eseye ankò.",
     saveTimedOut: "Anrejistreman an pran twòp tan. Verifye koneksyon ou epi eseye ankò.",
+    saveDenied: "Nou pa t ka anrejistre chanjman ou yo. Eseye ankò, epi kontakte nou si sa kontinye rive.",
     entry: {
       doorTitle: 'Peye nan pòt la',
       kicker: 'NOUVO EVÈNMAN',
@@ -2929,6 +2930,10 @@ export default {
       uploadFlyer: 'Mete afich',
       browseLibrary: 'Oswa chwazi yon flayè nan bibliyotèk la',
       changeFlyer: 'Chanje afich',
+      replaceFlyer: "Ranplase",
+      adjustFlyer: "Ajiste",
+      adjustFlyerHint: "Zoume epi deplase afich ki la a",
+      adjustUnavailable: "Nou pa ka ajiste afich sa a isit la. Ranplase l pito.",
       titlePlaceholder: 'Tit evènman',
       start: 'Dat kòmansman',
       end: 'Dat fen',

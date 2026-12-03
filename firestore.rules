@@ -71,6 +71,56 @@ service cloud.firestore {
           && langs.toSet().size() == langs.size());
     }
 
+    // The photo a poster was cropped from and where the frame sat on it
+    // (lib/posterOriginal), so "Adjust" can re-frame the current poster. Absent
+    // or null, or: an https URL to a file in our own Storage bucket, and a map
+    // of exactly three numbers (zoom 1..5, offsets as fractions of the frame).
+    // Cheap on purpose (an event update sits close to Firestore's
+    // 1000-expression limit, see serverOnlyEventFieldsKept): each value is
+    // read once.
+    function posterOriginalOk(data) {
+      let url = data.get('banner_original_url', null);
+      let crop = data.get('banner_crop', null);
+      return (url == null || (url is string && url.size() <= 2048
+          && url.matches('^https://(firebasestorage[.]googleapis[.]com/v0/b/event-haiti[.](firebasestorage[.]app|appspot[.]com)/o/|storage[.]googleapis[.]com/event-haiti[.](firebasestorage[.]app|appspot[.]com)/)[^ ]+$')))
+        && (crop == null || (crop is map && crop.keys().hasOnly(['zoom', 'x', 'y']) && cropNumbersOk(crop.get('zoom', null), crop.get('x', null), crop.get('y', null))));
+    }
+    function cropNumbersOk(zoom, x, y) {
+      return zoom is number && zoom >= 1 && zoom <= 5
+        && x is number && x >= -100 && x <= 100
+        && y is number && y >= -100 && y <= 100;
+    }
+
+    // The event fields only the server (Admin SDK) writes, which a client
+    // update must leave exactly as they are. ONE diff of the doc instead of a
+    // `get(k, null) == get(k, null)` pair per field: those pairs cost several
+    // expressions each, and in Tikra an Eventbrite copy's update ran over
+    // Firestore's 1000-expression limit once the poster's Adjust fields were
+    // checked too ("Missing or insufficient permissions"). Stricter than the
+    // pairs: writing null to an absent server field also counts as a change
+    // (no client writes these).
+    function serverOnlyEventFieldsKept() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        // Cancellation bookkeeping and the refund sweep (lib/events/cancel.ts).
+        'cancelled_at', 'cancelled_by', 'cancelled_by_admin',
+        'cancel_state', 'cancel_lease_until', 'cancel_admin_terms', 'cancel_runs',
+        'cancel_lease_id', 'cancel_notices_tracked', 'cancel_progress',
+        // "Time changed" notices (lib/events/change-notices.ts).
+        'change_notice',
+        // Showcase marker (seed scripts).
+        'seed_batch',
+        // Seat-inventory shard count and the add-on stock rollup.
+        'inventory_shards_n', 'add_ons_sold',
+        // First publication.
+        'published_at',
+        // Imported listings (lib/import): the ticket link and public counts.
+        'external_url', 'stats',
+        // Community-shared credit and claims (lib/community/submissions).
+        'source_name', 'source_handle', 'source_url', 'submission_id',
+        'claimed_at', 'claimed_by', 'community_free'
+      ]);
+    }
+
     // Occasion (lib/occasions.ts): optional, and when present one of the
     // known keys (the list is checked against OCCASION_KEYS by
     // __tests__/occasions.test.ts). .get() so older docs pass untouched.
@@ -483,6 +533,7 @@ service cloud.firestore {
         && refundPolicyOk(request.resource.data)
         && capacityTotalOk(request.resource.data, 0)
         && registrationQuestionsShapeOk(request.resource.data)
+        && posterOriginalOk(request.resource.data)
         // Import bookkeeping, the Eventbrite ticket link and Eventbrite's
         // public counts (lib/import): Admin SDK only, so a link out or an
         // attendance figure visitors see is never typed in by a client.
@@ -525,6 +576,8 @@ service cloud.firestore {
       allow update: if isSignedIn() && (
         (
           managesOrg(resource.data.organizer_id) &&
+          // Server-only fields (listed in the function) are left as they are.
+          serverOnlyEventFieldsKept() &&
           // Ownership is fixed at create. Re-pointing organizer_id (or the
           // legacy organizerId that isEventOrganizer also honours) would hand
           // the event — and its sales and payout attribution — to another
@@ -543,21 +596,11 @@ service cloud.firestore {
           // these fields writable.
           request.resource.data.get('rejected', false) == resource.data.get('rejected', false) &&
           // Cancellation bookkeeping is written only by lib/events/cancel.ts.
-          request.resource.data.get('cancelled_at', null) == resource.data.get('cancelled_at', null) &&
-          request.resource.data.get('cancelled_by', null) == resource.data.get('cancelled_by', null) &&
-          request.resource.data.get('cancelled_by_admin', null) == resource.data.get('cancelled_by_admin', null) &&
           // change_notice is server-only (lib/events/change-notices.ts): a
           // client must not plant or erase a "Time changed" notice.
-          request.resource.data.get('change_notice', null) == resource.data.get('change_notice', null) &&
           // The refund sweep's state and lease: a client marking it 'done' (or
           // holding the lease) would stop the resume cron with tickets unrefunded.
-          request.resource.data.get('cancel_state', null) == resource.data.get('cancel_state', null) &&
-          request.resource.data.get('cancel_lease_until', null) == resource.data.get('cancel_lease_until', null) &&
-          request.resource.data.get('cancel_admin_terms', null) == resource.data.get('cancel_admin_terms', null) &&
-          request.resource.data.get('cancel_runs', null) == resource.data.get('cancel_runs', null) &&
-          request.resource.data.get('cancel_lease_id', null) == resource.data.get('cancel_lease_id', null) &&
-          request.resource.data.get('cancel_notices_tracked', null) == resource.data.get('cancel_notices_tracked', null) &&
-          request.resource.data.get('cancel_progress', null) == resource.data.get('cancel_progress', null) &&
+          // cancelled_*, change_notice, cancel_*: serverOnlyEventFieldsKept()
           request.resource.data.get('featured', false) == resource.data.get('featured', false) &&
           request.resource.data.get('is_featured', false) == resource.data.get('is_featured', false) &&
           request.resource.data.get('is_verified', false) == resource.data.get('is_verified', false) &&
@@ -568,7 +611,7 @@ service cloud.firestore {
           request.resource.data.get('reports_count', 0) == resource.data.get('reports_count', 0) &&
           // Showcase marker (see create): a client may neither add, change nor
           // strip it, so a sample can't pass as a real event or vice versa.
-          request.resource.data.get('seed_batch', null) == resource.data.get('seed_batch', null) &&
+          // seed_batch: serverOnlyEventFieldsKept()
           // Auto-hide after repeated reports (lib/moderation/reports.ts) is
           // likewise admin-only: an organizer must not un-hide their own event.
           request.resource.data.get('hidden_pending_review', false) == resource.data.get('hidden_pending_review', false) &&
@@ -579,40 +622,37 @@ service cloud.firestore {
           // inventory_shards_n is the seat-inventory shard count, fixed by the
           // Admin SDK when the event's shards are created. Lowering it would hide
           // shards (and the seats they hold or sold) from the capacity check.
-          request.resource.data.get('inventory_shards_n', null) == resource.data.get('inventory_shards_n', null) &&
           // add_ons_sold is the add-on stock rollup of the shards: Admin SDK only.
-          request.resource.data.get('add_ons_sold', null) == resource.data.get('add_ons_sold', null) &&
+          // inventory_shards_n, add_ons_sold: serverOnlyEventFieldsKept()
           addOnsShapeOk(request.resource.data) &&
           refundPolicyOk(request.resource.data) &&
           // Checked when it changes, so an edit of anything else never trips on
           // a sales rollup that briefly reads above an older cap.
           (request.resource.data.get('capacity_total', null) == resource.data.get('capacity_total', null) ||
             capacityTotalOk(request.resource.data, resource.data.get('tickets_sold', 0))) &&
-          request.resource.data.get('published_at', null) == resource.data.get('published_at', null) &&
           validPosterAlt(request.resource.data) &&
           registrationQuestionsShapeOk(request.resource.data) &&
+          // Checked only when this write changes them (Adjust, a new poster).
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['banner_original_url', 'banner_crop'])
+            || posterOriginalOk(request.resource.data)) &&
           // Import fields (lib/import) are the server's. The one client change
           // allowed: marking a synced Eventbrite copy as edited here
           // (imported.locally_edited = true), so the daily sync stops
           // overwriting the organizer's own words (lib/import/eventbrite-sync).
-          (request.resource.data.get('imported', null) == resource.data.get('imported', null) ||
+          // Gated on the doc diff: comparing the whole map (then diffing it) on
+          // every save costs enough expressions to push an Eventbrite copy's
+          // update toward the 1000-expression limit (permission-denied).
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['imported']) ||
             (resource.data.get('imported', null) is map &&
              resource.data.imported.get('source', '') == 'eventbrite' &&
              request.resource.data.get('imported', null) is map &&
              request.resource.data.imported.diff(resource.data.imported).affectedKeys().hasOnly(['locally_edited']) &&
              request.resource.data.imported.locally_edited == true)) &&
-          request.resource.data.get('external_url', null) == resource.data.get('external_url', null) &&
-          request.resource.data.get('stats', null) == resource.data.get('stats', null) &&
+          // published_at, external_url, stats: serverOnlyEventFieldsKept()
           // Community-shared credit and claims (lib/community/submissions): Admin SDK only.
+          // source_*, submission_id, claimed_*, community_free: serverOnlyEventFieldsKept()
           request.resource.data.get('community_shared', false) == resource.data.get('community_shared', false) &&
           request.resource.data.get('claimable', false) == resource.data.get('claimable', false) &&
-          request.resource.data.get('source_name', null) == resource.data.get('source_name', null) &&
-          request.resource.data.get('source_handle', null) == resource.data.get('source_handle', null) &&
-          request.resource.data.get('source_url', null) == resource.data.get('source_url', null) &&
-          request.resource.data.get('submission_id', null) == resource.data.get('submission_id', null) &&
-          request.resource.data.get('claimed_at', null) == resource.data.get('claimed_at', null) &&
-          request.resource.data.get('claimed_by', null) == resource.data.get('claimed_by', null) &&
-          request.resource.data.get('community_free', null) == resource.data.get('community_free', null) &&
           // Payout safety (lib/payouts/availability.ts): a cancellation and its
           // payout freeze are set by lib/events/cancel.ts on the Admin SDK and
           // must not be undone from a client — un-cancelling would re-open money

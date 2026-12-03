@@ -2906,6 +2906,7 @@ export default {
     saveFailedUpdate: "Échec de la mise à jour de l'événement. Veuillez réessayer.",
     posterUploadFailed: "Votre nouveau flyer ne s’est pas téléversé, rien n’a été enregistré. Vérifiez votre connexion et réessayez.",
     saveTimedOut: "L’enregistrement prend trop de temps. Vérifiez votre connexion et réessayez.",
+    saveDenied: "Vos modifications n’ont pas pu être enregistrées. Réessayez, et contactez-nous si le problème persiste.",
     entry: {
       kicker: 'NOUVEL ÉVÉNEMENT',
       title: 'Lançons votre prochain événement',
@@ -2960,6 +2961,10 @@ export default {
       uploadFlyer: 'Ajouter une affiche',
       browseLibrary: 'Ou choisissez un visuel dans la bibliothèque',
       changeFlyer: 'Changer l’affiche',
+      replaceFlyer: "Remplacer",
+      adjustFlyer: "Ajuster",
+      adjustFlyerHint: "Zoomer et déplacer l’affiche actuelle",
+      adjustUnavailable: "Cette affiche ne peut pas être ajustée ici. Remplacez-la plutôt.",
       titlePlaceholder: 'Titre de l’événement',
       start: 'Date de début',
       end: 'Date de fin',

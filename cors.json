@@ -1,7 +1,11 @@
 [
   {
-    "origin": ["https://tikem.co", "http://localhost:3000"],
-    "method": ["GET", "POST", "PUT", "DELETE"],
+    "origin": [
+      "https://www.tikem.co",
+      "https://tikem.co",
+      "http://localhost:3000"
+    ],
+    "method": ["GET", "HEAD", "POST", "PUT", "DELETE"],
     "maxAgeSeconds": 3600,
     "responseHeader": ["Content-Type"]
   }

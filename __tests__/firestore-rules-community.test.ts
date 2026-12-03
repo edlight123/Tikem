@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { COMMUNITY_LOCKED_FIELDS } from '@/lib/community/submissions'
+import { eventUpdateKeeps } from './helpers/eventRules'
 
 const rules = readFileSync(join(__dirname, '..', 'firestore.rules'), 'utf8')
 const start = rules.indexOf('match /events/{eventId} {')
@@ -25,9 +26,8 @@ describe('community fields on events', () => {
     expect(create).toMatch(new RegExp(`request\\.resource\\.data\\.get\\('${esc(f)}', (false|null)\\) == (false|null)`))
   })
   it.each([...COMMUNITY_LOCKED_FIELDS])('a client cannot change %s when updating an event', (f) => {
-    expect(update).toMatch(
-      new RegExp(`request\\.resource\\.data\\.get\\('${esc(f)}', (false|null)\\) == resource\\.data\\.get\\('${esc(f)}', (false|null)\\)`)
-    )
+    // Kept by serverOnlyEventFieldsKept() (one doc diff), or a pair of its own.
+    expect(eventUpdateKeeps(f)).toBe(true)
   })
   it('keeps ownership and the ticket link-out server-side too', () => {
     expect(update).toContain("request.resource.data.get('organizer_id', null) == resource.data.organizer_id")

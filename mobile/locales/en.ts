@@ -885,6 +885,7 @@ export default {
     saveFailedUpdate: 'Failed to update event. Please try again.',
     posterUploadFailed: "Your new flyer didn’t upload, so nothing was saved. Check your connection and try again.",
     saveTimedOut: "Saving is taking too long. Check your connection and try again.",
+    saveDenied: "Your changes could not be saved. Please try again, and contact us if it keeps happening.",
     entry: {
       kicker: 'NEW EVENT',
       title: "Let's launch your next event",
@@ -939,6 +940,10 @@ export default {
       uploadFlyer: 'Upload flyer',
       browseLibrary: 'Or pick one from the flyer library',
       changeFlyer: 'Change flyer',
+      replaceFlyer: "Replace",
+      adjustFlyer: "Adjust",
+      adjustFlyerHint: "Zoom and move the current flyer",
+      adjustUnavailable: "This flyer can't be adjusted here. Replace it instead.",
       titlePlaceholder: 'Event title',
       start: 'Start date',
       end: 'End date',

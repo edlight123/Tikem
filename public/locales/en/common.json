@@ -1435,7 +1435,8 @@
       "errUpdateTitle": "Could not update",
       "priceMsgToggle": "Type a price, or turn on “Make this a free ticket”. A blank price is not the same as free.",
       "minPriceTitle": "Raise the ticket price",
-      "minPriceMsg": "A paid ticket must cost at least {{amount}} {{currency}}. Set a higher price, or make the ticket free."
+      "minPriceMsg": "A paid ticket must cost at least {{amount}} {{currency}}. Set a higher price, or make the ticket free.",
+      "errDenied": "Your changes could not be saved. Please try again, and contact us if it keeps happening."
     },
     "spotifySearchPlaceholder": "Search a song on Spotify",
     "spotifyResultsLabel": "Song results",
@@ -2006,6 +2007,10 @@
     "changeFlyer": "Change flyer",
     "changeLogo": "Change logo",
     "changeImage": "Change image",
+    "adjust": "Adjust",
+    "replace": "Replace",
+    "adjustLoading": "Opening…",
+    "adjustUnavailable": "This poster can't be adjusted here. Replace it instead.",
     "browseLibrary": "Browse library",
     "noFlyer": "No flyer? Choose from our library",
     "formats": "PNG or JPG · up to 5MB",
