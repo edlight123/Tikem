@@ -17,7 +17,7 @@ export const BRAND: BrandConfig = {
   primaryColor: '#0F766E',
   secondaryColor: '#F97316',
   logoText: 'Tikèm',
-  tagline: 'Discover Events in Haiti',
+  tagline: 'The culture, everywhere',
 }
 
 // Future brands can be added here:

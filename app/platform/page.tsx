@@ -91,7 +91,7 @@ const DICT: Record<
           },
           {
             title: 'Built for the culture',
-            body: 'Concerts, fêtes, conferences, watch parties. tikèm fits how Haiti goes out.',
+            body: 'Concerts, fêtes, conferences, watch parties. tikèm fits how the culture goes out, at home and across the diaspora.',
           },
           {
             title: 'Live in minutes',

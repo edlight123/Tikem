@@ -99,7 +99,7 @@ export const metadata: Metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: `${BRAND.name}, ${BRAND.tagline ?? 'Discover Events in Haiti'}`,
+        alt: `${BRAND.name}, ${BRAND.tagline ?? 'The culture, everywhere'}`,
       },
     ],
   },
