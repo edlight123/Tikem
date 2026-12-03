@@ -726,6 +726,9 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
     })
     await batch.commit()
 
+    // The ticket no longer admits anyone, so its seat goes back now instead of when an admin pays (or
+    // never, if the admin marks the refund failed).
+    if (!cancellation) await returnSeatForRefundedTicket(ticketId, { logPrefix: '[refund-queued]' })
     await reversePromoterCommission(ticketId, reason)
     if (!cancellation) await syncEventDeficitAfterRefund(String(event.id), event.organizer_id || null)
     if (options.notifyAdmins !== false) {

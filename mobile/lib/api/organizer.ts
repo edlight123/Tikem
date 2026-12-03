@@ -1,4 +1,5 @@
 import { db } from '../../config/firebase';
+import { isCheckedInTicket } from '../profileStats';
 import {
   collection,
   query,
@@ -349,9 +350,10 @@ export async function getTodayEvents(
             where('event_id', '==', event.id),
             where('checked_in', '==', true)
           );
-          const checkedInSnapshot = await getDocs(ticketsQuery);
-
-          return { ...base, ticketsCheckedIn: checkedInSnapshot.size };
+          // Scanned tickets only (a handful), minus any cancelled or refunded since: the same rule as
+          // the event page and the attendee list.
+          const scanned = await getDocs(ticketsQuery);
+          return { ...base, ticketsCheckedIn: scanned.docs.filter((d) => isCheckedInTicket(d.data() as any)).length };
         } catch (error) {
           console.error(`Error fetching tickets for event ${event.id}:`, error);
           return { ...base, ticketsCheckedIn: 0 };

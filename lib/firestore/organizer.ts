@@ -1,5 +1,6 @@
 import { adminDb } from '@/lib/firebase/admin'
 import { normalizeCurrency } from '@/lib/money'
+import { ticketCountsAsSold } from '@/lib/organizer/salesSummary'
 
 /**
  * Get all events for a specific organizer
@@ -137,6 +138,8 @@ export async function getOrganizerCustomers(organizerId: string) {
 
     const attendeeMap = new Map<string, any>()
     for (const t of tickets) {
+      // Cancelled / refunded tickets are not purchases: no spend, no ticket, no mailing-list entry.
+      if (!ticketCountsAsSold(t)) continue
       const u = resolveBuyer(t)
       const key = t.user_id || `${u.email}-${u.name}`
       const existing = attendeeMap.get(key)
@@ -228,6 +231,7 @@ export async function getOrganizerTickets(organizerId: string) {
           price_paid: data.price_paid || 0,
           currency,
           status: data.status || 'valid',
+          refund_status: data.refund_status || '',
           purchased_at: convertTimestamp(data.purchased_at, convertTimestamp(data.created_at)),
           created_at: convertTimestamp(data.created_at),
           updated_at: convertTimestamp(data.updated_at),
@@ -260,7 +264,7 @@ export async function getOrganizerStats(organizerId: string, range: '7d' | '30d'
 
     // Filter tickets by date range and status
     const filteredTickets = tickets.filter((t: any) => {
-      if (String(t.status || '').toLowerCase() !== 'valid') return false
+      if (!ticketCountsAsSold(t)) return false
       return new Date(t.purchased_at) >= cutoffDate
     })
 
@@ -281,7 +285,7 @@ export async function getOrganizerStats(organizerId: string, range: '7d' | '30d'
 
     // Find events with 0 sales starting within 7 days
     const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
-    const eventsWithTickets = new Set(tickets.map((t: any) => t.event_id))
+    const eventsWithTickets = new Set(tickets.filter((t: any) => ticketCountsAsSold(t)).map((t: any) => t.event_id))
     const upcomingSoonWithNoSales = events.filter((e: any) =>
       e.is_published &&
       new Date(e.start_datetime) > now && 
@@ -353,11 +357,12 @@ export async function getNextEvent(organizerId: string) {
         price_paid: data.price_paid || 0,
         currency,
         status: data.status || 'valid',
+        refund_status: data.refund_status || '',
         checked_in: data.checked_in || false
       }
     })
 
-    const validTickets = tickets.filter((t: any) => String(t.status || '').toLowerCase() === 'valid')
+    const validTickets = tickets.filter((t: any) => ticketCountsAsSold(t))
     const ticketsSold = validTickets.length
     const revenue = validTickets.reduce((sum: number, t: any) => sum + Math.round((t.price_paid || 0) * 100), 0)
     const revenueByCurrencyCents = validTickets.reduce((acc: Record<string, number>, t: any) => {

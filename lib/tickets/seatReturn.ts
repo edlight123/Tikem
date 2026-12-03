@@ -68,8 +68,9 @@ export async function returnSeatForRefundedTicket(
     const snap = await ref.get()
     if (!snap.exists) return 'skipped'
     const ticket = snap.data() || {}
-    // A refunded ticket, or one its holder cancelled (lib/tickets/selfCancel.ts).
-    const dead = ['refunded', 'cancelled'].includes(String(ticket.status || '').toLowerCase())
+    // A refunded ticket, or one its holder gave back (app/api/tickets/cancel-rsvp).
+    // `refund_pending`: a refund queued for an admin (manual rail) already stops admitting the holder.
+    const dead = ['refunded', 'cancelled', 'refund_pending'].includes(String(ticket.status || '').toLowerCase())
     // Its wallet pass must not keep looking valid: void it once, whichever cancel or refund path got here.
     if (dead && !ticket.wallet_voided_at) {
       try {
@@ -113,6 +114,18 @@ export async function returnSeatForRefundedTicket(
     })
     if (!res.released) {
       console.warn(`${logPrefix} seat not released`, { ticketId, reservationId, state: res.state, error: res.error })
+      // Keep `seat_returned_at`: releaseSeats retries its whole block, so an error result does NOT prove
+      // nothing was released (the transaction may have committed before a later step threw). Clearing the
+      // stamp could let a retry release the seat twice and oversell. Flag the ticket instead, so a
+      // reconciler or an admin can check the shard and fix it deliberately.
+      if (res.error) {
+        try {
+          await ref.set({ seat_return_failed_at: new Date().toISOString(), seat_return_error: String(res.error).slice(0, 300) }, { merge: true })
+        } catch (e) {
+          console.error(`${logPrefix} could not flag the failed seat return`, { ticketId, message: (e as any)?.message })
+        }
+        return 'skipped'
+      }
     }
     return 'returned'
   } catch (err: any) {

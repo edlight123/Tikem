@@ -171,6 +171,10 @@ export default function EventTicketsScreen({ route, navigation }: any) {
 
       setTickets(ticketsData);
 
+      // A live read with no passes left (all cancelled) must not leave the old cached passes to be
+      // reopened offline with a valid-looking QR.
+      if (!ticketsData.length) AsyncStorage.removeItem(cacheKey).catch(() => {});
+
       // Cache event + tickets so the QR passes still open with no signal.
       if (resolvedEvent && ticketsData.length) {
         try {

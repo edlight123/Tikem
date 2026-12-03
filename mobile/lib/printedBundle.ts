@@ -108,9 +108,14 @@ export function isLiveTicket(t: TicketDoc): boolean {
   return s === '' || s === 'valid' || s === 'confirmed' || s === 'active' || s === 'checked_in';
 }
 
+/** Scanned at the door AND still a real ticket: one cancelled or refunded since is not a guest. */
 export function isCheckedInTicket(t: TicketDoc): boolean {
-  return !!t?.checked_in_at || t?.checked_in === true || String(t?.status ?? '').toLowerCase() === 'checked_in';
+  const s = String(t?.status ?? '').trim().toLowerCase();
+  if (DEAD_TICKET_STATUSES.includes(s)) return false;
+  return !!t?.checked_in_at || t?.checked_in === true || s === 'checked_in';
 }
+
+const DEAD_TICKET_STATUSES = ['cancelled', 'refunded', 'refund_pending', 'transferred', 'voided'];
 
 /** A printed ticket whose seat is still reserved without a buyer. */
 function holdsSeat(t: TicketDoc): boolean {

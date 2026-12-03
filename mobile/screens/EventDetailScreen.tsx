@@ -3,6 +3,7 @@ import OccasionLink from '../components/OccasionLink';
 import PosterImage from '../components/PosterImage';
 import { usePosterAlt } from '../lib/usePosterAlt';
 import { decodeEventText } from '../lib/entities';
+import { useFocusEffect } from '@react-navigation/native';
 import OrgMark from '../components/OrgMark';
 import { 
   View, 
@@ -358,6 +359,15 @@ export default function EventDetailScreen({ route, navigation }: any) {
     loadHeldFreeTickets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, user?.uid]);
+  // Back from My Tickets after cancelling an RSVP: drop "You're going" and allow a new RSVP.
+  const heldFocusReady = React.useRef(false);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (heldFocusReady.current) loadHeldFreeTickets();
+      heldFocusReady.current = true;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [eventId, user?.uid])
+  );
 
   const eventNeedsApproval = eventRequiresApproval(event);
   const loadAttendRequest = async () => {

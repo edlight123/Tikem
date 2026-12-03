@@ -1,3 +1,4 @@
+import { countsTowardAttendance } from '../lib/profileStats';
 import React, { useCallback, useRef, useState, useEffect } from 'react';
 import {
   Animated,
@@ -250,7 +251,7 @@ export default function TicketsScreen({ navigation }: any) {
             ...eventData,
             start_datetime: eventData.start_datetime?.toDate ? eventData.start_datetime.toDate() : eventData.start_datetime ? new Date(eventData.start_datetime) : null,
             end_datetime: eventData.end_datetime?.toDate ? eventData.end_datetime.toDate() : eventData.end_datetime ? new Date(eventData.end_datetime) : null,
-            ticketCount: eventTickets.length,
+            ticketCount: eventTickets.filter((tk: any) => countsTowardAttendance(tk?.status)).length || eventTickets.length,
             // Plain counts — JSON-safe, so the offline cache carries them too.
             ticketStatusSummary: summarizeTicketStatuses(eventTickets),
           });
