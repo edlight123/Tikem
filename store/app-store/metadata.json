@@ -4,7 +4,7 @@
     "appId": "6794334427",
     "bundleId": "co.tikem.mobile",
     "primaryLocale": "en-US",
-    "versionString": "1.0.3",
+    "versionString": "1.0.4",
     "$versionString": "Must equal the build's CFBundleShortVersionString (app.json expo.version = 1.0.0). ASC currently says 1.0, which hides every build from the build picker.",
     "copyright": "2026 L'initiative Edlight",
     "$copyright": "Legal entity as verified on the Google payments profile (L'initiative Edlight, Canada). The repo only uses the display name 'EdLight Initiative'.",
