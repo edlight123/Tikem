@@ -991,6 +991,8 @@ export default {
     eventCount: 'evènman',
     eventsCount: 'evènman',
     organizationLabel: 'Òganizasyon',
+    upcomingOne: '1 evènman k ap vini',
+    upcomingMany: '{count} evènman k ap vini',
   },
   tickets: {
     changeNotice: {

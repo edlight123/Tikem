@@ -2826,5 +2826,12 @@
     "preparing": "N ap prepare…",
     "error": "Nou pa t ka telechaje rapò a. Tanpri eseye ankò.",
     "note": "Dat yo an UTC."
+  },
+  "organizerSearch": {
+    "title": "Òganizatè",
+    "upcomingOne": "1 evènman k ap vini",
+    "upcomingMany": "{{count}} evènman k ap vini",
+    "noUpcoming": "Pa gen evènman k ap vini",
+    "verified": "Verifye"
   }
 }

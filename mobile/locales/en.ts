@@ -1402,6 +1402,8 @@ export default {
     eventCount: 'event',
     eventsCount: 'events',
     organizationLabel: 'Organization',
+    upcomingOne: '1 upcoming event',
+    upcomingMany: '{count} upcoming events',
   },
   tickets: {
     changeNotice: {

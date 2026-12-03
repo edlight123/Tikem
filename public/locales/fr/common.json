@@ -2826,5 +2826,12 @@
     "preparing": "Préparation…",
     "error": "Le relevé n'a pas pu être téléchargé. Veuillez réessayer.",
     "note": "Les dates sont en UTC."
+  },
+  "organizerSearch": {
+    "title": "Organisateurs",
+    "upcomingOne": "1 événement à venir",
+    "upcomingMany": "{{count}} événements à venir",
+    "noUpcoming": "Aucun événement à venir",
+    "verified": "Vérifié"
   }
 }

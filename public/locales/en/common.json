@@ -2826,5 +2826,12 @@
     "preparing": "Preparing…",
     "error": "The statement could not be downloaded. Please try again.",
     "note": "Dates are in UTC."
+  },
+  "organizerSearch": {
+    "title": "Organizers",
+    "upcomingOne": "1 upcoming event",
+    "upcomingMany": "{{count}} upcoming events",
+    "noUpcoming": "No upcoming events",
+    "verified": "Verified"
   }
 }

@@ -24,6 +24,7 @@
  * Returns { dryRun, targets: [{ uid, name, email, hiddenNow, events }], suggestions, notFound }.
  */
 import { NextRequest } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { adminAuth, adminDb } from '@/lib/firebase/admin'
 import { adminError, adminOk } from '@/lib/api/admin-response'
@@ -128,7 +129,15 @@ export async function POST(request: NextRequest) {
       await batch.commit()
     }
   }
-  if (apply) clearHiddenFromSearchCache()
+  if (apply) {
+    clearHiddenFromSearchCache()
+    // The organizer search index (lib/search/organizers-server) is rebuilt on its next read.
+    try {
+      revalidateTag('search-organizers')
+    } catch {
+      // Outside a request (tests): nothing cached to drop.
+    }
+  }
 
   return adminOk({ dryRun: !apply, hidden, unlistEvents, targets, suggestions: suggestions.slice(0, 100), notFound })
 }
