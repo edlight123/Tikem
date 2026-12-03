@@ -60,6 +60,9 @@ describe('Profile menu structure', () => {
     expect(all as string[]).not.toContain('settings')
     expect(read('screens/ProfileScreen.tsx')).toMatch(/navigate\('Settings'/)
     expect(read('screens/ProfileScreen.tsx')).toMatch(/<SettingsIcon /)
+    // Header is edit · notifications · gear, as on Tikra: Messages is the
+    // first activity row (with its badge), not a header icon too.
+    expect(read('screens/ProfileScreen.tsx')).not.toMatch(/MessagesButton/)
   })
 
   it('keeps the everyday rows on the first page', () => {

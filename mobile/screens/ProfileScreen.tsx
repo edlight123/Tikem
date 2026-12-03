@@ -65,7 +65,6 @@ import { Touchable } from '../components/ui/Touchable';
 import { Text as UIText } from '../components/ui/Text';
 import { ListGroup, ListRow } from '../components/ui/ListRow';
 import StatusBarBackdrop from '../components/StatusBarBackdrop';
-import MessagesButton from '../components/MessagesButton';
 import { refreshAttendeeUnread, useAttendeeUnread } from '../lib/attendeeUnread';
 import HostSetupSheet from '../components/HostSetupSheet';
 import UnreadBadge from '../components/UnreadBadge';
@@ -489,7 +488,7 @@ export default function ProfileScreen() {
         ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
       >
-        {/* Top-right: edit, notifications, messages, settings. Editing is
+        {/* Top-right: edit, notifications, settings (Messages is the first row under the stats). Editing is
             occasional, so it's an icon here rather than a full-width button
             in the hero. */}
         <View style={styles.topRow}>
@@ -509,8 +508,6 @@ export default function ProfileScreen() {
           >
             <Bell size={20} color={colors.text} strokeWidth={1.75} />
           </Touchable>
-          {/* Messages up top, not only in the list below (Tikra ef0062d4). */}
-          <MessagesButton />
           {/* Settings as a gear, far right (owner 2026-12-03, as on Tikra):
               every preference lives on SettingsScreen; the page itself keeps
               the things people use often. */}
