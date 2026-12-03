@@ -59,6 +59,7 @@ jest.mock('@/lib/promo-codes', () => ({
 jest.mock('@/lib/promoters', () => ({ resolvePromoterCode: jest.fn(async () => null) }))
 jest.mock('@/lib/tracking-links', () => ({ resolveOrderAttribution: jest.fn(async () => null) }))
 jest.mock('@/lib/payment-provider', () => ({
+  normalizeCountryCode: jest.requireActual('@/lib/payment-provider').normalizeCountryCode,
   cardChargeRailForEventCountry: jest.fn(() => 'stripe'),
   haitiCardEnabled: jest.fn(() => true),
 }))
