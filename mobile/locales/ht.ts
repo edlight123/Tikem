@@ -455,6 +455,15 @@ export default {
     scan: 'Eskane',
     events: 'Evènman',
   },
+  // Pwofil > wou (screens/SettingsScreen): tit seksyon yo.
+  settingsScreen: {
+    account: 'Kont',
+    notificationsSound: 'Notifikasyon ak son',
+    privacySafety: 'Konfidansyalite',
+    accessibilityDisplay: 'Aksesibilite ak afichaj',
+    languageRegion: 'Lang',
+    legalAbout: 'Kondisyon legal ak enfòmasyon',
+  },
   profile: {
     hostEvents: {
       row: 'Òganize evènman sou Tikèm',

@@ -50,6 +50,7 @@ describe('linking config', () => {
       InviteLink: 'i/:code',
       OrganizerProfile: 'profile/organizer/:organizerId',
       Notifications: 'notifications',
+      Settings: 'settings',
       TicketDetail: 'tickets/:ticketId',
       EventDetail: 'events/:eventId',
       // Occasion pages: tikem://occasions/<key> and https://www.tikem.co/occasions/<key>.

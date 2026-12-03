@@ -456,6 +456,15 @@ export default {
     scan: 'Scan',
     events: 'Events',
   },
+  // Profile > gear (screens/SettingsScreen): the section headers.
+  settingsScreen: {
+    account: 'Account',
+    notificationsSound: 'Notifications & sound',
+    privacySafety: 'Privacy',
+    accessibilityDisplay: 'Accessibility & display',
+    languageRegion: 'Language',
+    legalAbout: 'Legal & about',
+  },
   profile: {
     hostEvents: {
       row: 'Host events on Tikèm',

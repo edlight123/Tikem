@@ -85,6 +85,11 @@ export const ACCOUNT_ROUTES = [
   'ClaimEvent',
   'OrganizerAnalytics',
   'OrganizerRefunds',
+  // Org-wide settings (defaults, security): /organizer/settings/* on the web.
+  'OrganizerSettings',
+  // Profile's gear: every preference (account, notifications, privacy, sound,
+  // language, legal, sign out). tikem://settings.
+  'Settings',
 ] as const;
 
 export type GuestRouteName = (typeof GUEST_ROUTES)[number];
