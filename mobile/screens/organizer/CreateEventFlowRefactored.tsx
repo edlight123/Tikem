@@ -2776,53 +2776,58 @@ export default function CreateEventFlowRefactored() {
                   colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']}
                   style={styles.flyerOverlay}
                 />
-                <View style={styles.changeFlyerPill}>
-                  <Ionicons name="camera-outline" size={16} color={colors.white} />
-                  <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.replaceFlyer')}</Text>
+                {/* One column of flyer actions (no fixed offsets, so a hidden
+                    action never leaves a gap). Order: Replace, Templates,
+                    Read, Adjust. */}
+                <View style={styles.flyerActions} pointerEvents="box-none">
+                  <View style={styles.changeFlyerPill}>
+                    <Ionicons name="camera-outline" size={16} color={colors.white} />
+                    <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.replaceFlyer')}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.changeFlyerPill}
+                    onPress={() => setShowPosterTemplates(true)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="color-palette-outline" size={16} color={colors.white} />
+                    <Text style={styles.changeFlyerText}>{t('posterTemplates.title')}</Text>
+                  </TouchableOpacity>
+                  {!flyerIsTemplate && (
+                    <TouchableOpacity
+                      style={styles.changeFlyerPill}
+                      onPress={readFlyer}
+                      disabled={flyerReading}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: flyerReading }}
+                    >
+                      {flyerReading ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Ionicons name="scan-outline" size={16} color={colors.white} />
+                      )}
+                      <Text style={styles.changeFlyerText}>
+                        {flyerReading ? t('flyerRead.reading') : t('flyerRead.button')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {canAdjustFlyer && (
+                    <TouchableOpacity
+                      style={styles.changeFlyerPill}
+                      onPress={adjustFlyer}
+                      disabled={adjustingFlyer}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('organizerCreateEventFlow.canvas.adjustFlyer')}
+                      accessibilityHint={t('organizerCreateEventFlow.canvas.adjustFlyerHint')}
+                    >
+                      {adjustingFlyer ? (
+                        <ActivityIndicator size="small" color={colors.white} />
+                      ) : (
+                        <Ionicons name="crop-outline" size={16} color={colors.white} />
+                      )}
+                      <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.adjustFlyer')}</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-                {canAdjustFlyer && (
-                  <TouchableOpacity
-                    style={[styles.changeFlyerPill, styles.adjustFlyerPill]}
-                    onPress={adjustFlyer}
-                    disabled={adjustingFlyer}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('organizerCreateEventFlow.canvas.adjustFlyer')}
-                    accessibilityHint={t('organizerCreateEventFlow.canvas.adjustFlyerHint')}
-                  >
-                    {adjustingFlyer ? (
-                      <ActivityIndicator size="small" color={colors.white} />
-                    ) : (
-                      <Ionicons name="crop-outline" size={16} color={colors.white} />
-                    )}
-                    <Text style={styles.changeFlyerText}>{t('organizerCreateEventFlow.canvas.adjustFlyer')}</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={[styles.changeFlyerPill, styles.makePosterPill]}
-                  onPress={() => setShowPosterTemplates(true)}
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="color-palette-outline" size={16} color={colors.white} />
-                  <Text style={styles.changeFlyerText}>{t('posterTemplates.title')}</Text>
-                </TouchableOpacity>
-                {!flyerIsTemplate && (
-                  <TouchableOpacity
-                    style={[styles.changeFlyerPill, styles.readFlyerPill]}
-                    onPress={readFlyer}
-                    disabled={flyerReading}
-                    accessibilityRole="button"
-                    accessibilityState={{ busy: flyerReading }}
-                  >
-                    {flyerReading ? (
-                      <ActivityIndicator size="small" color={colors.white} />
-                    ) : (
-                      <Ionicons name="scan-outline" size={16} color={colors.white} />
-                    )}
-                    <Text style={styles.changeFlyerText}>
-                      {flyerReading ? t('flyerRead.reading') : t('flyerRead.button')}
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </TouchableOpacity>
             ) : (
               // Empty poster frame: a turning mirror ball the poster goes into,
@@ -4075,10 +4080,9 @@ export default function CreateEventFlowRefactored() {
 
                   {/* A name for every ticket, or one per order (Stephanie,
                       2026-12-02: per person by default, organizer's choice). */}
-                  <View style={[styles.settingRow, { marginTop: 16 }]}>
-                    <Ionicons name="people-outline" size={18} color={colors.textSecondary} />
+                  <View style={styles.settingRow}>
                     <View style={styles.settingTextCol}>
-                      <Text style={styles.onlineLabel}>{t('ticketNames.setting')}</Text>
+                      <Text style={styles.settingLabel}>{t('ticketNames.setting')}</Text>
                       <Text style={styles.settingHint}>{t('ticketNames.settingHint')}</Text>
                     </View>
                     <Switch
@@ -4455,10 +4459,15 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     right: 0,
     height: 90,
   },
-  changeFlyerPill: {
+  // The column the flyer actions stack in (top-right of the poster).
+  flyerActions: {
     position: 'absolute',
     top: 14,
     right: 14,
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  changeFlyerPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -4466,17 +4475,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     paddingVertical: 8,
     borderRadius: radius.button,
     backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  // Second pill under "Replace" (same shape, stacked).
-  makePosterPill: {
-    top: 58,
-  },
-  readFlyerPill: {
-    top: 102,
-  },
-  // Fourth: "Adjust" (re-frame the current flyer).
-  adjustFlyerPill: {
-    top: 146,
   },
   changeFlyerText: {
     fontSize: 13,

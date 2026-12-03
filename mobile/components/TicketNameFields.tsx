@@ -9,7 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { useI18n } from '../contexts/I18nContext';
-import { colors as T, radius, spacing, font } from '../theme/tokens';
+import { colors as T, radius, spacing } from '../theme/tokens';
 
 /** At least two words, each with a letter in it ("Amina Diallo", "J. Smith"; not "Amina"). Mirrors lib/guest/full-name-rules. */
 export function isFullName(raw: unknown): boolean {
@@ -97,8 +97,8 @@ export function TicketNameFields({
   if (!state.needed) return null;
   return (
     <View style={styles.section}>
+      {/* Checkout's own eyebrow (PaymentModal "Payment method"), no explainer line. */}
       <Text style={styles.title}>{t('ticketNames.title')}</Text>
-      <Text style={styles.subtitle}>{t('ticketNames.subtitle')}</Text>
       {state.slots.map((slot, i) => {
         const value = state.names[i] || '';
         const bad = state.showErrors && !isFullName(value);
@@ -136,15 +136,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
   },
   title: {
-    fontFamily: font.serif,
-    fontSize: 20,
-    color: T.textPrimary,
-  },
-  subtitle: {
-    marginTop: 4,
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: T.textTertiary,
     marginBottom: spacing.md,
-    fontSize: 13,
-    color: T.textSecondary,
   },
   group: {
     marginBottom: spacing.md,
@@ -157,18 +154,20 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: T.surface,
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
     fontSize: 15,
     color: T.textPrimary,
   },
+  // The error line under the field carries the state; the field itself
+  // only warms to a red-tinted fill (no hairline ring, no ported light-theme red).
   inputBad: {
-    borderWidth: 1,
-    borderColor: '#B42318',
+    backgroundColor: T.redMuted,
   },
   error: {
     marginTop: 4,
     fontSize: 12,
-    color: '#B42318',
+    color: T.red,
   },
 });

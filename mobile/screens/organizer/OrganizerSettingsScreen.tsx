@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { KeyRound, Shield } from 'lucide-react-native';
+import { Shield } from 'lucide-react-native';
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -223,6 +223,7 @@ function DefaultsSection() {
           ) : null}
 
           <WhitePillCTA
+            size="sm"
             style={{ marginTop: 20 }}
             label={t('organizerSettings.defaults.save')}
             onPress={save}
@@ -310,11 +311,9 @@ function SecuritySection() {
       {!user ? (
         <Text style={styles.caption}>{errorText('signedOut')}</Text>
       ) : hasPasswordProvider(user.providerData) ? (
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <KeyRound size={18} color={colors.textSecondary} strokeWidth={1.75} />
-            <Text style={styles.cardTitle}>{t('organizerSettings.security.changePassword')}</Text>
-          </View>
+        // The form sits on the page (no surface card), labelled like "Default categories".
+        <View>
+          <Text style={[styles.label, { marginTop: 8, marginBottom: 0 }]}>{t('organizerSettings.security.changePassword')}</Text>
           {field(current, setCurrent, t('organizerSettings.security.current'), 'current-password')}
           {field(next, setNext, t('organizerSettings.security.new'), 'new-password')}
           {field(confirm, setConfirm, t('organizerSettings.security.confirm'), 'new-password')}
@@ -324,6 +323,7 @@ function SecuritySection() {
             </Text>
           ) : null}
           <WhitePillCTA
+            size="sm"
             style={{ marginTop: 12 }}
             label={t('organizerSettings.security.update')}
             onPress={submit}
@@ -356,22 +356,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     container: {
       flex: 1,
       backgroundColor: colors.background,
-    },
-    card: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      padding: 14,
-    },
-    cardHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginBottom: 10,
-    },
-    cardTitle: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: colors.text,
     },
     label: {
       marginTop: 20,
@@ -410,7 +394,8 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       color: colors.background,
     },
     input: {
-      backgroundColor: colors.surfaceRaised,
+      minHeight: 44,
+      backgroundColor: colors.surface,
       borderRadius: radius.md,
       paddingHorizontal: 12,
       paddingVertical: 12,

@@ -157,7 +157,7 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{busy ? '…' : t('selfCancel.button')}</Text>
         </View>
-          <ChevronRight size={18} color={colors.textTertiary} />
+        <ChevronRight size={18} color={colors.textTertiary} />
       </Touchable>
     </View>
   );
@@ -166,15 +166,23 @@ export default function CancelTicketButton({ ticketId, event, onCancelled }: Pro
 const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     policy: { fontSize: 12, lineHeight: 17, color: colors.textSecondary, marginBottom: 8, marginHorizontal: 4 },
+    // Same row as its siblings on the ticket page (Request refund, Receipt):
+    // a surface fill, a 36pt icon tile, the title, a chevron.
     button: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 52,
-      paddingHorizontal: 14,
+      padding: 16,
       borderRadius: radius.md,
       backgroundColor: colors.surface,
-      gap: 12,
     },
-    icon: { width: 24, alignItems: 'center' },
+    icon: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceRaised,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
     title: { fontSize: 15, fontWeight: '600', color: colors.text },
   });

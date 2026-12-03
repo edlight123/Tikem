@@ -197,8 +197,9 @@ export default function RegistrationQuestionsFields({
 const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     wrap: { marginTop: 12, marginBottom: 12 },
-    title: { fontSize: 15, fontWeight: '700', color: colors.text },
-    section: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', marginTop: 10, marginBottom: 4 },
+    // The checkout's eyebrow (PaymentModal section titles), not a bold heading.
+    title: { fontSize: 12, fontWeight: '600', letterSpacing: 0.7, textTransform: 'uppercase', color: colors.textTertiary },
+    section: { fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginTop: 12, marginBottom: 2 },
     attendee: { marginTop: 6 },
     field: { marginTop: 10 },
     labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
@@ -218,8 +219,8 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     inputLong: { minHeight: 88, textAlignVertical: 'top' },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.chip, backgroundColor: colors.surface },
-    chipOn: { backgroundColor: colors.primary },
+    chipOn: { backgroundColor: colors.text },
     chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
-    chipTextOn: { color: '#FFFFFF' },
+    chipTextOn: { color: colors.background },
     error: { marginTop: 4, fontSize: 12, color: colors.error },
   });

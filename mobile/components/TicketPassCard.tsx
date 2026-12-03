@@ -125,8 +125,10 @@ export default function TicketPassCard({
         </Touchable>
       ) : (
         // A cancelled or refunded ticket is not a pass: no QR to scan or enlarge.
-        <View style={styles.usedBanner}>
-          <Text style={styles.usedBannerText}>{t('ticketPass.notValid')}</Text>
+        // Quiet fill + red dot (no teal "success" tint for a dead ticket).
+        <View style={[styles.usedBanner, styles.deadBanner]}>
+          <View style={styles.deadDot} />
+          <Text style={[styles.usedBannerText, styles.deadText]}>{t('ticketPass.notValid')}</Text>
         </View>
       )}
 
@@ -201,6 +203,15 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       color: colors.success,
       textAlign: 'center',
     },
+    deadBanner: {
+      backgroundColor: colors.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    deadDot: { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: colors.error },
+    deadText: { color: colors.textSecondary },
     actions: {
       marginTop: 20,
       gap: 12,

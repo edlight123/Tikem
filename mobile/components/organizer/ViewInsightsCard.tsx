@@ -182,8 +182,8 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     figureValue: {
       marginTop: 2,
-      fontSize: 22,
-      fontWeight: '700',
+      fontSize: 20,
+      fontWeight: '600',
       color: colors.text,
       fontVariant: ['tabular-nums'],
     },
@@ -193,7 +193,7 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       color: colors.textSecondary,
     },
     up: { color: colors.primary },
-    down: { color: '#A23B2A' },
+    down: { color: colors.error },
     chart: {
       marginTop: 18,
       height: 72,
@@ -203,11 +203,12 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     bar: {
       flex: 1,
-      borderRadius: 2,
+      borderRadius: radius.sm,
     },
     barToday: { backgroundColor: colors.primary },
-    barOn: { backgroundColor: 'rgba(27,31,28,0.28)' },
-    barOff: { backgroundColor: 'rgba(27,31,28,0.08)' },
+    // Grey steps from the theme (the ported ink rgba(27,31,28,…) vanished on black).
+    barOn: { backgroundColor: colors.textTertiary },
+    barOff: { backgroundColor: colors.surfaceRaised },
     axis: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -249,31 +250,28 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     sourcePct: { fontWeight: '400', color: colors.textTertiary },
     track: {
       height: 5,
-      borderRadius: 3,
+      borderRadius: radius.sm,
       backgroundColor: colors.surfaceRaised,
       overflow: 'hidden',
     },
     fill: {
       height: '100%',
-      borderRadius: 3,
-      backgroundColor: 'rgba(27,31,28,0.55)',
+      borderRadius: radius.sm,
+      backgroundColor: colors.textSecondary,
     },
     pills: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 8,
+      columnGap: 16,
+      rowGap: 4,
       marginTop: 12,
     },
+    // Plain inline figures, no rounded pills (owner rule).
     pill: {
-      overflow: 'hidden',
-      borderRadius: 999,
-      backgroundColor: colors.surfaceRaised,
-      paddingHorizontal: 12,
-      paddingVertical: 5,
-      fontSize: 12,
+      fontSize: 13,
       color: colors.textSecondary,
     },
-    pillValue: { fontWeight: '700', color: colors.text },
+    pillValue: { fontWeight: '600', color: colors.text },
     footnote: {
       marginTop: 12,
       fontSize: 11,
