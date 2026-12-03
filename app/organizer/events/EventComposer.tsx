@@ -133,6 +133,9 @@ import { EVENT_LANGUAGES, cleanEventLanguages, eventLanguageLabel, type EventLan
 import type { FlyerRead } from '@/lib/flyer/parse'
 import { useOrgRole } from '@/components/organizer/OrgRoleProvider'
 import { POSTER_ALT_MAX, cleanPosterAlt } from '@/lib/posterAlt'
+import RefundCapacityFields from '@/components/organizer/RefundCapacityFields'
+import { draftFromPolicy, normalizeRefundPolicy, policyFromDraft, type RefundPolicyDraft } from '@/lib/tickets/refundPolicy'
+import { capacityTotalOf, validateCapacityTotal } from '@/lib/events/capacityTotal'
 import { fromWallClockCarrier, isValidZone, isoToZonedInput, toWallClockCarrier, toZonedParts, zoneLabel, zonedInputToIso, zonedPartsToIso } from '@/lib/events/zonedTime'
 import {
   Accessibility,
@@ -1033,6 +1036,18 @@ export default function EventComposer({
   const [passFeesToBuyer, setPassFeesToBuyer] = useState(
     incidenceForEvent({ country, fee_incidence: event?.fee_incidence }) === 'buyer'
   )
+  // The refund policy (lib/tickets/refundPolicy.ts; default: full until 24h
+  // before) and the event-wide capacity across ticket types.
+  const [refundDraft, setRefundDraft] = useState<RefundPolicyDraft>(() =>
+    draftFromPolicy(normalizeRefundPolicy((event as any)?.refund_policy))
+  )
+  const [capacityTotalInput, setCapacityTotalInput] = useState<string>(() => {
+    const n = capacityTotalOf(event as any)
+    return n ? String(n) : ''
+  })
+  const ticketsSoldSoFar = Math.max(0, Number((event as any)?.tickets_sold) || 0)
+  const refundPolicyCheck = policyFromDraft(refundDraft)
+  const capacityTotalCheck = validateCapacityTotal(capacityTotalInput, ticketsSoldSoFar)
 
   /**
    * Switching country on a NEW event re-derives everything the country
@@ -1731,6 +1746,10 @@ export default function EventComposer({
       // Stamped on the event so checkout, the ticket record and the earnings
       // ledger all read the same answer. Free events carry it harmlessly.
       fee_incidence: passFeesToBuyer ? 'buyer' : 'organizer',
+      // Refund terms for tickets sold from now on (each ticket keeps the policy
+      // it was sold under) and the event-wide cap; firestore.rules check both.
+      refund_policy: refundPolicyCheck.ok ? refundPolicyCheck.policy : normalizeRefundPolicy((event as any)?.refund_policy),
+      capacity_total: capacityTotalCheck.ok ? capacityTotalCheck.value : capacityTotalOf(event as any),
       // Add-ons ride on the event doc; firestore.rules require the flag with them.
       add_ons: savedAddOns,
       add_ons_enabled: savedAddOns.length > 0,
@@ -1972,6 +1991,15 @@ export default function EventComposer({
           defaultValue: 'Add an event name and a start date to continue.',
         }),
         duration: 4000,
+      })
+      return
+    }
+    if (!refundPolicyCheck.ok || !capacityTotalCheck.ok) {
+      showToast({
+        type: 'error',
+        title: t('composer.refunds.fixTitle', { defaultValue: 'Check refunds and capacity' }),
+        message: t('composer.refunds.fixMsg', { defaultValue: 'Fix the refund policy or event capacity marked in red.' }),
+        duration: 5000,
       })
       return
     }
@@ -3679,6 +3707,28 @@ export default function EventComposer({
                 </button>
               </div>
 
+              {/* WAITLIST — in plain sight next to the tickets and their quantities.
+                  It lived only inside each ticket's collapsed options. This
+                  switch turns it on/off for every ticket; each ticket's own
+                  options can still differ (VIP can sell out while GA hasn't). */}
+              <div className="mt-3 flex items-center justify-between gap-4 rounded bg-surface-low p-4">
+                <div>
+                  <p className="text-body text-fg-soft">
+                    {t('composer.tier.waitlist', { defaultValue: 'Waitlist when sold out' })}
+                  </p>
+                  <p className="mt-1 text-xs text-fg-subtle">
+                    {t('composer.waitlistAllHint', {
+                      defaultValue: 'When tickets sell out, people can join a waitlist and get notified if spots open.',
+                    })}
+                  </p>
+                </div>
+                <Toggle
+                  on={tiers.length > 0 && tiers.every((tr) => !!tr.waitlist)}
+                  onChange={(v) => setTiers((prev) => prev.map((tr) => ({ ...tr, waitlist: v })))}
+                  label={t('composer.tier.waitlist', { defaultValue: 'Waitlist when sold out' })}
+                />
+              </div>
+
               {/* WHO PAYS THE SERVICE FEE — only meaningful once something costs money. */}
               {isPaid && (
                 <div className="mt-3 rounded-xl bg-surface-low p-4">
@@ -3710,6 +3760,15 @@ export default function EventComposer({
                   </p>
                 </div>
               )}
+
+              <RefundCapacityFields
+                showPolicy={isPaid}
+                draft={refundDraft}
+                onDraftChange={setRefundDraft}
+                capacity={capacityTotalInput}
+                onCapacityChange={setCapacityTotalInput}
+                ticketsSold={ticketsSoldSoFar}
+              />
             </div>
           )}
 

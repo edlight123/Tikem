@@ -241,3 +241,49 @@ export function decodeRefundPolicy(raw: unknown): RefundPolicy | null {
   const res = validateRefundPolicy({ v: 1, kind: 'standard', full_until_hours: Number(full), partial })
   return res.ok ? res.policy : null
 }
+
+// ── The composers' form state (web and app share it) ───────────────────────
+
+export type RefundUnit = 'hours' | 'days'
+
+export type RefundPolicyDraft = {
+  choice: RefundCutoffChoice
+  /** The custom cutoff as typed, in `customUnit`. */
+  customAmount: string
+  customUnit: RefundUnit
+  /** Partial windows as typed: `percent` back until `amount` `unit` before the start. */
+  partial: Array<{ amount: string; unit: RefundUnit; percent: string }>
+}
+
+function asAmount(hours: number): { amount: string; unit: RefundUnit } {
+  return hours > 0 && hours % 24 === 0 ? { amount: String(hours / 24), unit: 'days' } : { amount: String(hours), unit: 'hours' }
+}
+
+export function draftFromPolicy(policy: RefundPolicy): RefundPolicyDraft {
+  const choice = cutoffChoiceOf(policy)
+  const custom = asAmount(policy.full_until_hours)
+  return {
+    choice,
+    customAmount: choice === 'custom' ? custom.amount : '',
+    customUnit: choice === 'custom' ? custom.unit : 'days',
+    partial: policy.kind === 'none' ? [] : policy.partial.map((w) => ({ ...asAmount(w.until_hours), percent: String(w.percent) })),
+  }
+}
+
+/** The policy a form describes, validated exactly as the rules will. */
+export function policyFromDraft(
+  draft: RefundPolicyDraft
+): { ok: true; policy: RefundPolicy } | { ok: false; error: RefundPolicyError } {
+  if (draft.choice === 'none') return { ok: true, policy: { ...NO_REFUNDS_POLICY, partial: [] } }
+  const full = draft.choice === 'custom' ? cutoffHoursFrom(draft.customAmount, draft.customUnit) : Number(draft.choice)
+  if (full === null) return { ok: false, error: 'hours' }
+  const partial: RefundPolicyWindow[] = []
+  for (const w of draft.partial) {
+    const hours = cutoffHoursFrom(w.amount, w.unit)
+    if (hours === null) return { ok: false, error: 'hours' }
+    const pct = String(w.percent ?? '').trim()
+    if (!/^\d{1,2}$/.test(pct)) return { ok: false, error: 'percent' }
+    partial.push({ until_hours: hours, percent: Number(pct) })
+  }
+  return validateRefundPolicy({ v: 1, kind: 'standard', full_until_hours: full, partial })
+}

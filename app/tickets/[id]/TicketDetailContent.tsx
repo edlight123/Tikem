@@ -15,6 +15,7 @@ import QRCodeDisplay from './QRCodeDisplay'
 import TicketActions, { type PendingTransferInfo } from './TicketActions'
 import AddToWalletButton from '@/components/AddToWalletButton'
 import RefundRequestAction from '@/components/tickets/RefundRequestAction'
+import CancelTicketAction from '@/components/tickets/CancelTicketAction'
 import { isLiveTicketStatus } from '@/lib/tickets/status'
 import TicketAddOns from '@/components/tickets/TicketAddOns'
 
@@ -60,7 +61,7 @@ export default function TicketDetailContent({ ticket, event, user, pendingTransf
       transferred: t('status.transferred'),
       cancelled: t('status.cancelled'),
       canceled: t('status.cancelled'),
-      refunded: 'Refunded',
+      refunded: ticket.cancelled_by_attendee ? t('status.cancelled') : 'Refunded',
       expired: 'Expired',
       pending: 'Pending',
     }
@@ -142,6 +143,11 @@ export default function TicketDetailContent({ ticket, event, user, pendingTransf
                 eventTitle={event.title}
                 pendingTransfer={pendingTransfer}
               />
+
+              {/* The holder's own cancellation under the refund policy (lib/tickets/selfCancel.ts). */}
+              {isLiveTicketStatus(ticket.status) && !ticket.checked_in_at && ticket.checked_in !== true && (
+                <CancelTicketAction ticketId={ticket.id} timeZone={eventZone(event)} />
+              )}
 
               {/* Low-emphasis by design: a request, reviewed by people. */}
               <RefundRequestAction
