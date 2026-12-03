@@ -57,6 +57,8 @@ import VerifiedBadge from '../components/VerifiedBadge';
 import PaymentModal from '../components/PaymentModal';
 import { externalTicketsUrl } from '../lib/integrationWeb';
 import { communityTicketsUrl, isCommunityEvent, isSafeHttpUrl } from '../lib/community';
+import { refundPolicyText } from '../lib/refundPolicyText';
+import { displayTotalTickets } from '../lib/capacityTotal';
 import TieredTicketSelector, { PurchaseSelectionMeta } from '../components/TieredTicketSelector';
 import { eventAddOns } from '../lib/addOns';
 import { resolveEventPricing } from '../lib/ticketPricing';
@@ -905,8 +907,10 @@ export default function EventDetailScreen({ route, navigation }: any) {
     );
   }
 
-  const remainingTickets = (event.total_tickets || 0) - (event.tickets_sold || 0);
-  const isSoldOut = remainingTickets <= 0 && (event.total_tickets || 0) > 0;
+  // The event-wide cap across ticket types counts (mobile/lib/capacityTotal.ts).
+  const capacityShown = displayTotalTickets(event as any);
+  const remainingTickets = capacityShown - (event.tickets_sold || 0);
+  const isSoldOut = remainingTickets <= 0 && capacityShown > 0;
   // Freeness is a property of the TIER SET, not of `event.ticket_price`.
   // `ticket_price` holds the LOWEST tier price, so an event offering a free tier
   // alongside a paid one has ticket_price === 0 — testing it sent every buyer
@@ -1155,9 +1159,16 @@ export default function EventDetailScreen({ route, navigation }: any) {
           <WhosGoing
             eventId={eventId}
             visibility={guestlistVisibilityFrom(event as any)}
-            capacity={event.total_tickets}
+            capacity={capacityShown}
             alwaysCount={(event as any).show_going_count === true}
           />
+
+          {/* The organizer refund policy, in the event's time zone (paid tickets only). */}
+          {!isFree && !isPastEvent && !notOnSale && (event as any).pay_at_door !== true && (
+            <Text style={{ marginHorizontal: 20, marginTop: 10, fontSize: 13, lineHeight: 18, color: colors.textSecondary }}>
+              {refundPolicyText((event as any).refund_policy, event as any, language, t)}
+            </Text>
+          )}
 
           {/* Organizer row, posh order: event name first, then when/where, then
               who is throwing it — with Follow (and Contact) right on the row.
@@ -1777,6 +1788,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
         promoCodeId={promoCode}
         refCode={refCode}
         attribution={attribution}
+        refundPolicyText={event ? refundPolicyText((event as any).refund_policy, event as any, language, t) : undefined}
         onSuccess={handlePaymentSuccess}
       />
     </SafeAreaView>

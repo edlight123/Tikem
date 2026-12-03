@@ -29,6 +29,7 @@ import { Touchable } from '../components/ui/Touchable';
 import { doorBalance, doorMoney } from '../lib/payAtDoor';
 import { Text as UIText } from '../components/ui/Text';
 import { addOnLabel, ticketAddOns } from '../lib/addOns';
+import CancelTicketButton from '../components/CancelTicketButton';
 
 export default function TicketDetailScreen({ route }: any) {
   const { colors } = useTheme();
@@ -546,6 +547,16 @@ export default function TicketDetailScreen({ route }: any) {
 
           {/* Action Buttons */}
           <View style={styles.actionButtonsSection}>
+            {/* The holder's own cancellation under the refund policy (lib/tickets/selfCancel.ts). */}
+            {!isExpired && isActive && !ticket.checked_in && !ticket.checked_in_at &&
+             (!ticket.refund_status || ticket.refund_status === 'none') && (
+              <CancelTicketButton
+                ticketId={ticket.id}
+                event={{ timezone: ticket.timezone ?? null, country: ticket.country ?? null, city: ticket.city ?? null }}
+                onCancelled={() => fetchTicketDetails()}
+              />
+            )}
+
             {/* Request Refund Button - Only show for upcoming events */}
             {!isExpired && isActive &&
              (!ticket.refund_status || ticket.refund_status === 'none') && (

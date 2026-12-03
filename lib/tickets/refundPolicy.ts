@@ -158,9 +158,14 @@ export function formatRefundDeadline(ms: number, lang: string, timeZone?: string
     hour: 'numeric',
     minute: '2-digit',
     timeZoneName: 'short',
+    // Haiti reads 12-hour times in every language (owner rule).
+    ...(timeZone === 'America/Port-au-Prince' ? { hour12: true } : {}),
   }
+  // Kreyol has no Intl data: print its dates the French way.
+  const code = String(lang || 'en').slice(0, 2).toLowerCase()
+  const locale = code === 'ht' ? 'fr' : lang || 'en'
   try {
-    return new Intl.DateTimeFormat(lang || 'en', { ...opts, timeZone: timeZone || 'UTC' }).format(new Date(ms))
+    return new Intl.DateTimeFormat(locale, { ...opts, timeZone: timeZone || 'UTC' }).format(new Date(ms))
   } catch {
     return new Intl.DateTimeFormat('en', { ...opts, timeZone: 'UTC' }).format(new Date(ms))
   }

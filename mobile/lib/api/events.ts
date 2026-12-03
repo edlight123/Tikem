@@ -74,6 +74,10 @@ async function writeAccessHash(eventId: string, codeHash: string): Promise<void>
 }
 
 export interface CreateEventData {
+  /** The organizer refund policy (mobile/lib/refundPolicy.ts). */
+  refund_policy?: import('../refundPolicy').RefundPolicy;
+  /** Event-wide capacity across ticket types; null clears it. */
+  capacity_total?: number | null;
   title: string;
   description: string;
   category: string;
@@ -517,6 +521,10 @@ function webParityFields(eventData: CreateEventData) {
     ...(eventData.occasion !== undefined ? { occasion: parseOccasion(eventData.occasion) } : {}),
     enable_waitlist: eventData.ticket_tiers.some((t) => !!t.waitlist),
     ...(eventData.fee_incidence ? { fee_incidence: eventData.fee_incidence } : {}),
+    // The refund policy (mobile/lib/refundPolicy.ts) and event-wide capacity;
+    // firestore.rules check both. Only written when the composer sent them.
+    ...(eventData.refund_policy !== undefined ? { refund_policy: eventData.refund_policy } : {}),
+    ...(eventData.capacity_total !== undefined ? { capacity_total: eventData.capacity_total } : {}),
     ...(eventData.guestlist ? { guestlist: eventData.guestlist } : {}),
     // Venue details, cleaned to the shapes firestore.rules accepts; only when
     // the caller set them, so a caller that never did leaves them alone.

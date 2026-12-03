@@ -88,6 +88,7 @@ import {
   visibleBatches,
   type PrintedBatchSummary,
 } from '../../lib/printedBundle';
+import { displayTotalTickets } from '../../lib/capacityTotal';
 
 type ActionRow = { key: string; label: string; icon: LucideIcon; onPress: () => void };
 
@@ -103,8 +104,9 @@ type RouteParams = {
 const seedBreakdownFromEvent = (e: OrganizerEvent): EventTicketBreakdown => ({
   ticketsSold: soldForPeople(e),
   ticketsCheckedIn: 0,
-  capacity: e.total_tickets ?? 0,
   printed: { sold: 0, checkedIn: 0, unsold: 0 },
+  // The event-wide cap across ticket types wins ("x / 100").
+  capacity: displayTotalTickets(e as any),
   ticketTypes: [],
 });
 

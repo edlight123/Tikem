@@ -118,6 +118,8 @@ interface PaymentModalProps {
   refCode?: string;
   /** Tracking-link / utm attribution from the deep link; re-resolved server-side. */
   attribution?: Attribution | null;
+  /** The organizer refund policy as one line (mobile/lib/refundPolicyText.ts). */
+  refundPolicyText?: string;
   onSuccess: (paymentMethod: string, transactionId: string) => void;
 }
 
@@ -149,6 +151,7 @@ function PaymentForm({
   promoCodeId,
   refCode,
   attribution,
+  refundPolicyText,
   onSuccess,
   onClose,
 }: Omit<PaymentModalProps, 'visible'>) {
@@ -791,6 +794,12 @@ function PaymentForm({
           </View>
         )}
 
+        {/* The refund terms this order is bought under (snapshotted on the tickets). */}
+        {refundPolicyText ? (
+          <Text style={[styles.feeNonRefundable, { marginTop: 8 }]}>
+            {refundPolicyText} {t('refundPolicy.feeNote')}
+          </Text>
+        ) : null}
         {/* Security Badge */}
         <View style={styles.securityBadge}>
           <Lock size={14} color={colors.textSecondary} />
