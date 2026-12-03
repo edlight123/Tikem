@@ -58,6 +58,7 @@ import {
 import { flagOrganizerCardCheckoutBlocked } from '@/lib/events/payout-health-notice'
 import { hasEventAccess } from '@/lib/events/access-guard'
 import { isPaidAllowed, countrySupport, defaultCurrencyForCountry } from '@/lib/country-support'
+import { checkoutCurrencyRefusal } from '@/lib/currency-policy'
 import {
   beginGuestCheckout,
   identityFromUser,
@@ -619,6 +620,22 @@ export async function POST(request: Request) {
         { error: 'These tickets are free. Claim them instead of paying.', code: 'order_is_free' },
         400
       )
+    }
+
+    // SAFETY NET: never take a card payment in a currency Tikèm does not pay out
+    // in, or one that is not the event country's locked currency (owner decision,
+    // 2026-11-22; lib/currency-policy.ts). Publishing already refuses such an
+    // event, so no live event should reach this; if one does, refuse loudly
+    // rather than charge in a currency fulfillment and payouts would misbook.
+    const currencyRefusal = checkoutCurrencyRefusal(event, eventCurrency)
+    if (currencyRefusal) {
+      console.error('[create-payment-intent] currency_unsupported', {
+        eventId,
+        country: event.country ?? null,
+        currency: eventCurrency,
+        expected: currencyRefusal.expected,
+      })
+      return refuse({ error: currencyRefusal.error, code: 'currency_unsupported' }, 400)
     }
 
     // The per-tier breakdown fulfillment issues from. A single line keeps the

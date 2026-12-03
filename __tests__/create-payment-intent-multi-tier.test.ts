@@ -62,6 +62,7 @@ jest.mock('@/lib/promo-codes', () => ({
 jest.mock('@/lib/promoters', () => ({ resolvePromoterCode: jest.fn(async () => null) }))
 jest.mock('@/lib/tracking-links', () => ({ resolveOrderAttribution: jest.fn(async () => null) }))
 jest.mock('@/lib/payment-provider', () => ({
+  normalizeCountryCode: jest.requireActual('@/lib/payment-provider').normalizeCountryCode,
   cardChargeRailForEventCountry: jest.fn(() => 'stripe'),
   haitiCardEnabled: jest.fn(() => true),
 }))
@@ -402,5 +403,49 @@ describe('pay-at-the-door tiers never ride in a card order', () => {
     const { status, data } = await post({ tierId: 'door', quantity: 1 })
     expect(status).toBe(400)
     expect(data.code).toBe('door_tier_not_in_paid_order')
+  })
+})
+
+describe('checkout currency guard (safety net)', () => {
+  it('refuses an event priced in a currency Tikèm does not pay out in', async () => {
+    Object.assign(mockEvent, { country: 'CA', currency: 'HTG' })
+    const { status, data } = await post({ tiers: [{ tierId: 'ga', quantity: 1 }] })
+    expect(status).toBe(400)
+    expect(data.code).toBe('currency_unsupported')
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it("refuses a paid currency that is not the country's locked currency", async () => {
+    Object.assign(mockEvent, { country: 'CA', currency: 'USD' })
+    const { status, data } = await post({ tiers: [{ tierId: 'ga', quantity: 1 }] })
+    expect(status).toBe(400)
+    expect(data.code).toBe('currency_unsupported')
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it("lets the country's own currency through", async () => {
+    Object.assign(mockEvent, { country: 'CA', currency: 'CAD' })
+    const { status } = await post({ tiers: [{ tierId: 'ga', quantity: 1 }] })
+    expect(status).toBe(200)
+    expect(lastIntent().currency).toBe('cad')
+  })
+})
+
+describe('checkoutCurrencyRefusal (Tikèm markets)', () => {
+  const { checkoutCurrencyRefusal } = jest.requireActual('@/lib/currency-policy')
+  it('Haiti may be priced in HTG (charged as USD) or USD', () => {
+    expect(checkoutCurrencyRefusal({ country: 'HT' }, 'HTG')).toBeNull()
+    expect(checkoutCurrencyRefusal({ country: 'HT' }, 'USD')).toBeNull()
+    expect(checkoutCurrencyRefusal({ country: 'HT' }, 'CAD')).not.toBeNull()
+  })
+  it('US, CA, FR take their own currency only', () => {
+    expect(checkoutCurrencyRefusal({ country: 'US' }, 'USD')).toBeNull()
+    expect(checkoutCurrencyRefusal({ country: 'FR' }, 'EUR')).toBeNull()
+    expect(checkoutCurrencyRefusal({ country: 'US' }, 'HTG')).not.toBeNull()
+    expect(checkoutCurrencyRefusal({ country: 'FR' }, 'USD')).not.toBeNull()
+  })
+  it('a legacy event with no country passes on a known currency only', () => {
+    expect(checkoutCurrencyRefusal({}, 'HTG')).toBeNull()
+    expect(checkoutCurrencyRefusal({}, 'GBP')).not.toBeNull()
   })
 })

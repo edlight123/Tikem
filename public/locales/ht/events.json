@@ -167,6 +167,8 @@
     "failed": "Nou pa t kapab anile evènman an. Tanpri eseye ankò.",
     "doneTitle": "Evènman an anile",
     "doneBody": "{{refunded}} ranbouse kounye a, {{manual}} ranbousman Tikèm ap trete, {{notified}} moun avèti.",
+    "refunding": "Ranbousman: {{done}} sou {{total}}",
+    "refundingStarted": "Ranbousman yo ap fèt",
     "errors": {
       "cancel_after_withdrawal": "Yo deja retire kòb pou evènman sa a, se sipò Tikèm sèlman ki ka anile l. Tanpri kontakte sipò a.",
       "cancel_after_event_end": "Evènman sa a deja fini, se sipò Tikèm sèlman ki ka anile l. Tanpri kontakte sipò a.",

@@ -8,6 +8,9 @@ import { cancelEventWithRefunds, organizerSelfCancelBlock } from '@/lib/events/c
 import { logAdminAction } from '@/lib/admin/audit-log'
 
 export const runtime = 'nodejs'
+// The sweep refunds in batches for up to CANCEL_REQUEST_BUDGET_MS (240 s) and
+// leaves the rest to /api/cron/resume-cancellations; this leaves it headroom.
+export const maxDuration = 300
 
 /**
  * POST /api/events/[id]/cancel — cancel an event and unwind the money.
@@ -106,6 +109,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         },
         { status: 500 }
       )
+    }
+
+    if (outcome.busy || outcome.cancelState === 'in_progress') {
+      // Accepted, not finished: a big event (or a second tap while the first is
+      // still running). The event is frozen; refunds carry on in the background
+      // (the resume cron) and cancel_progress on the event shows how far.
+      return NextResponse.json({ success: true, inProgress: true, ...outcome }, { status: 202 })
     }
 
     return NextResponse.json({ success: true, ...outcome })

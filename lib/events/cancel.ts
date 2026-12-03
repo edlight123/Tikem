@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { adminDb } from '@/lib/firebase/admin'
 import { syncEventDeficitAfterRefund } from '@/lib/payouts/organizer-debt'
 import { sendEmail } from '@/lib/email'
@@ -17,7 +18,10 @@ import {
 import { COMMON, formatEventWhen, formatMoney, type EmailLang } from '@/lib/email-kit/i18n'
 import { resolveEmailLang } from '@/lib/email-kit/recipient'
 import { eventInstantIso } from '@/lib/email-templates/reminder'
+import { isLiveTicketStatus } from '@/lib/tickets/status'
 import {
+  ADMIN_REVIEW_REFUND_STATUS,
+  isFailedCancellationRefund,
   refundTicket,
   resolveBuyerContact,
   reversePromoterCommission,
@@ -69,20 +73,51 @@ import { eventRefundsRequireAdminApproval, HAITI_MANUAL_APPROVAL } from '@/lib/t
  * door refuses an admin_review ticket (lib/scan/checkInTicket.ts) and the payout
  * engine holds its net as a refund in flight. Free tickets are voided as usual.
  *
- * IDEMPOTENT: re-running on an already-cancelled event resumes the sweep
- * instead of refusing. Each ticket is claimed in a transaction before money
- * moves and planTicketRefund refuses refunded / refund_pending / in-flight
- * tickets, so a second run refunds nothing twice and re-notifies nobody it
- * already told. It only retries tickets a previous run left
- * `refund_status: 'failed'` — and Stripe refunds carry a per-ticket idempotency
- * key, so even a refund whose success was never recorded is replayed, not
- * repeated.
+ * IDEMPOTENT AND RESUMABLE: a big event cannot be refunded inside one request,
+ * so the event carries `cancel_state` ('in_progress' -> 'done') and
+ * `cancel_progress` ("120 of 400"). The request refunds in batches until its
+ * time budget runs out; /api/cron/resume-cancellations carries on every event
+ * left 'in_progress' until each paid ticket is refunded, queued or voided.
+ * A re-run never pays twice:
+ *   - one run per event at a time (a lease on the event doc);
+ *   - each ticket is claimed in a transaction before money moves, and
+ *     planTicketRefund refuses refunded / refund_pending / in-flight tickets;
+ *   - a claim left by a run that died mid-refund is replayed under the same
+ *     per-ticket Stripe idempotency key (inside Stripe's 24 h window), so a
+ *     refund whose success was never recorded is returned, not repeated;
+ *   - each buyer notice is claimed on the ticket (`cancel_notice`) before it is
+ *     sent, so nobody hears twice (the one follow-up: the final word after a
+ *     "refund pending" notice).
+ * Tickets a previous run left `refund_status: 'failed'` are retried by each run.
  */
 
 export type CancelActor = {
   id: string
   email?: string | null
   isAdmin: boolean
+}
+
+/**
+ * Where a cancellation's refund sweep stands, on events/{id}.cancel_state:
+ *   'in_progress' — the event is frozen and the sweep has tickets left (or a run
+ *                   timed out); the resume cron picks it up
+ *   'done'        — every paid ticket is refunded, queued, held for review or
+ *                   voided, and every buyer told
+ *   'stalled'     — the cron gave up after MAX_SWEEP_RUNS with tickets it could
+ *                   not settle; an admin re-runs the cancel to retry
+ */
+export type CancelState = 'in_progress' | 'done' | 'stalled'
+
+export type CancelProgress = {
+  /** Tickets this cancellation had to act on (fixed on the first run, grows if more appear). */
+  total: number
+  /** Of those, how many are settled: total - remaining. */
+  done: number
+  /** Still to refund, void, or waiting on an in-flight claim. */
+  remaining: number
+  /** Refunds Stripe refused that are held void and retried by the next run. */
+  failed: number
+  updated_at: string
 }
 
 export type CancelOutcome = {
@@ -100,6 +135,11 @@ export type CancelOutcome = {
   alreadyHandled: number
   notified: number
   failures: { ticketId: string; reason: string }[]
+  /** 'in_progress' when this run ran out of time or left failed refunds: the cron finishes it. */
+  cancelState: CancelState
+  progress: CancelProgress | null
+  /** Another run (the cron, or a second tap) holds the sweep right now; this one did nothing. */
+  busy?: boolean
   /**
    * Set when the server-side cancellation stamp on event_earnings could not be
    * written after retries. The event doc is still frozen; re-run the cancel.
@@ -113,31 +153,51 @@ type BuyerNotice =
   | { kind: 'pending' }
   | { kind: 'free' }
 
+/** What a cancel request may spend inside its own invocation (the route's maxDuration is 300 s). */
+export const CANCEL_REQUEST_BUDGET_MS = 240_000
+/** Refund calls in flight at once. A coverage-gated sweep runs one at a time (one shared ledger). */
+const SWEEP_BATCH_SIZE = 5
+/** A 'processing' claim older than this was left by a run that died mid-refund. */
+export const STALE_CLAIM_MS = 15 * 60_000
+/**
+ * Stripe keeps an idempotency key for 24 h. A dead claim younger than this is
+ * retried with the same key (a refund that did go through is replayed, not
+ * repeated); an older one goes to reconciliation instead of risking a second refund.
+ */
+export const IDEMPOTENT_RETRY_WINDOW_MS = 23 * 3_600_000
+/** The cron stops retrying after this many runs and leaves the event to an admin. */
+export const MAX_SWEEP_RUNS = 36
+const LEASE_SLACK_MS = 60_000
+
 export async function cancelEventWithRefunds({
   eventId,
   actor,
   reason,
+  budgetMs = CANCEL_REQUEST_BUDGET_MS,
+  now = Date.now,
 }: {
   eventId: string
   actor: CancelActor
   reason?: string | null
+  /** Stop starting new refund batches after this long; the cron resumes the rest. */
+  budgetMs?: number
+  now?: () => number
 }): Promise<CancelOutcome> {
+  const startedAt = now()
   const eventRef = adminDb.collection('events').doc(eventId)
   const eventSnap = await eventRef.get()
   if (!eventSnap.exists) throw Object.assign(new Error('Event not found'), { status: 404 })
 
   const event = eventSnap.data() as any
   const alreadyCancelled = String(event?.status || '').toLowerCase() === 'cancelled'
-  // Buyers see the reason given when the event was first cancelled.
-  const buyerReason: string | null = alreadyCancelled
-    ? event?.cancellation_reason || reason || null
-    : reason || null
 
   const nowIso = new Date().toISOString()
 
   if (!alreadyCancelled) {
     // 1. FREEZE FIRST. Both withdrawal routes reject a cancelled event, so even if
-    // a later step throws, the takings can no longer leave.
+    // a later step throws, the takings can no longer leave. cancel_state marks
+    // the sweep as unfinished until the last ticket is settled, so a timeout
+    // part-way is picked up by the resume cron.
     await eventRef.set(
       {
         status: 'cancelled',
@@ -147,6 +207,21 @@ export async function cancelEventWithRefunds({
         cancelled_by_admin: actor.isAdmin,
         cancellation_reason: reason || null,
         payouts_frozen: true,
+        cancel_state: 'in_progress',
+        cancel_started_at: nowIso,
+        // Buyers notified by this version are marked per ticket (cancel_notice),
+        // so a resumed sweep can tell who still has to hear about it.
+        cancel_notices_tracked: true,
+        updated_at: nowIso,
+      },
+      { merge: true }
+    )
+  } else {
+    // A re-run resumes the sweep (and retries what a previous run left failed).
+    await eventRef.set(
+      {
+        cancel_state: 'in_progress',
+        ...(actor.isAdmin ? { cancel_admin_terms: true } : {}),
         updated_at: nowIso,
       },
       { merge: true }
@@ -181,9 +256,116 @@ export async function cancelEventWithRefunds({
     }
   }
 
-  // 3. Refund every live ticket.
-  const ticketsSnap = await adminDb.collection('tickets').where('event_id', '==', eventId).get()
+  // 3–5. Refund, void and notify, in batches, until the budget runs out.
+  const outcome = await runCancellationSweep(eventId, {
+    actor,
+    reason: reason ?? null,
+    deadlineAt: startedAt + budgetMs,
+    now,
+    alreadyCancelled,
+  })
+  if (ledgerStampError) outcome.ledgerStampFailed = ledgerStampError
+  return outcome
+}
 
+/**
+ * The resume cron's entry point: carry on a cancellation a request left
+ * 'in_progress' (it timed out, or failed refunds wait for a retry). Acts with
+ * the terms the event was cancelled under (an admin's cancellation stays ungated).
+ */
+export async function resumeEventCancellation(
+  eventId: string,
+  { deadlineAt, now = Date.now }: { deadlineAt: number; now?: () => number }
+): Promise<CancelOutcome> {
+  return runCancellationSweep(eventId, { actor: null, reason: null, deadlineAt, now, alreadyCancelled: true })
+}
+
+type SweepClass =
+  /** Live (or a failed cancellation refund): the sweep must refund or void it. */
+  | 'work'
+  /** A refund claim another run is executing right now. */
+  | 'in_flight'
+  /** A claim left by a run that died mid-refund, young enough to retry under the same Stripe idempotency key. */
+  | 'stale_claim'
+  /** Held for a Tikèm admin by this cancellation (refund_reviews). Unscannable, no money moved. */
+  | 'held'
+  /** Money may have moved but nothing safe is left to retry: refund_reconciliation. Unscannable. */
+  | 'unresolved'
+  /** Refunded, queued, voided, or never live. */
+  | 'done'
+
+/** Where one ticket stands for the cancellation sweep. Pure; exported for tests. */
+export function classifyCancelTicket(t: Record<string, any>, nowMs: number): SweepClass {
+  const status = String(t?.status ?? '').toLowerCase().trim()
+  const rs = String(t?.refund_status ?? '').toLowerCase().trim()
+  if (status === 'refunded') return 'done'
+  if (isFailedCancellationRefund(t)) return 'work'
+  if (!isLiveTicketStatus(status)) return 'done'
+  if (rs === 'processing') {
+    if (t?.refund_needs_reconciliation === true) return 'unresolved'
+    const claimed = Date.parse(String(t?.refund_claimed_at || ''))
+    const age = Number.isFinite(claimed) ? nowMs - claimed : Infinity
+    if (age < STALE_CLAIM_MS) return 'in_flight'
+    if (age < IDEMPOTENT_RETRY_WINDOW_MS) return 'stale_claim'
+    return 'unresolved'
+  }
+  if (rs === 'approved' || rs === 'manual_required') return 'done'
+  if (rs === ADMIN_REVIEW_REFUND_STATUS) {
+    // Sent to review BY this cancellation: waiting on an admin, not on the sweep.
+    // Any other review (an organizer's refund) is superseded by the cancellation.
+    return String(t?.refund_reason ?? '') === 'event_cancelled' ? 'held' : 'work'
+  }
+  return 'work'
+}
+
+/**
+ * The notice a buyer is owed for the state a ticket is in after this
+ * cancellation, or null if the cancellation did not touch it. Used to catch up
+ * on a ticket whose refund landed but whose run died before telling the buyer.
+ */
+function noticeFromTicketState(t: Record<string, any>): BuyerNotice | null {
+  const status = String(t?.status ?? '').toLowerCase().trim()
+  const rs = String(t?.refund_status ?? '').toLowerCase().trim()
+  const byCancellation = String(t?.refund_reason ?? '') === 'event_cancelled'
+  if (byCancellation && status === 'refunded' && rs === 'approved') {
+    return { kind: 'refunded', amount: Number(t.refund_amount) || 0, currency: String(t.refund_currency || t.currency || 'USD') }
+  }
+  if (byCancellation && rs === 'manual_required') {
+    return { kind: 'manual', amount: Number(t.refund_amount) || 0, currency: String(t.refund_currency || t.currency || 'USD') }
+  }
+  if (byCancellation && (rs === ADMIN_REVIEW_REFUND_STATUS || rs === 'failed')) return { kind: 'pending' }
+  if (status === 'cancelled' && String(t?.cancellation_reason ?? '') === 'event_cancelled') return { kind: 'free' }
+  return null
+}
+
+/**
+ * May this notice go out, given what the buyer was already told? Each buyer
+ * hears once; the only follow-up is the final word after a "pending" notice
+ * (a refund that failed or waited, then went through).
+ */
+function noticeAllowed(previous: unknown, next: BuyerNotice['kind']): boolean {
+  const prev = String(previous ?? '')
+  if (!prev) return true
+  return prev === 'pending' && next !== 'pending'
+}
+
+async function runCancellationSweep(
+  eventId: string,
+  {
+    actor,
+    reason,
+    deadlineAt,
+    now,
+    alreadyCancelled,
+  }: {
+    actor: CancelActor | null
+    reason: string | null
+    deadlineAt: number
+    now: () => number
+    alreadyCancelled: boolean
+  }
+): Promise<CancelOutcome> {
+  const eventRef = adminDb.collection('events').doc(eventId)
   const outcome: CancelOutcome = {
     eventId,
     alreadyCancelled,
@@ -196,8 +378,75 @@ export async function cancelEventWithRefunds({
     alreadyHandled: 0,
     notified: 0,
     failures: [],
-    ...(ledgerStampError ? { ledgerStampFailed: ledgerStampError } : {}),
+    cancelState: 'in_progress',
+    progress: null,
   }
+
+  // ONE run at a time per event. Two runs could not refund twice anyway (every
+  // ticket is claimed in a transaction, every notice too), but a lease keeps the
+  // cron and a second tap from doing the same work side by side.
+  const leaseId = randomUUID()
+  const lease = await adminDb.runTransaction(async (tx: any) => {
+    const snap = await tx.get(eventRef)
+    const ev = snap.exists ? ((snap.data() as any) ?? {}) : null
+    if (!ev || String(ev.status || '').toLowerCase() !== 'cancelled') return { ok: false as const, ev }
+    const until = Date.parse(String(ev.cancel_lease_until || ''))
+    if (ev.cancel_lease_id && Number.isFinite(until) && until > now()) return { ok: false as const, ev, busy: true }
+    tx.set(
+      eventRef,
+      {
+        cancel_lease_id: leaseId,
+        cancel_lease_until: new Date(Math.max(deadlineAt, now()) + LEASE_SLACK_MS).toISOString(),
+        cancel_runs: (Number(ev.cancel_runs) || 0) + 1,
+      },
+      { merge: true }
+    )
+    return { ok: true as const, ev }
+  })
+  if (!lease.ok) {
+    if (!lease.ev) throw Object.assign(new Error('Event not found'), { status: 404 })
+    outcome.busy = Boolean((lease as any).busy)
+    outcome.cancelState = (lease.ev.cancel_state as CancelState) || 'in_progress'
+    outcome.progress = (lease.ev.cancel_progress as CancelProgress) || null
+    return outcome
+  }
+
+  try {
+    await sweepTickets(eventId, lease.ev, outcome, { actor, reason, deadlineAt, now })
+  } finally {
+    await adminDb
+      .runTransaction(async (tx: any) => {
+        const snap = await tx.get(eventRef)
+        if ((snap.data() as any)?.cancel_lease_id === leaseId) {
+          tx.set(eventRef, { cancel_lease_id: null, cancel_lease_until: null }, { merge: true })
+        }
+      })
+      .catch((e: any) => console.error('[cancelEvent] lease release failed', { eventId, message: e?.message }))
+  }
+  return outcome
+}
+
+async function sweepTickets(
+  eventId: string,
+  event: Record<string, any>,
+  outcome: CancelOutcome,
+  {
+    actor,
+    reason,
+    deadlineAt,
+    now,
+  }: { actor: CancelActor | null; reason: string | null; deadlineAt: number; now: () => number }
+): Promise<void> {
+  const eventRef = adminDb.collection('events').doc(eventId)
+  const nowIso = new Date().toISOString()
+  // Buyers see the reason given when the event was first cancelled.
+  const buyerReason: string | null = event?.cancellation_reason || reason || null
+  const actorId = actor?.id || String(event?.cancelled_by || 'system:cancel-resume')
+  // An organizer's own cancellation may only spend what they still have
+  // unwithdrawn; the rest waits for a Tikèm admin (refund_reviews). An admin's
+  // cancellation (or an admin's resume of one) keeps the admin's terms, the cron too.
+  const coverageGated = !(actor?.isAdmin || event?.cancelled_by_admin === true || event?.cancel_admin_terms === true)
+  const tracksNotices = event?.cancel_notices_tracked === true
 
   const refundEvent = {
     id: eventId,
@@ -205,7 +454,7 @@ export async function cancelEventWithRefunds({
     organizer_id: event?.organizer_id || null,
     country: event?.country ?? null,
   }
-  // The country gate, decided ONCE for the sweep. A failed read fails closed:
+  // The country gate, decided ONCE for the run. A failed read fails closed:
   // every refund waits for an admin rather than moving money unapproved.
   const requiresAdminApproval = await eventRefundsRequireAdminApproval(eventId, refundEvent.country).catch(
     (e: any) => {
@@ -217,7 +466,7 @@ export async function cancelEventWithRefunds({
   const sentToReview: Array<Extract<TicketRefundResult, { outcome: 'admin_review' }>> = []
 
   // The coverage gate's context (the whole event's availability facts) is
-  // loaded ONCE for the sweep, on first use, instead of once per ticket. Each
+  // loaded ONCE for the run, on first use, instead of once per ticket. Each
   // claim transaction still re-reads the ledger (and the tickets, once anything
   // was withdrawn), so sharing it never makes the gate stale. A failed load is
   // forgotten so the next ticket retries it (that ticket fails closed to review).
@@ -232,19 +481,68 @@ export async function cancelEventWithRefunds({
     return coverageCtx
   }
 
+  // 3. Sort every ticket of the event.
+  const ticketsSnap = await adminDb.collection('tickets').where('event_id', '==', eventId).get()
+  const work: any[] = []
+  let inFlight = 0
   for (const doc of ticketsSnap.docs) {
+    const data = (doc.data() as any) ?? {}
+    let cls = classifyCancelTicket(data, now())
+    if (cls === 'stale_claim') {
+      // A run died between claiming this ticket and recording its refund. Hand
+      // it back as a failed cancellation refund, so refundTicket re-plans it and
+      // replays the Stripe call under the SAME idempotency key: if the first call
+      // went through, Stripe returns that refund instead of making a second one.
+      cls = (await releaseStaleClaim(doc.ref, data)) ? 'work' : 'in_flight'
+    }
+    if (cls === 'unresolved') await flagUnresolvedClaim(doc.id, eventId, data)
+    if (cls === 'work') {
+      work.push(doc)
+      continue
+    }
+    if (cls === 'in_flight') inFlight += 1
+    outcome.alreadyHandled += 1
+    // A ticket settled by an earlier run that died before telling the buyer.
+    if (tracksNotices && (cls === 'done' || cls === 'held')) {
+      const notice = noticeFromTicketState(data)
+      if (notice && noticeAllowed(data.cancel_notice, notice.kind)) {
+        if (await notifyBuyerOnce(doc.id, { ticketId: doc.id, ticket: data } as any, notice, event, eventId, buyerReason)) {
+          outcome.notified += 1
+        }
+      }
+    }
+  }
+
+  const previous = (event?.cancel_progress as CancelProgress | undefined) || null
+  const pendingAtStart = work.length + inFlight
+  // The first run fixes the total; a later one keeps it ("120 of 400" stays "of 400").
+  const total = Math.max(previous ? Number(previous.total) || 0 : pendingAtStart, pendingAtStart)
+  let remaining = pendingAtStart
+  let failedNow = 0
+  const writeProgress = async () => {
+    outcome.progress = {
+      total,
+      done: Math.max(0, total - remaining),
+      remaining,
+      failed: failedNow,
+      updated_at: new Date().toISOString(),
+    }
+    await eventRef.set({ cancel_progress: outcome.progress }, { merge: true }).catch((e: any) =>
+      console.warn('[cancelEvent] progress write failed', { eventId, message: e?.message })
+    )
+  }
+  await writeProgress()
+
+  const processOne = async (doc: any) => {
     const res = await refundTicket(doc.id, {
       coverageContext: sharedCoverageContext,
       reason: 'event_cancelled',
-      actorId: actor.id,
+      actorId,
       event: refundEvent,
       onFailure: 'hold',
       cancellation: true,
-      // An organizer's own cancellation may only spend what they still have
-      // unwithdrawn; the rest waits for a Tikèm admin (refund_reviews).
-      // (A resume of an admin's cancellation keeps the admin's terms.)
-      cancellationCoverageGate: !actor.isAdmin && !(alreadyCancelled && event?.cancelled_by_admin === true),
-      // One summary email for the whole sweep, sent below.
+      cancellationCoverageGate: coverageGated,
+      // One summary email for the whole run, sent below.
       notifyAdmins: false,
       requiresAdminApproval,
     })
@@ -273,12 +571,12 @@ export async function cancelEventWithRefunds({
       notice = { kind: 'pending' }
     } else if (res.outcome === 'failed') {
       outcome.refundsFailed += 1
+      failedNow += 1
       outcome.failures.push({ ticketId: doc.id, reason: res.error })
       // The ticket is held void ('hold'), so the sale is dead even though its
       // money is still being chased: no commission on it.
       await reversePromoterCommission(doc.id, 'event_cancelled_refund_failed')
-      // A retry that fails again was already announced by the first run.
-      if (String(res.ticket?.refund_status || '').toLowerCase() !== 'failed') notice = { kind: 'pending' }
+      notice = { kind: 'pending' }
     } else if (res.outcome === 'skipped' && res.reason === 'free') {
       // Free / RSVP / comp — nothing to refund, but the ticket must stop being
       // valid so it can't be scanned at a door that no longer exists.
@@ -295,22 +593,34 @@ export async function cancelEventWithRefunds({
         outcome.failures.push({ ticketId: doc.id, reason: e?.message || 'void_failed' })
       }
     } else {
-      // Already refunded, refund pending (including a previous run's manual
-      // queue), in flight, or not live: already dealt with.
+      // Already refunded, refund pending, in flight (another run claimed it
+      // between our read and the claim), or not live: already dealt with.
       outcome.alreadyHandled += 1
-      continue
+      return
     }
 
     outcome.ticketsAffected += 1
 
-    // 4. Tell the buyer. Best-effort per ticket: a bounced email must not stop
-    // the remaining refunds.
-    if (notice && (await notifyBuyer(res, notice, event, eventId, buyerReason))) {
+    // 4. Tell the buyer, once. Best-effort per ticket: a bounced email must not
+    // stop the remaining refunds.
+    if (notice && (await notifyBuyerOnce(doc.id, res, notice, event, eventId, buyerReason))) {
       outcome.notified += 1
     }
   }
 
-  // 5. One admin email for every refund this sweep queued for a manual payout.
+  // Batches, so a big event gets through as many refunds as the budget allows
+  // and the progress on the event stays current. A coverage-gated sweep goes one
+  // ticket at a time: every claim debits the same ledger row.
+  const batchSize = coverageGated ? 1 : SWEEP_BATCH_SIZE
+  for (let i = 0; i < work.length; i += batchSize) {
+    if (now() >= deadlineAt) break
+    const batch = work.slice(i, i + batchSize)
+    await Promise.all(batch.map(processOne))
+    remaining -= batch.length
+    await writeProgress()
+  }
+
+  // 5. One admin email for every refund this run queued for a manual payout.
   // Best-effort (never throws); the queue docs are the record.
   if (queuedForAdmins.length > 0) await notifyAdminsOfQueuedRefunds(queuedForAdmins)
   // ...and one for the refunds held for review (the queue lists every one).
@@ -335,11 +645,136 @@ export async function cancelEventWithRefunds({
   }
 
   // Refunds on an event that was already paid out are organizer debt (netted
-  // from the next withdrawal, lib/payouts/organizer-debt.ts). Once per sweep,
+  // from the next withdrawal, lib/payouts/organizer-debt.ts). Once per run,
   // not per ticket. Best-effort, never throws.
   await syncEventDeficitAfterRefund(eventId, event?.organizer_id || null)
 
-  return outcome
+  // 6. Finished? Re-read rather than trust this run's tally: another run, an
+  // admin approval or a webhook may have moved tickets meanwhile.
+  const after = await adminDb.collection('tickets').where('event_id', '==', eventId).get()
+  let left = 0
+  let leftFailedOnly = true
+  for (const doc of after.docs) {
+    const data = (doc.data() as any) ?? {}
+    const cls = classifyCancelTicket(data, now())
+    if (cls === 'work' || cls === 'in_flight' || cls === 'stale_claim') {
+      left += 1
+      if (!isFailedCancellationRefund(data)) leftFailedOnly = false
+    }
+  }
+  remaining = left
+  failedNow = after.docs.filter((d: any) => isFailedCancellationRefund((d.data() as any) ?? {})).length
+  await writeProgress()
+
+  const runs = Number(event?.cancel_runs || 0) + 1
+  let state: CancelState = 'in_progress'
+  if (left === 0) state = 'done'
+  else if (runs >= MAX_SWEEP_RUNS) {
+    // Every remaining ticket is held void (no door admits it, no payout counts
+    // it): the cancellation is done and the failed refunds sit with the admins.
+    // Anything still live is not: leave it to an admin, loudly.
+    state = leftFailedOnly ? 'done' : 'stalled'
+    console.error('[cancelEvent] sweep gave up retrying', { eventId, runs, left, state })
+  }
+  outcome.cancelState = state
+  if (state !== 'in_progress') {
+    const doneIso = new Date().toISOString()
+    // Payouts stay frozen: status 'cancelled' and payouts_frozen are never undone here.
+    await eventRef.set(
+      {
+        cancel_state: state,
+        ...(state === 'done' ? { cancel_completed_at: doneIso } : { cancel_stalled_at: doneIso }),
+        payouts_frozen: true,
+        updated_at: doneIso,
+      },
+      { merge: true }
+    )
+  }
+}
+
+/** Turn a dead 'processing' claim into a failed cancellation refund (transaction: only if it is still that claim). */
+async function releaseStaleClaim(ref: any, seen: Record<string, any>): Promise<boolean> {
+  try {
+    return await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref)
+      const cur = (snap.data() as any) ?? {}
+      if (
+        String(cur.refund_status ?? '').toLowerCase() !== 'processing' ||
+        String(cur.refund_claimed_at ?? '') !== String(seen.refund_claimed_at ?? '') ||
+        cur.refund_needs_reconciliation === true
+      ) {
+        return false
+      }
+      const nowIso = new Date().toISOString()
+      tx.set(
+        ref,
+        {
+          status: 'refund_pending',
+          refund_status: 'failed',
+          refund_error: 'stale_claim_resumed',
+          refund_reason: 'event_cancelled',
+          updated_at: nowIso,
+        },
+        { merge: true }
+      )
+      return true
+    })
+  } catch (e: any) {
+    console.error('[cancelEvent] could not release a stale refund claim', { ticketId: ref?.id, message: e?.message })
+    return false
+  }
+}
+
+/** A dead claim too old to replay safely: one reconciliation record per ticket for an admin. */
+async function flagUnresolvedClaim(ticketId: string, eventId: string, data: Record<string, any>): Promise<void> {
+  if (data.refund_needs_reconciliation === true) return // recordSettledRefund already filed it
+  await adminDb
+    .collection('refund_reconciliation')
+    .doc(ticketId)
+    .set(
+      {
+        ticketId,
+        eventId,
+        reason: 'event_cancelled',
+        error: 'cancellation_claim_expired',
+        claimedAt: data.refund_claimed_at ?? null,
+        createdAt: new Date().toISOString(),
+        resolved: false,
+      },
+      { merge: true }
+    )
+    .catch((e: any) => console.error('[cancelEvent] reconciliation flag failed', { ticketId, message: e?.message }))
+}
+
+/**
+ * Claim the buyer's notice on the ticket (transaction), then send it. A notice
+ * is claimed before it is sent, so two runs can never both send it; a crash in
+ * between loses one notice rather than doubling it.
+ */
+async function notifyBuyerOnce(
+  ticketId: string,
+  res: TicketRefundResult,
+  notice: BuyerNotice,
+  event: Record<string, any>,
+  eventId: string,
+  reason: string | null
+): Promise<boolean> {
+  const ref = adminDb.collection('tickets').doc(ticketId)
+  let claimed = false
+  try {
+    claimed = await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref)
+      const cur = (snap.data() as any) ?? {}
+      if (!noticeAllowed(cur.cancel_notice, notice.kind)) return false
+      tx.set(ref, { cancel_notice: notice.kind, cancel_notified_at: new Date().toISOString() }, { merge: true })
+      return true
+    })
+  } catch (e: any) {
+    console.error('[cancelEvent] notice claim failed', { ticketId, message: e?.message })
+    return false
+  }
+  if (!claimed) return false
+  return notifyBuyer(res, notice, event, eventId, reason)
 }
 
 export type SelfCancelBlock = { status: number; code: string; error: string }
