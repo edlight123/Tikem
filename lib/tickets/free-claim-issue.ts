@@ -17,6 +17,7 @@
  * access-code gate, and resolving the promo / promoter / attribution.
  */
 
+import { normalizeRefundPolicy } from '@/lib/tickets/refundPolicy'
 import { adminDb } from '@/lib/firebase/admin'
 import { notifyTicketPurchase, notifyOrganizerTicketSale } from '@/lib/notifications/helpers'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -652,6 +653,8 @@ export async function issueFreeClaim(
           // Where the money sits (lib/payouts/funds-rail): nowhere, or — for a
           // pay-at-door ticket — in the organizer's hand at the door.
           funds_rail: isDoorClaim ? 'cash' : 'free',
+          // The refund terms it was issued under (lib/tickets/refundPolicy.ts).
+          refund_policy: normalizeRefundPolicy(event.refund_policy),
           // The seats behind this claim, so cancelling the RSVP can give them
           // back (/api/tickets/cancel-rsvp → releaseSeats).
           inventory_reservation_id: reservation.reservationId,

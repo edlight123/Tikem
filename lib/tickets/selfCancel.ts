@@ -27,6 +27,17 @@
  *                            as every other refund. The amount is re-decided
  *                            inside the claim and must equal the quote the
  *                            holder confirmed ('quote_changed' otherwise).
+ *
+ * TIKÈM RAILS. Money goes back automatically only on a Stripe card sale (a
+ * Connect destination charge in US/CA/FR, or a Haiti card sale on Tikèm's own
+ * Stripe account, funds_rail 'stripe_platform', where no transfer is ever
+ * reversed). MonCash / NatCash / SogePay have no refund API: refundTicket voids
+ * the ticket and queues the payout in manual_refund_queue for the team to send
+ * by hand, and the seat goes back at once. Never reported as "refunded": the
+ * outcome is 'queued' and the copy says the refund is sent by hand. Cash sales
+ * (pay at the door, printed tickets, funds_rail 'cash') are not cancellable
+ * here: the organizer holds that money, so the holder asks them instead.
+ *
  *   Then, best-effort: the waitlist is offered the freed seat
  *   (lib/waitlist.notifyWaitlistForEvent), the holder gets a receipt by email
  *   and in the app, and the organizer is told.
@@ -39,7 +50,7 @@ import { adminDb } from '@/lib/firebase/admin'
 import { isLiveTicketStatus } from '@/lib/tickets/status'
 import { planTicketRefund, IN_FLIGHT_REFUND_STATUSES } from '@/lib/tickets/refundPlan'
 import {
-  normalizeRefundPolicy,
+  validateRefundPolicy,
   refundPercentAt,
   refundSchedule,
   type RefundPolicy,
@@ -67,6 +78,8 @@ export type SelfCancelQuote =
       ok: true
       kind: 'paid'
       terms: SelfCancelTerms
+      /** 'card': Stripe sends it back; 'manual': mobile money, sent by hand by the team. */
+      rail: SelfCancelRail
       /** The policy this ticket was sold under. */
       policy: RefundPolicy
       schedule: RefundStep[]
@@ -74,6 +87,9 @@ export type SelfCancelQuote =
       timezone: string | null
     }
   | { ok: false; code: SelfCancelRefusal }
+
+/** How the money goes back: by Stripe automatically, or by hand (mobile money). */
+export type SelfCancelRail = 'card' | 'manual'
 
 const FREE_METHODS = new Set(['free', 'comp', 'complimentary', 'rsvp'])
 
@@ -90,9 +106,24 @@ export function eventStartMs(event: Record<string, any> | null, ticket: Record<s
   return toMs(event?.start_datetime) ?? toMs(ticket?.start_datetime) ?? toMs(ticket?.event_date)
 }
 
-/** The policy a ticket was sold under. A ticket sold before policies existed reads as the default. */
-export function ticketRefundPolicy(ticket: Record<string, any>): RefundPolicy {
-  return normalizeRefundPolicy(ticket?.refund_policy)
+/**
+ * The policy a ticket was sold under: its snapshot. A ticket issued before
+ * snapshots existed falls back to the event's CURRENT policy, and only when
+ * the organizer actually set one; never the permissive default its buyer was
+ * never shown. Null: no terms to cancel under (the holder asks the organizer).
+ */
+export function ticketRefundPolicy(ticket: Record<string, any>, event?: Record<string, any> | null): RefundPolicy | null {
+  const own = validateRefundPolicy(ticket?.refund_policy)
+  if (own.ok) return own.policy
+  const current = validateRefundPolicy(event?.refund_policy)
+  return current.ok ? current.policy : null
+}
+
+/** Cash in the organizer's hand: Tikèm cannot send it back. */
+function isCashTicket(ticket: Record<string, any>): boolean {
+  const method = String(ticket?.payment_method ?? '').toLowerCase().trim()
+  const rail = String(ticket?.funds_rail ?? '').toLowerCase().trim()
+  return method === 'pay_at_door' || method === 'physical' || method === 'cash' || rail === 'cash' || String(ticket?.source || '') === 'physical'
 }
 
 export function ownsTicket(ticket: Record<string, any>, userId: string): boolean {
@@ -128,8 +159,9 @@ export function quoteSelfCancel(
   if (startMs !== null && opts.nowMs >= startMs) return { ok: false, code: 'event_started' }
   const startsAt = startMs !== null ? new Date(startMs).toISOString() : null
 
+  // Cash first: a printed or door ticket records price_paid 0 but was paid in cash.
+  if (isCashTicket(ticket)) return { ok: false, code: 'not_cancellable' }
   if (isFreeTicket(ticket)) return { ok: true, kind: 'free', eventStartsAt: startsAt }
-  if (String(ticket.payment_method || '').toLowerCase() === 'pay_at_door') return { ok: false, code: 'not_cancellable' }
   if (Number(ticket.transfer_count || 0) > 0) return { ok: false, code: 'transferred' }
 
   // The same plan every refund uses, with the service fee kept.
@@ -137,13 +169,15 @@ export function quoteSelfCancel(
   if (!plan.eligible) {
     return { ok: false, code: plan.reason === 'refund_in_progress' || plan.reason === 'already_refunded' ? 'refund_in_progress' : 'not_cancellable' }
   }
-  const policy = ticketRefundPolicy(ticket)
+  const policy = ticketRefundPolicy(ticket, event)
+  if (!policy) return { ok: false, code: 'not_cancellable' }
   const percent = refundPercentAt(policy, startMs, opts.nowMs)
   const terms = selfCancelTerms({ ticket, base: plan.amount, currency: plan.currency, percent })
   return {
     ok: true,
     kind: 'paid',
     terms,
+    rail: plan.rail === 'manual' ? 'manual' : 'card',
     policy,
     schedule: refundSchedule(policy, startMs),
     eventStartsAt: startsAt,
@@ -166,7 +200,18 @@ export async function loadSelfCancelContext(ticketId: string): Promise<{
 }
 
 export type SelfCancelResult =
-  | { ok: true; outcome: 'cancelled' | 'refunded' | 'queued' | 'review'; ticketId: string; amount: number; currency: string | null }
+  | {
+      ok: true
+      /**
+       * cancelled: free ticket; refunded: Stripe accepted the refund (or 0 was due);
+       * queued: mobile money, the team sends it by hand; review: an admin decides first.
+       */
+      outcome: 'cancelled' | 'refunded' | 'queued' | 'review'
+      ticketId: string
+      amount: number
+      currency: string | null
+      rail?: SelfCancelRail
+    }
   | { ok: false; code: SelfCancelRefusal | 'quote_changed' | 'failed'; quote?: SelfCancelQuote; error?: string }
 
 export async function selfCancelTicket(input: {
@@ -210,12 +255,15 @@ export async function selfCancelTicket(input: {
         keepRefundReason: true,
         selfCancel: { percent: quote.terms.percent, expectedAmount: quote.terms.amount },
       })
+      const rail = quote.rail
       if (res.outcome === 'refunded') {
-        result = { ok: true, outcome: 'refunded', ticketId, amount: res.amount, currency: res.currency }
+        result = { ok: true, outcome: 'refunded', ticketId, amount: res.amount, currency: res.currency, rail }
       } else if (res.outcome === 'queued') {
-        result = { ok: true, outcome: 'queued', ticketId, amount: res.amount, currency: res.currency }
+        // Mobile money: voided and queued for the team. The seat is free now.
+        await returnSeatForRefundedTicket(ticketId, { logPrefix: '[self-cancel]' })
+        result = { ok: true, outcome: 'queued', ticketId, amount: res.amount, currency: res.currency, rail }
       } else if (res.outcome === 'admin_review') {
-        result = { ok: true, outcome: 'review', ticketId, amount: res.amount, currency: res.currency }
+        result = { ok: true, outcome: 'review', ticketId, amount: res.amount, currency: res.currency, rail }
       } else if (res.outcome === 'skipped') {
         result = {
           ok: false,

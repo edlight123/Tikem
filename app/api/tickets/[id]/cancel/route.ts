@@ -47,6 +47,8 @@ function quoteBody(q: SelfCancelQuote) {
     ok: true,
     kind: 'paid',
     percent: q.terms.percent,
+    // card: Stripe sends it back; manual: mobile money, sent by hand by the team.
+    rail: q.rail,
     amount: q.terms.amount,
     currency: q.terms.currency,
     // Always 0 (owner decision 2026-11-27: Tikèm absorbs card processing). Kept
@@ -92,7 +94,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const res = await selfCancelTicket({ ticketId: String(id || ''), userId: actor.userId, expectedAmount })
     if (res.ok) {
-      return NextResponse.json({ ok: true, outcome: res.outcome, amount: res.amount, currency: res.currency })
+      return NextResponse.json({ ok: true, outcome: res.outcome, amount: res.amount, currency: res.currency, rail: res.rail ?? null })
     }
     return NextResponse.json(
       { ok: false, code: res.code, ...(res.quote ? { quote: quoteBody(res.quote) } : {}) },

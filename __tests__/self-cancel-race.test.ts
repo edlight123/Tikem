@@ -83,6 +83,7 @@ async function sellTwo(paid: boolean) {
             charged_amount: 50,
             charged_currency: 'CAD',
             fee_incidence: 'organizer',
+            refund_policy: { v: 1, kind: 'standard', full_until_hours: 24, partial: [] },
           }
         : { payment_method: 'free', price_paid: 0 }),
       reservation_id: r.reservationId,

@@ -47,6 +47,12 @@ jest.mock('@/lib/tickets/refundApprovalPolicy', () => ({
   SHORTFALL_REVIEW: 'shortfall',
 }))
 
+// The organizer's balance (mobile money is coverage-gated): nothing withdrawn yet.
+jest.mock('@/lib/tickets/refundCoverage', () => ({
+  ...jest.requireActual('@/lib/tickets/refundCoverage'),
+  loadRefundCoverageContext: async (eventId: string) => ({ eventId, input: { event: { currency: 'HTG' }, ledger: null } }),
+}))
+
 import { quoteSelfCancel, selfCancelTicket } from '@/lib/tickets/selfCancel'
 import { selfCancelTerms } from '@/lib/tickets/selfCancelTerms'
 import { refundTicket } from '@/lib/tickets/refundExecution'
@@ -149,10 +155,20 @@ describe('quoteSelfCancel', () => {
     const q = quoteSelfCancel(ticket('t1'), ev, { nowMs: now })
     expect(q).toMatchObject({ ok: true, kind: 'paid', terms: { percent: 50, amount: 50 } })
   })
-  it('a ticket sold before policies existed reads as the default (full until 24h)', () => {
+  it('a ticket with no snapshot never gets the permissive default: refused when the event has no policy either', () => {
     seedTicket('t1', { refund_policy: undefined })
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 24 * H })).toMatchObject({ terms: { percent: 100 } })
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 23 * H })).toMatchObject({ terms: { percent: 0, amount: 0 } })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })).toEqual({ ok: false, code: 'not_cancellable' })
+    // A malformed snapshot is no snapshot.
+    seedTicket('t1', { refund_policy: { v: 1, kind: 'standard', full_until_hours: -5, partial: [] } })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })).toEqual({ ok: false, code: 'not_cancellable' })
+  })
+  it('a ticket with no snapshot falls back to the event CURRENT policy when the organizer set one', () => {
+    seedTicket('t1', { refund_policy: undefined })
+    const strict = { ...event, refund_policy: { v: 1, kind: 'none', full_until_hours: 0, partial: [] } }
+    expect(quoteSelfCancel(ticket('t1'), strict, { nowMs: START - 200 * H })).toMatchObject({ ok: true, terms: { percent: 0, amount: 0 } })
+    const week = { ...event, refund_policy: { v: 1, kind: 'standard', full_until_hours: 168, partial: [] } }
+    expect(quoteSelfCancel(ticket('t1'), week, { nowMs: START - 200 * H })).toMatchObject({ terms: { percent: 100 } })
+    expect(quoteSelfCancel(ticket('t1'), week, { nowMs: START - 100 * H })).toMatchObject({ terms: { percent: 0 } })
   })
   it.each([
     ['checked in', { checked_in: true }, 'checked_in'],
@@ -161,6 +177,8 @@ describe('quoteSelfCancel', () => {
     ['a refund in flight', { refund_status: 'processing' }, 'refund_in_progress'],
     ['a transferred ticket', { transfer_count: 1 }, 'transferred'],
     ['pay at the door', { payment_method: 'pay_at_door' }, 'not_cancellable'],
+    ['a printed ticket sold for cash', { payment_method: 'physical', price_paid: 0, charged_amount: 0 }, 'not_cancellable'],
+    ['a cash sale', { funds_rail: 'cash' }, 'not_cancellable'],
   ])('refuses %s', (_l, extra, code) => {
     seedTicket('t1', extra)
     expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })).toEqual({ ok: false, code })
@@ -351,5 +369,43 @@ describe('the payout engines read what actually left the organizer', () => {
     expect(ticketRefundedFaceMinor({ ...base, refund_face_amount: 0, refund_amount: 0 }, 'CAD')).toBe(0)
     expect(ticketRefundedFaceMinor({ ...base, refund_face_amount: 50, refund_amount: 50 }, 'CAD')).toBe(5000)
     expect(ticketFactsFromDocs([{ ...base, refund_face_amount: 0 }]).refundedMinor).toBe(0)
+  })
+})
+
+describe('Tikèm rails', () => {
+  it('MonCash: never reported as refunded; voided, queued for the team, seat back now', async () => {
+    seedTicket('t1', {
+      payment_method: 'moncash',
+      funds_rail: 'moncash',
+      payment_id: 'mc_1',
+      transaction_id: 'mc_tx_1',
+      reservation_id: 'mc_res_1',
+      price_paid: 1000,
+      currency: 'HTG',
+      original_currency: 'HTG',
+      charged_amount: 1100,
+      charged_currency: 'HTG',
+      buyer_fee_charged_amount: 100,
+      buyer_fee_charged: 10000,
+    })
+    const q = quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })
+    expect(q).toMatchObject({ ok: true, kind: 'paid', rail: 'manual', terms: { percent: 100, amount: 1000 } })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 1000, nowMs: START - 200 * H })
+    expect(res).toMatchObject({ ok: true, outcome: 'queued', amount: 1000, rail: 'manual' })
+    expect(processStripeRefund).not.toHaveBeenCalled()
+    expect(reverseTransferShare).not.toHaveBeenCalled()
+    expect(ticket('t1')).toMatchObject({ status: 'refund_pending', refund_status: 'manual_required', refund_source: 'attendee_cancel', refund_face_amount: 1000 })
+    expect(db.store.get('manual_refund_queue/ticket_t1')).toMatchObject({ ticketId: 't1', amount: 1000, currency: 'HTG', method: 'moncash', status: 'pending' })
+    expect(releaseSeats).toHaveBeenCalledTimes(1)
+    expect(ticket('t1').seat_returned_at).toBeTruthy()
+    expect(notifyWaitlistForEvent).toHaveBeenCalledWith('ev1')
+  })
+
+  it('Haiti card on the platform account (stripe_platform): refunded by Stripe, no transfer reversed', async () => {
+    seedTicket('t1', { payment_method: 'stripe', funds_rail: 'stripe_platform', payment_intent_id: 'pi_1' })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: START - 200 * H })
+    expect(res).toMatchObject({ ok: true, outcome: 'refunded', amount: 100, rail: 'card' })
+    expect(processStripeRefund).toHaveBeenCalledWith('pi_1', 100, expect.objectContaining({ reverseTransfer: false, refundApplicationFee: false }))
+    expect(reverseTransferShare).not.toHaveBeenCalled()
   })
 })
