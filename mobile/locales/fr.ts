@@ -1326,6 +1326,14 @@ export default {
     },
   },
 
+  ticketNames: {
+    title: 'Noms sur les billets',
+    subtitle: 'Pour qui est chaque billet ? Les noms figurent sur la liste des invités à l’entrée.',
+    label: 'Billet {n}',
+    placeholder: 'Prénom et nom',
+    required: 'Ajoutez un prénom et un nom.',
+  },
+
   organizerAttendees: {
     undoTitle: 'Annuler l’entrée de {name} ?',
     undoFailed: 'Impossible d’annuler l’entrée. Réessayez.',
@@ -1358,6 +1366,19 @@ export default {
     checkInAllPartial: '{done} sur {count} entrés',
     checkInFailed: "Échec de l'enregistrement. Veuillez réessayer.",
     outsideWindow: "Ce billet est hors de sa plage d'entrée. Utilisez le scanner pour forcer l'entrée.",
+    groups: {
+      oneTicket: '1 billet',
+      tickets: '{count} billets',
+      cancelled: 'Annulés et remboursés',
+      noType: 'Entrée générale',
+      bookedBy: 'réservé par {name}',
+    },
+    sort: {
+      label: 'Trier :',
+      order: 'Commande',
+      name: 'Nom',
+      type: 'Type de billet',
+    },
     empty: {
       filtered: 'Aucun participant trouvé',
       default: 'Aucun participant pour le moment',

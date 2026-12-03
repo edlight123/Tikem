@@ -66,10 +66,15 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
             id: buyerIdOf(ticketData),
             // A plus-one or family member's ticket shows their own name, with the
             // person who registered them (lib/events/family).
-            full_name: String(ticketData.plus_one_name || '').trim() || row.buyer.name,
+            // A ticket the buyer named for someone (lib/tickets/holder-names) likewise.
+            full_name: String(ticketData.holder_name || ticketData.plus_one_name || '').trim() || row.buyer.name,
             email: row.buyer.email,
             phone_number: phone,
-            ...(ticketData.plus_one_name ? { guest_of: row.buyer.name || row.buyer.email } : {}),
+            ...(ticketData.plus_one_name ||
+            (ticketData.holder_name &&
+              String(ticketData.holder_name).trim().toLowerCase() !== String(row.buyer.name || '').trim().toLowerCase())
+              ? { guest_of: row.buyer.name || row.buyer.email }
+              : {}),
             ...(ticketData.plus_one_child === true ? { is_child: true } : {}),
           }
         : null

@@ -79,11 +79,12 @@ export default function ManualLookupSheet({
             g.ticketId.toLowerCase().includes(needle),
         )
       : guests;
-    // Still-to-arrive guests first — that is who the door is looking for.
-    return [...list].sort((a, b) => {
-      if (a.checkedIn !== b.checkedIn) return a.checkedIn ? 1 : -1;
-      return a.name.localeCompare(b.name);
-    });
+    // Still-to-arrive guests first (that is who the door is looking for),
+    // then guests already in, then cancelled/refunded tickets at the very
+    // bottom: they stay findable, so staff can see why a code is refused,
+    // but never mixed in with real guests.
+    const rank = (g: DoorGuest) => (!g.live ? 2 : g.checkedIn ? 1 : 0);
+    return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }, [guests, needle]);
 
   // A typed code that is not an exact id on the list can still be checked:
@@ -97,11 +98,14 @@ export default function ManualLookupSheet({
     onSelect(ticketId);
   };
 
+  // Guests on the list = valid tickets; cancelled ones are not guests.
+  const liveCount = useMemo(() => guests.filter((g) => g.live).length, [guests]);
+
   const subtitle = listUnavailable
     ? t('doorScanner.lookup.listUnavailable')
     : doorOnly
-      ? t('doorScanner.door.lookupSubtitle').replace('{count}', String(guests.length))
-      : t('doorScanner.lookup.guestCount').replace('{count}', String(guests.length));
+      ? t('doorScanner.door.lookupSubtitle').replace('{count}', String(liveCount))
+      : t('doorScanner.lookup.guestCount').replace('{count}', String(liveCount));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>

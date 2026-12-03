@@ -1762,6 +1762,14 @@ export default {
     },
   },
 
+  ticketNames: {
+    title: 'Names on the tickets',
+    subtitle: 'Who is each ticket for? The names show on the guest list at the door.',
+    label: 'Ticket {n}',
+    placeholder: 'First and last name',
+    required: 'Add a first and last name.',
+  },
+
   organizerAttendees: {
     undoTitle: 'Undo check-in for {name}?',
     undoFailed: "Couldn't undo the check-in. Try again.",
@@ -1794,6 +1802,19 @@ export default {
     checkInAllPartial: '{done} of {count} checked in',
     checkInFailed: 'Could not check in. Please try again.',
     outsideWindow: 'This ticket is outside its entry window. Use the scanner to override.',
+    groups: {
+      oneTicket: '1 ticket',
+      tickets: '{count} tickets',
+      cancelled: 'Cancelled and refunded',
+      noType: 'General admission',
+      bookedBy: 'booked by {name}',
+    },
+    sort: {
+      label: 'Sort:',
+      order: 'Order',
+      name: 'Name',
+      type: 'Ticket type',
+    },
     empty: {
       filtered: 'No attendees found',
       default: 'No attendees yet',

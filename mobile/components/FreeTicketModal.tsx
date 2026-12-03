@@ -21,6 +21,7 @@ import WhitePillCTA from './WhitePillCTA';
 import type { Attribution } from '../lib/attribution';
 import { displayCapacity, freeClaimCap } from '../lib/ticketPricing';
 import { MAX_DOOR_TICKETS_PER_PERSON, doorMoney, doorPriceOf, isDoorEvent, lowestDoorPrice } from '../lib/payAtDoor';
+import { TicketNameFields, ticketSlotsFor, useTicketNames } from './TicketNameFields';
 import { PlusOneFields, plusOnesPayload, resizePlusOnes, type PlusOneDraft } from './AttendRequestSheet';
 
 /**
@@ -184,6 +185,16 @@ export default function FreeTicketModal({
     namedSlots > 0 && namedSlots === claimQuantity - 1 && plusOnes.length === namedSlots && plusOnes.some((p) => p.firstName.trim() || (isFamily && p.child))
       ? plusOnesPayload(plusOnes)
       : null;
+  // A name on every ticket (components/TicketNameFields), unless the plus-one
+  // fields above already name the extra tickets.
+  const tierNameOf = (id: string) =>
+    String(((event as any)?.ticket_tiers || []).find((x: any) => String(x?.id) === id)?.name || '');
+  const ticketSlots = ticketSlotsFor(
+    selections && selections.length > 1 ? selections : tierId ? [{ tierId, quantity: claimQuantity, tierName }] : null,
+    claimQuantity,
+    tierNameOf
+  );
+  const ticketNames = useTicketNames(ticketSlots, userName, namedSlots === 0);
   // The organizer's registration questions (lib/registrationQuestions), answered before the claim.
   const regAnswers = useRegistrationAnswers((event as any)?.registration_questions, claimQuantity);
 
@@ -193,6 +204,7 @@ export default function FreeTicketModal({
     if (visible) {
       setQuantity(1);
       setPlusOnes([]);
+      ticketNames.reset();
     }
   }, [visible]);
 
@@ -275,7 +287,10 @@ export default function FreeTicketModal({
       return;
     }
 
-    // Every required registration answer first (shown under each field).
+    // A first and last name on every ticket, then every required registration
+    // answer (each shown under its field).
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return;
     const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
     if (regAnswers.questions.length > 0 && !registrationAnswers) return;
 
@@ -318,6 +333,7 @@ export default function FreeTicketModal({
             // Only a fully named set; otherwise the plain quantity claim.
             ...(namedPlusOnes ? { plusOnes: namedPlusOnes } : {}),
             ...(registrationAnswers ? { registrationAnswers } : {}),
+            ...(holderNames.length > 0 ? { holderNames } : {}),
           }),
         }
       );
@@ -504,6 +520,8 @@ export default function FreeTicketModal({
               <PlusOneFields value={plusOnes} onChange={setPlusOnes} editable={!loading} family={isFamily} />
             </View>
           )}
+
+          <TicketNameFields state={ticketNames} editable={!loading} />
 
           <RegistrationQuestionsFields state={regAnswers} editable={!loading} maxHeight={300} />
 

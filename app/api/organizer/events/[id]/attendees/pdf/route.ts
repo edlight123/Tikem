@@ -68,7 +68,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       if (!live) continue
       const inAt = t.checked_in === true || t.checked_in_at ? toDate(t.checked_in_at) || new Date() : null
       attendees.push({
-        name: String(t.attendee_name || t.guest_name || '').trim(),
+        // The name on the ticket (holder_name / plus-one), else the buyer.
+        name: String(t.holder_name || t.plus_one_name || t.attendee_name || t.guest_name || '').trim(),
         tier: String(t.tier_name || t.ticket_type || '').trim(),
         checkedInAt: inAt,
         live,

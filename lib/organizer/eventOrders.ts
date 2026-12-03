@@ -32,6 +32,8 @@ export interface EventTicketRow {
   checkedInAt: string
   checkedIn: boolean
   buyerKey: string
+  /** The name on the ticket when it is not the buyer's (holder_name / plus-one), else ''. */
+  holderName: string
   buyer: BuyerInfo
   isGuest: boolean
   orderKey: string
@@ -168,7 +170,8 @@ export function toTicketRow(
 
   // Tickets bought together share a payment reference. Comps and free claims
   // have none, so fall back to "same holder, same minute".
-  const paymentRef = String(d.payment_intent_id || d.payment_id || d.transaction_id || d.order_id || '').trim()
+  // A free claim's tickets share the seat reservation behind it.
+  const paymentRef = String(d.payment_intent_id || d.payment_id || d.transaction_id || d.order_id || d.inventory_reservation_id || '').trim()
   const orderKey = paymentRef || `${buyerKey}|${purchasedAt.slice(0, 16) || id}`
 
   return {
@@ -184,6 +187,9 @@ export function toTicketRow(
     checkedIn: Boolean(checkedInAt) || d.checked_in === true || status === 'checked_in',
     buyerKey,
     buyer: { name, email, city },
+    // The person the ticket is for when the buyer named it (lib/tickets/holder-names)
+    // or a named plus-one; '' when the buyer is the holder.
+    holderName: String(d.holder_name || d.plus_one_name || '').trim(),
     isGuest: guest,
     orderKey,
     refund: planTicketRefund(d),

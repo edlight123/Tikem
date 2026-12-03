@@ -1027,6 +1027,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "ticket_holder_names_pending",
+      "fieldPath": "expires_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "event_view_seen",
       "fieldPath": "expires_at",
       "ttl": true,

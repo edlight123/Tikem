@@ -247,5 +247,14 @@
       "cancel_balance_unavailable": "We could not check this event's payouts right now. Please try again, or contact support.",
       "cancel_ledger_stamp_failed": "The event was cancelled, but recording it failed. Please try cancelling again."
     }
+  },
+  "ticketNames": {
+    "title": "Names on the tickets",
+    "subtitle": "Who is each ticket for? The names show on the guest list at the door.",
+    "label": "Ticket {{n}}",
+    "placeholder": "First and last name",
+    "required": "Add a first and last name.",
+    "continue": "Continue",
+    "back": "Back"
   }
 }

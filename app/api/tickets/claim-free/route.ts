@@ -1,3 +1,4 @@
+import { readHolderNames } from '@/lib/tickets/holder-names'
 import { NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase/admin'
 import { clientIpKey, consumeRateLimit } from '@/lib/rate-limit'
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     // they have no uid to hold a grant, so they present the code with the claim and
     // it is verified server-side before anything is created. A signed-in claimant
     // still unlocks through /api/events/verify-access and is admitted by their grant.
-    const { eventId, quantity = 1, tierId, selections, promoCode, refCode, guest, accessCode, attribution: rawAttribution, plusOnes: rawPlusOnes, registrationAnswers: rawRegistrationAnswers } =
+    const { eventId, quantity = 1, tierId, selections, promoCode, refCode, guest, accessCode, attribution: rawAttribution, plusOnes: rawPlusOnes, registrationAnswers: rawRegistrationAnswers, holderNames: rawHolderNames } =
       await request.json()
     // Whole-number quantities only. A line with quantity 0 is dropped (selectors send
     // untouched tiers at 0); any other non-integer refuses the claim rather than being
@@ -303,7 +304,8 @@ export async function POST(request: Request) {
         promoter,
         attribution,
       },
-      { plusOnes }
+      // A name per ticket (lib/tickets/holder-names); none from older clients.
+      { plusOnes, holderNames: readHolderNames(rawHolderNames, ticketQuantity) }
     )
     if (!outcome.ok) return fail(outcome.error, outcome.code, outcome.status)
     if (outcome.kind === 'existing') {

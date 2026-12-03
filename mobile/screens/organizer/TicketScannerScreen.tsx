@@ -400,7 +400,9 @@ export default function TicketScannerScreen() {
           // scanner needs to validate/display). Fall back to a generic label
           // rather than caching the email address on disk.
           manifest[d.id] = {
-            name: (x.plus_one_name ? `${x.plus_one_name}${x.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}` : '') || x.attendee_name || x.user_name || x.userName || '',
+            // The name on the ticket (holder_name: named at checkout), a
+            // plus-one, else the buyer.
+            name: x.holder_name || (x.plus_one_name ? `${x.plus_one_name}${x.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}` : '') || x.attendee_name || x.user_name || x.userName || '',
             tier: x.tier_name || x.ticket_tier_name || x.ticket_type || x.ticketType || x.tierName || '',
             status: x.status || 'active',
             checkedIn: !!x.checked_in_at || x.checked_in === true,
@@ -421,7 +423,9 @@ export default function TicketScannerScreen() {
             live: isLiveStatus(x.status),
           });
         });
-        setOfflineReady(snap.size);
+        // Valid tickets only: a cancelled or refunded ticket is cached (so a
+        // scan of it still reads "not valid") but is not a guest to admit.
+        setOfflineReady(list.filter((g) => g.live).length);
         setIsOffline(snap.metadata.fromCache);
         setGuests(list);
         setListUnavailable(false);
@@ -442,7 +446,7 @@ export default function TicketScannerScreen() {
           const raw = await AsyncStorage.getItem(`scanner_manifest_${eventId}`);
           if (!cancelled && raw) {
             const manifest = JSON.parse(raw) as Record<string, { name: string; tier: string; status: string; checkedIn: boolean }>;
-            setOfflineReady(Object.keys(manifest).length);
+            setOfflineReady(Object.values(manifest).filter((m) => isLiveStatus(m.status)).length);
             setIsOffline(true);
             setGuests(
               Object.entries(manifest).map(([id, m]) => ({
@@ -641,7 +645,7 @@ export default function TicketScannerScreen() {
         live: r.live,
       })),
     );
-    setOfflineReady(payload.rows.length);
+    setOfflineReady(payload.rows.filter((r) => r.live).length);
     setListUnavailable(false);
     setIsOffline(fromCache);
   };
@@ -887,6 +891,7 @@ export default function TicketScannerScreen() {
 
       // A family member or plus-one (lib/family): their own name, marked when a child.
       const attendeeName =
+        ticketData.holder_name ||
         (ticketData.plus_one_name
           ? `${ticketData.plus_one_name}${ticketData.plus_one_child === true ? ` · ${t('attendRequests.sheet.child')}` : ''}`
           : '') ||

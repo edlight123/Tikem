@@ -95,7 +95,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             ...answerExport.columns,
           ],
           rows: rows.map((r) => ({
-            name: r.buyer.name,
+            // The name on the ticket; the buyer when they did not name it.
+            name: r.holderName || r.buyer.name,
             email: r.buyer.email,
             ticket: r.tierName,
             addOns: r.addOns.join(', '),

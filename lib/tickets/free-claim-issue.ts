@@ -56,6 +56,7 @@ import {
 import { MAX_DOOR_TICKETS_PER_PERSON, doorTicketFields, isDoorTier } from '@/lib/tickets/pay-at-door'
 import type { PlusOne } from '@/lib/events/approval'
 import { grantTicketHolderRead } from '@/lib/events/private-access'
+import { holderNameQueue, type HolderNameLine } from '@/lib/tickets/holder-names'
 
 /** One validated line of a claim: which tier, how many, and what to name the tickets. */
 export interface TierClaim {
@@ -94,6 +95,8 @@ export interface FreeClaimOptions {
   ticketFields?: Record<string, any>
   /** Named plus-ones: ticket 1.. of the claim carries plus_one_name / plus_one_phone. */
   plusOnes?: PlusOne[]
+  /** A name per ticket, { tierId, name } in the buyer's order (lib/tickets/holder-names). */
+  holderNames?: HolderNameLine[]
   /** The buyer's "ticket purchased" in-app + push. Default on. */
   notifyBuyer?: boolean
   /** The organizer's "free ticket claimed" in-app + push. Default on. */
@@ -172,6 +175,7 @@ export async function issueFreeClaim(
   const promoter = req.promoter || null
   const attribution = req.attribution ?? null
   const plusOneFieldsFor = (index: number) => plusOneTicketFields(options.plusOnes, index)
+  const takeHolderName = holderNameQueue(options.holderNames || [])
 
   /**
    * What the SERVER says one ticket of this tier costs after the promo.
@@ -682,6 +686,9 @@ export async function issueFreeClaim(
           // present, so a plain claim keeps its exact historical doc shape.
           ...(options.ticketFields || {}),
           ...plusOneFieldsFor(issuedIndex),
+          // The person this ticket is for, when the buyer named each ticket.
+          // Added only when present, so an unnamed claim keeps its doc shape.
+          ...((name) => (name ? { holder_name: name } : {}))(takeHolderName(claim.tierId)),
           // Pay at the door: what this spot owes on arrival (payment_method becomes
           // 'pay_at_door'; price_paid stays 0, so no money path ever counts it).
           ...(isDoorClaim ? doorTicketFields(claimTiers[claims.indexOf(claim)], event.currency || 'CAD') : {}),

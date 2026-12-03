@@ -1295,6 +1295,14 @@ export default {
     },
   },
 
+  ticketNames: {
+    title: 'Non sou tikè yo',
+    subtitle: 'Pou ki moun chak tikè ye? Non yo parèt sou lis envite yo nan pòt la.',
+    label: 'Tikè {n}',
+    placeholder: 'Non ak siyati',
+    required: 'Ajoute yon non ak yon siyati.',
+  },
+
   organizerAttendees: {
     undoTitle: 'Retire antre {name}?',
     undoFailed: 'Nou pa t ka retire antre a. Eseye ankò.',
@@ -1327,6 +1335,19 @@ export default {
     checkInAllPartial: '{done} sou {count} antre',
     checkInFailed: 'Nou pa t kapab fè l antre. Tanpri eseye ankò.',
     outsideWindow: 'Tikè sa a deyò lè antre li. Sèvi ak eskanè a pou fòse antre a.',
+    groups: {
+      oneTicket: '1 tikè',
+      tickets: '{count} tikè',
+      cancelled: 'Anile ak ranbouse',
+      noType: 'Antre jeneral',
+      bookedBy: 'rezève pa {name}',
+    },
+    sort: {
+      label: 'Klase:',
+      order: 'Kòmand',
+      name: 'Non',
+      type: 'Kalite tikè',
+    },
     empty: {
       filtered: 'Pa gen patisipan jwenn',
       default: 'Pa gen patisipan ankò',

@@ -247,5 +247,14 @@
       "cancel_balance_unavailable": "Impossible de vérifier les paiements de cet événement pour le moment. Réessayez, ou contactez le support.",
       "cancel_ledger_stamp_failed": "L'événement est annulé, mais son enregistrement a échoué. Veuillez relancer l'annulation."
     }
+  },
+  "ticketNames": {
+    "title": "Noms sur les billets",
+    "subtitle": "Pour qui est chaque billet ? Les noms figurent sur la liste des invités à l’entrée.",
+    "label": "Billet {{n}}",
+    "placeholder": "Prénom et nom",
+    "required": "Ajoutez un prénom et un nom.",
+    "continue": "Continuer",
+    "back": "Retour"
   }
 }

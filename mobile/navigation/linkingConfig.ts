@@ -76,3 +76,61 @@ export const LINKING_CONFIG = {
 };
 
 export const WEB_LINK_PREFIXES = ['tikem://', 'https://tikem.co', 'https://www.tikem.co'];
+
+/** Hosts whose https links are ours (see WEB_LINK_PREFIXES). */
+const OWN_LINK_HOSTS = ['tikem.co', 'www.tikem.co'];
+
+/** A root-stack screen to open, as navigation.navigate(name, params) takes it. */
+export interface LinkRoute {
+  name: string;
+  params?: Record<string, any>;
+}
+
+/** A nested navigator state as navigate() params ({ screen, params }), recursively. */
+function nestedParams(route: any): Record<string, any> | undefined {
+  const child = route?.state?.routes?.[route.state.routes.length - 1];
+  if (!child) return route?.params;
+  return { ...(route.params || {}), screen: child.name, params: nestedParams(child) };
+}
+
+/**
+ * The screen a link opens, resolved against LINKING_CONFIG in JS: a web path
+ * ('/organizer/events/x/attendees'), a tikem:// link, or an https link on one
+ * of our hosts. Null for anything else, or a path the app has no screen for.
+ *
+ * Notification taps navigate with this directly instead of handing the link
+ * to the OS (Linking.openURL) and waiting for it to come back as a 'url'
+ * event: that round trip was unreliable on Android, and the in-app list used
+ * to ignore the link altogether and open the event page.
+ */
+export function routeForLink(raw: string | null | undefined): LinkRoute | null {
+  const url = String(raw || '').trim();
+  if (!url) return null;
+  let path: string | null = null;
+  if (url.startsWith('/')) path = url;
+  else if (url.toLowerCase().startsWith('tikem://')) path = '/' + url.slice('tikem://'.length);
+  else if (/^https?:\/\//i.test(url)) {
+    try {
+      const u = new URL(url);
+      if (!OWN_LINK_HOSTS.includes(u.host.toLowerCase())) return null;
+      path = `${u.pathname}${u.search}`;
+    } catch {
+      return null;
+    }
+  }
+  if (!path) return null;
+  // Lazy: keeps this module importable where React Navigation is not loaded (tests).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { getStateFromPath } = require('@react-navigation/native');
+  let state: any;
+  try {
+    state = getStateFromPath(path.replace(/^\/+/, ''), LINKING_CONFIG as any);
+  } catch {
+    return null;
+  }
+  const leaf = state?.routes?.[state.routes.length - 1];
+  if (!leaf?.name) return null;
+  // A path that only reaches the home tabs (e.g. '/') opens nothing specific.
+  if (leaf.name === 'Main' && !leaf.state) return null;
+  return { name: leaf.name, params: nestedParams(leaf) };
+}

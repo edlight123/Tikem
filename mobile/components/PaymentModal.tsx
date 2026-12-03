@@ -24,6 +24,8 @@ import { priceOrder } from '../lib/buyerPricing';
 import { radius } from '../theme/tokens';
 import { classifyCheckoutError, friendlyCheckoutError } from '../lib/checkoutErrors';
 import type { Attribution } from '../lib/attribution';
+import { useAuth } from '../contexts/AuthContext';
+import { TicketNameFields, ticketSlotsFor, useTicketNames } from './TicketNameFields';
 
 // Expo Go can't load native modules like Stripe. Detect it reliably via
 // expo-constants. (The old `Platform.constants.expoConfig` check was always
@@ -179,6 +181,12 @@ function PaymentForm({
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const regAnswers = useRegistrationAnswers(registrationQuestions, quantity);
+  // A name on every ticket of a multi-ticket order (components/TicketNameFields).
+  const { userProfile } = useAuth();
+  const ticketNames = useTicketNames(
+    ticketSlotsFor(tiers && tiers.length > 1 ? tiers : null, quantity),
+    String((userProfile as any)?.full_name || (userProfile as any)?.display_name || '')
+  );
 
   const countryCode = String(country || '').toUpperCase();
   const isHaitiEvent = countryCode === 'HT' || countryCode === 'HAITI';
@@ -290,7 +298,9 @@ function PaymentForm({
       setError(t('paymentModal.errors.organizerCardUnavailable'));
       return;
     }
-    // Registration answers before any money moves (shown under each field).
+    // Ticket names and registration answers before any money moves (shown under each field).
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return;
     const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
     if (regAnswers.questions.length > 0 && !registrationAnswers) return;
     setProcessing(true);
@@ -318,6 +328,7 @@ function PaymentForm({
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
           ...(registrationAnswers ? { registrationAnswers } : {}),
+          ...(holderNames.length > 0 ? { holderNames } : {}),
         }),
       });
 
@@ -620,6 +631,7 @@ function PaymentForm({
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {/* The organizer's registration questions, before the PaymentSheet. */}
+        <TicketNameFields state={ticketNames} editable={!processing} />
         <RegistrationQuestionsFields state={regAnswers} editable={!processing} maxHeight={10000} />
 
         {/* Payment Method Selection */}

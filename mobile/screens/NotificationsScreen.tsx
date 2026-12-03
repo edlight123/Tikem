@@ -38,6 +38,7 @@ import { useAppAlert } from '../components/AppAlert';
 import type { Notification } from '../types/notifications';
 import { Touchable } from '../components/ui/Touchable';
 import { isReducedMotion } from '../lib/a11y';
+import { routeForLink } from '../navigation/linkingConfig';
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
@@ -435,6 +436,14 @@ export default function NotificationsScreen() {
     if ((notification.type as string) === 'national_day') {
       const key = (notification.metadata as any)?.nationalDay;
       if (typeof key === 'string' && key) return { screen: 'CategoryEvents', params: { nationalDay: key } };
+    }
+    // The link the server attached (e.g. a sale or RSVP opens the attendee
+    // list, a purchase opens your tickets), when the app has that screen.
+    // This used to be skipped, so an organizer's "new RSVP" opened the public
+    // event page (Stephanie, 2026-12-02).
+    {
+      const route = routeForLink(String((notification as any)?.actionUrl || ''));
+      if (route) return { screen: route.name, params: route.params };
     }
     if (notification.ticketId) {
       return { screen: 'TicketDetail', params: { ticketId: notification.ticketId } };

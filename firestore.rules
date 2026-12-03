@@ -739,6 +739,10 @@ service cloud.firestore {
     match /registration_answers_pending/{pendingId} {
       allow read, write: if false;
     }
+    // A paid order's ticket holder names staged before payment: server only.
+    match /ticket_holder_names_pending/{pendingId} {
+      allow read, write: if false;
+    }
 
     // Tickets collection - users can access their own tickets, organizers can access all tickets
     match /tickets/{ticketId} {

@@ -196,6 +196,8 @@ export async function POST(request: NextRequest) {
             // A named plus-one / family seat belongs to the old holder's party: the new holder is
             // read by name at the door, never the previous guest's.
             plus_one_name: null,
+            // Likewise the name the buyer put on the ticket at checkout.
+            holder_name: null,
             plus_one_phone: null,
             plus_one_child: null,
             // New signed QR in the SAME write as the change of hands: the

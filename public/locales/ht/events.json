@@ -247,5 +247,14 @@
     "column": "Repons",
     "doorTitle": "Nan enskripsyon an",
     "sensitiveBadge": "Prive"
+  },
+  "ticketNames": {
+    "title": "Non sou tikè yo",
+    "subtitle": "Pou ki moun chak tikè ye? Non yo parèt sou lis envite yo nan pòt la.",
+    "label": "Tikè {{n}}",
+    "placeholder": "Non ak siyati",
+    "required": "Ajoute yon non ak yon siyati.",
+    "continue": "Kontinye",
+    "back": "Retounen"
   }
 }

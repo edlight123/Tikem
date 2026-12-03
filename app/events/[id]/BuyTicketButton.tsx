@@ -22,6 +22,8 @@ import { captureAttribution } from '@/lib/attribution-client'
 import type { Attribution } from '@/lib/attribution'
 import dynamic from 'next/dynamic'
 import RegistrationQuestionsForm from '@/components/registration-questions/RegistrationQuestionsForm'
+import TicketNamesForm, { type TicketSlot } from '@/components/checkout/TicketNamesForm'
+import type { HolderNameLine } from '@/lib/tickets/holder-names'
 import { normalizeQuestions, type RegistrationAnswersInput } from '@/lib/registration-questions/questions'
 
 const EmbeddedStripePayment = dynamic(() => import('./EmbeddedStripePayment'), { ssr: false })
@@ -154,6 +156,40 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
     then?.()
   }
   const registrationBody = () => (regAnswersRef.current ? { registrationAnswers: regAnswersRef.current.answers } : {})
+
+  // A NAME ON EVERY TICKET (lib/tickets/holder-names): an order of two or more
+  // tickets asks who each one is for, before the questions and the payment
+  // sheet. Kept for the exact tickets they were typed for (slotsKey); a
+  // different cart asks again. The ref is what the handlers read synchronously.
+  const [namesFor, setNamesFor] = useState<TicketSlot[] | null>(null)
+  const holderNamesRef = useRef<{ key: string; names: HolderNameLine[] } | null>(null)
+  const afterNamesRef = useRef<(() => void) | null>(null)
+  const slotsKey = (slots: TicketSlot[]) => slots.map((s) => s.tierId).join('|')
+  /** One slot per ticket. A single-tier order sends '' (the server resolves its tier). */
+  function ticketSlotsFor(lines: { tierId: string; quantity: number; tierName?: string }[] | undefined, qty: number): TicketSlot[] {
+    if (lines && lines.length > 0) {
+      return lines.flatMap((l) => Array.from({ length: Math.max(0, l.quantity) }, () => ({ tierId: l.tierId, tierName: l.tierName || '' })))
+    }
+    return Array.from({ length: Math.max(0, qty) }, () => ({ tierId: '', tierName: '' }))
+  }
+  /** True when the buyer must name the tickets first; opens the form and resumes `then` after. */
+  function askNamesFirst(slots: TicketSlot[], then: () => void): boolean {
+    if (slots.length < 2) return false
+    if (holderNamesRef.current?.key === slotsKey(slots)) return false
+    afterNamesRef.current = then
+    setNamesFor(slots)
+    return true
+  }
+  function handleNamesSubmit(names: HolderNameLine[]) {
+    const slots = namesFor || []
+    holderNamesRef.current = { key: slotsKey(slots), names }
+    setNamesFor(null)
+    const then = afterNamesRef.current
+    afterNamesRef.current = null
+    then?.()
+  }
+  const holderNamesBody = (slots: TicketSlot[]) =>
+    holderNamesRef.current && holderNamesRef.current.key === slotsKey(slots) ? { holderNames: holderNamesRef.current.names } : {}
   // Seeded by the server, raised by a claim answer of `alreadyClaimed` (a tab
   // left open across a claim made elsewhere).
   const [heldFree, setHeldFree] = useState(userId ? heldFreeTickets : 0)
@@ -711,6 +747,13 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
     const claimedQuantity = selections?.length
       ? selections.reduce((sum, s) => sum + s.quantity, 0)
       : quantity
+    // Names first (unless the plus-one fields already name the extra tickets).
+    const claimSlots = ticketSlotsFor(selections, quantity)
+    const namedByPlusOnes = !selections?.length && plusOneSlots > 0
+    if (!namedByPlusOnes && askNamesFirst(claimSlots, () => handleClaimFreeTicket(selections, promoCodeId, contactOverride))) {
+      setLoading(false)
+      return
+    }
     if (askQuestionsFirst(claimedQuantity, () => handleClaimFreeTicket(selections, promoCodeId, contactOverride))) {
       setLoading(false)
       return
@@ -754,6 +797,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
                 ...(contact ? { guest: contact } : {}),
                 ...accessBody,
                 ...registrationBody(),
+                ...holderNamesBody(claimSlots),
               }
             : {
                 eventId,
@@ -777,6 +821,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
                 ...(contact ? { guest: contact } : {}),
                 ...accessBody,
                 ...registrationBody(),
+                ...(namedByPlusOnes ? {} : holderNamesBody(claimSlots)),
               }
         ),
       })
@@ -813,6 +858,8 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
 
       // Nothing was issued: this account already holds the event's free claim.
       // Never the success copy; say how many they hold and take them to them.
+      // Issued: the next order names its own tickets.
+      holderNamesRef.current = null
       if (data?.alreadyClaimed === true || data?.code === 'already_claimed') {
         const held = Math.max(1, Number(data?.count) || 0)
         setHeldFree(held)
@@ -920,7 +967,12 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
         return
       }
 
-      // Registration questions first, then the payment sheet.
+      // Ticket names, then registration questions, then the payment sheet.
+      if (askNamesFirst(ticketSlotsFor(selectedTiers, quantity), () => handlePurchase(method))) {
+        setShowModal(false)
+        setLoading(false)
+        return
+      }
       if (askQuestionsFirst(quantity, () => handlePurchase(method))) {
         setShowModal(false)
         setLoading(false)
@@ -1833,6 +1885,28 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
       )}
 
       {/* Registration questions: before the payment sheet or the free claim. */}
+      {namesFor !== null && (
+        <BottomSheet
+          isOpen
+          onClose={() => {
+            setNamesFor(null)
+            afterNamesRef.current = null
+          }}
+          title={tq('ticketNames.title', { defaultValue: 'Names on the tickets' })}
+        >
+          <TicketNamesForm
+            slots={namesFor}
+            buyerName={accountName || guestContact?.name || ''}
+            initial={holderNamesRef.current?.names ?? null}
+            onSubmit={handleNamesSubmit}
+            onCancel={() => {
+              setNamesFor(null)
+              afterNamesRef.current = null
+            }}
+          />
+        </BottomSheet>
+      )}
+
       {questionsFor !== null && (
         <BottomSheet
           isOpen
@@ -1884,8 +1958,10 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
           attribution={attribution}
           accessCode={accessCodeRef.current}
           registrationAnswers={regAnswers?.answers ?? null}
+          holderNames={(holderNamesBody(ticketSlotsFor(selectedTiers, quantity)) as { holderNames?: HolderNameLine[] }).holderNames ?? null}
           onClose={() => {
             setShowEmbeddedPayment(false)
+            holderNamesRef.current = null
             // Reset state
             setQuantity(1)
             setSelectedTierId(null)

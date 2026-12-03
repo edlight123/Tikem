@@ -14,7 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useAppMode } from '../contexts/AppModeContext';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import { COLORS } from '../config/brand';
-import { LINKING_CONFIG, WEB_LINK_PREFIXES } from './linkingConfig';
+import { LINKING_CONFIG, WEB_LINK_PREFIXES, routeForLink } from './linkingConfig';
 import { ACCOUNT_ROUTES, ROUTE_INTENT, TAB_INTENT } from './guestRoutes';
 import { ACCOUNT_TABS, clearPendingAuthIntent, justSignedOut, noteSignedOut, requireAuth, setPendingAuthIntent, takePendingAuthIntent } from '../lib/authGate';
 import { auth } from '../config/firebase';
@@ -855,6 +855,20 @@ export default function AppNavigator() {
         return;
       }
 
+      // Navigate in-app when the link maps to a screen this stack has: handing
+      // our own link to the OS and waiting for it to come back was unreliable on
+      // Android (tester feedback 2026-12-02). Anything else still goes through the OS.
+      const route = routeForLink(url);
+      const routeNames: string[] = (navigationRef.isReady() ? (navigationRef.getRootState() as any)?.routeNames : null) || [];
+      if (route && routeNames.includes(route.name)) {
+        try {
+          // @ts-ignore: names come from LINKING_CONFIG, checked against the stack above
+          navigationRef.navigate(route.name, route.params);
+          return;
+        } catch (e) {
+          console.warn('Failed to route notification URL', e);
+        }
+      }
       try {
         ExpoLinking.openURL(url);
       } catch (e) {
@@ -862,7 +876,7 @@ export default function AppNavigator() {
       }
     });
     return unsubscribe;
-  }, []);
+  }, [navigationRef]);
 
   useEffect(() => {
     checkVerificationStatus();
