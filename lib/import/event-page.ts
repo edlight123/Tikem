@@ -7,6 +7,7 @@
  */
 
 import { capHtml, ldJsonBlocks, metaContent, stripTagsLinear } from '@/lib/html-scan'
+import { decodeEntities } from '@/lib/text/entities'
 
 export interface ImportedEvent {
   /** Stable within the page: the event's own URL or id. */
@@ -28,14 +29,9 @@ export interface ImportedEvent {
   currency: string | null
 }
 
+// Tags off, then every HTML entity decoded (numeric, hex and named).
 const strip = (s: unknown) =>
-  stripTagsLinear(String(s ?? ''), ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#39;|&#x27;|&apos;|&rsquo;/g, '’')
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
+  decodeEntities(stripTagsLinear(String(s ?? ''), ' '))
     .replace(/\s+/g, ' ')
     .trim()
 

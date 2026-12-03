@@ -9,6 +9,7 @@ import { isUnlisted } from '@/lib/events/visibility'
 import { parseOccasion } from '@/lib/occasions'
 import { cleanEventLanguages } from '@/lib/event-languages'
 import { venueDetailsForReader } from '@/lib/events/venue-details'
+import { decodeEntities, decodeEventText } from '@/lib/text/entities'
 import { cache } from 'react'
 import { adminDb } from '@/lib/firebase/admin'
 import { normalizeCountryCode } from '@/lib/payment-provider'
@@ -216,10 +217,11 @@ async function getEventByIdUncached(eventId: string): Promise<Event | null> {
       return {
         id: eventDoc.id,
         organizer_id: data?.organizer_id,
-        title: data?.title,
-        description: data?.description,
+        // Entities an import left behind ("Ladies&#8217;") read as their characters.
+        title: typeof data?.title === 'string' ? decodeEntities(data.title) : data?.title,
+        description: typeof data?.description === 'string' ? decodeEntities(data.description) : data?.description,
         category: data?.category,
-        venue_name: data?.venue_name,
+        venue_name: typeof data?.venue_name === 'string' ? decodeEntities(data.venue_name) : data?.venue_name,
         country,
         city: data?.city,
         commune: data?.commune,
@@ -579,7 +581,8 @@ export async function getDiscoverEvents(
         .sort((a: Event, b: Event) => new Date(a.start_datetime).getTime() - new Date(b.start_datetime).getTime())
         .slice(0, pageSize)
 
-      return events
+      // Entities an import left behind ("Ladies&#8217;") read as their characters.
+      return events.map((event: Event) => decodeEventText(event as any) as Event)
     } catch (error) {
       console.error('Error fetching discover events:', error)
       return []

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import OccasionLink from '../components/OccasionLink';
 import PosterImage from '../components/PosterImage';
 import { usePosterAlt } from '../lib/usePosterAlt';
+import { decodeEventText } from '../lib/entities';
 import OrgMark from '../components/OrgMark';
 import { 
   View, 
@@ -138,7 +139,9 @@ const toDateOrNull = (v: any) => (v?.toDate ? v.toDate() : v ? new Date(v) : nul
  * event document: Dates for the datetimes, and `users` from the organizer's
  * profile when we have it (else whatever was already shown, else blanks).
  */
-function normalizeEvent(data: any, profile: any | null, previousUsers?: any) {
+function normalizeEvent(raw: any, profile: any | null, previousUsers?: any) {
+  // Entities an import left behind ("Ladies&#8217;") read as their characters.
+  const data = decodeEventText(raw || {});
   return {
     ...data,
     start_datetime: toDateOrNull(data.start_datetime),
