@@ -76,6 +76,8 @@ import {
   // Pay-at-the-door tiers never ride in a card cart.
   doorTierInPaidOrderRefusal,
 } from '@/lib/tickets/purchasable'
+import { tierSalesEnd } from '@/lib/tickets/tierSalesEnd'
+import { isDoorTier } from '@/lib/tickets/pay-at-door'
 import {
   ADD_ON_LINES_METADATA_KEY,
   addOnFaceCents as addOnLinesFaceCents,
@@ -362,7 +364,8 @@ export async function POST(request: Request) {
     /** The same on-sale + inventory rules for every line, single-tier or not. */
     const tierSaleRefusal = (tier: any, lineQuantity: number, named: boolean): string | null => {
       const salesStart = tier.sales_start ? new Date(tier.sales_start) : null
-      const salesEnd = tier.sales_end ? new Date(tier.sales_end) : null
+      // No end of its own: the tier sells until the EVENT ends (lib/tickets/tierSalesEnd).
+      const salesEnd = tierSalesEnd(tier, { start: event.start_datetime, end: event.end_datetime })
       if (tier.is_active === false) return 'This ticket tier is not available.'
       const limitRefusal = tierOrderLimitRefusal(tier, lineQuantity)
       if (limitRefusal) return limitRefusal.error
@@ -371,7 +374,7 @@ export async function POST(request: Request) {
       if (salesStart && !Number.isNaN(salesStart.getTime()) && salesStart > now) {
         return 'Ticket sales for this tier have not started yet.'
       }
-      if (salesEnd && !Number.isNaN(salesEnd.getTime()) && salesEnd < now) {
+      if (salesEnd && salesEnd < now) {
         return 'Ticket sales for this tier have ended.'
       }
       const sold = Number(tier.sold_quantity || 0)

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { tierSalesEnded } from '../lib/tierSalesEnd';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -288,7 +289,8 @@ export default function TieredTicketSelector({
     if (tier.sales_start && new Date(tier.sales_start) > now) {
       return false;
     }
-    if (tier.sales_end && new Date(tier.sales_end) < now) {
+    // No end of its own: on sale until the event ends (lib/tierSalesEnd).
+    if (tierSalesEnded(tier, { start: eventStart, end: eventEnd }, now)) {
       return false;
     }
     
@@ -580,7 +582,7 @@ export default function TieredTicketSelector({
                 // label explains why instead of the generic sold-out copy.
                 const now = new Date();
                 const notYetOnSale = !!tier.sales_start && new Date(tier.sales_start) > now;
-                const salesEnded = !!tier.sales_end && new Date(tier.sales_end) < now;
+                const salesEnded = tierSalesEnded(tier, { start: eventStart, end: eventEnd }, now);
                 const isSoldOut = !freeClaimClosed && !notYetOnSale && !salesEnded && !tier.unlimited && !isAvailable;
                 // One quiet note per row, same precedence as before, except a
                 // plentiful tier (unlimited, or stock above the per-order cap)

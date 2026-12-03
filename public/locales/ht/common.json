@@ -1671,7 +1671,8 @@
       "bullets": "Lis ak pwen",
       "numbers": "Lis nimewote",
       "toolbar": "Fòma tèks la"
-    }
+    },
+    "salesEndHint": "Si w kite l vid, vant lan fini lè evènman an fini."
   },
   "promoter": {
     "portal_eyebrow": "Pòtay pwomotè",

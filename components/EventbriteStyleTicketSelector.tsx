@@ -10,6 +10,7 @@ import { ticketScarcity, scarcityCopy, isUrgent } from '@/lib/ticketScarcity'
 import QtyStepper from '@/components/QtyStepper'
 import AddOnsPicker, { selectedAddOnsFrom, type SelectedAddOn } from '@/components/AddOnsPicker'
 import { addOnAvailability, eventAddOns } from '@/lib/addons/addOns'
+import { tierSalesEnd, tierSalesEnded } from '@/lib/tickets/tierSalesEnd'
 
 interface TicketTier {
   id: string
@@ -161,7 +162,8 @@ export default function EventbriteStyleTicketSelector({
       return false
     }
     
-    if (tier.sales_end && new Date(tier.sales_end) < now) {
+    // No end of its own: on sale until the event ends (lib/tickets/tierSalesEnd).
+    if (tierSalesEnded(tier, { start: eventStartsAt, end: eventEndsAt }, now)) {
       return false
     }
     
@@ -377,7 +379,7 @@ export default function EventbriteStyleTicketSelector({
                 text:
                   tier.sales_start && new Date(tier.sales_start) > new Date()
                     ? `${t('events.sales_start')} ${new Date(tier.sales_start).toLocaleDateString()}`
-                    : `${t('events.sales_ended')} ${new Date(tier.sales_end!).toLocaleDateString()}`,
+                    : `${t('events.sales_ended')} ${(tierSalesEnd(tier, { start: eventStartsAt, end: eventEndsAt }) ?? new Date()).toLocaleDateString()}`,
                 tone: 'warn',
               })
             } else {

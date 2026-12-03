@@ -2916,6 +2916,7 @@ export default {
       salePeriod: 'Définir une période de vente',
       salesStart: 'Début des ventes',
       salesEnd: 'Fin des ventes',
+      salesEndHint: "Si vide, la vente se termine à la fin de l’événement.",
       saleEndBeforeStart: 'La fin des ventes doit être après le début',
       // Période de validité du billet (distincte de la période de vente).
       validityPeriod: 'Définir une période de validité',

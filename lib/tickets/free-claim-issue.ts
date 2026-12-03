@@ -36,6 +36,7 @@ import { sendTicketConfirmation } from '@/lib/tickets/confirmation'
 import type { CheckoutIdentity } from '@/lib/guest/checkout'
 import { attachTicketsToGuestOrder } from '@/lib/guest/identity'
 import { tierOrderLimitRefusal, type TierLine } from '@/lib/tickets/purchasable'
+import { tierSalesEnd } from '@/lib/tickets/tierSalesEnd'
 import {
   FREE_CLAIM_LOCK_IN_FLIGHT_MS,
   GUEST_ALREADY_CLAIMED_MESSAGE,
@@ -105,14 +106,16 @@ export interface FreeClaimOptions {
  */
 function tierIsOnSale(
   tier: any,
-  now: Date
+  now: Date,
+  event?: any
 ): { ok: true } | { ok: false; reason: string; code: string } {
   if (tier?.is_active === false) {
     return { ok: false, reason: 'This ticket tier is not available.', code: 'tier_inactive' }
   }
 
   const salesStart = tier?.sales_start ? new Date(tier.sales_start) : null
-  const salesEnd = tier?.sales_end ? new Date(tier.sales_end) : null
+  // No end of its own: the tier is free to claim until the EVENT ends (lib/tickets/tierSalesEnd).
+  const salesEnd = tierSalesEnd(tier, { start: event?.start_datetime, end: event?.end_datetime })
 
   if (salesStart && !Number.isNaN(salesStart.getTime()) && salesStart > now) {
     return {
@@ -121,7 +124,7 @@ function tierIsOnSale(
       code: 'tier_not_started',
     }
   }
-  if (salesEnd && !Number.isNaN(salesEnd.getTime()) && salesEnd < now) {
+  if (salesEnd && salesEnd < now) {
     return { ok: false, reason: 'Ticket sales for this tier have ended.', code: 'tier_sales_ended' }
   }
 
@@ -227,7 +230,7 @@ export async function issueFreeClaim(
             )
           : fail('This ticket tier is not free', 'tier_not_free', 400)
       }
-      const onSale = tierIsOnSale(tier, now)
+      const onSale = tierIsOnSale(tier, now, event)
       if (!onSale.ok) {
         return fail(onSale.reason, onSale.code, 400)
       }
@@ -251,7 +254,7 @@ export async function issueFreeClaim(
         ? fail('This promo code does not make these tickets free.', 'promo_not_free', 400)
         : fail('This ticket tier is not free', 'tier_not_free', 400)
     }
-    const onSale = tierIsOnSale(tier, new Date())
+    const onSale = tierIsOnSale(tier, new Date(), event)
     if (!onSale.ok) {
       return fail(onSale.reason, onSale.code, 400)
     }
@@ -278,9 +281,9 @@ export async function issueFreeClaim(
         ? fail('Select a ticket type to use this promo code.', 'promo_requires_tier', 400)
         : fail('This is not a free event', 'event_not_free', 400)
     }
-    const onSaleFree = freeTiers.find((t: any) => tierIsOnSale(t, new Date()).ok)
+    const onSaleFree = freeTiers.find((t: any) => tierIsOnSale(t, new Date(), event).ok)
     if (!onSaleFree) {
-      const reason = tierIsOnSale(freeTiers[0], new Date())
+      const reason = tierIsOnSale(freeTiers[0], new Date(), event)
       return reason.ok
         ? fail('No tickets available', 'no_tickets_available', 400)
         : fail(reason.reason, reason.code, 400)

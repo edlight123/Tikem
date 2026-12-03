@@ -3383,6 +3383,11 @@ export default function CreateEventFlowRefactored() {
                           )}
                         </>
                       )}
+                      {/* The default, said out loud (lib/tierSalesEnd): with no
+                          sales end the ticket sells until the event ends. */}
+                      <Text style={[styles.settingHint, { marginTop: 6 }]}>
+                        {t('organizerCreateEventFlow.canvas.salesEndHint')}
+                      </Text>
 
                       {/* Validity period — optional per-tier entry-admission window
                           (distinct from the sale window; teal on-state) */}

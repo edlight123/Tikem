@@ -2884,6 +2884,7 @@ export default {
       salePeriod: 'Mete yon peryòd vant',
       salesStart: 'Vant kòmanse',
       salesEnd: 'Vant fini',
+      salesEndHint: 'Si w kite l vid, vant lan fini lè evènman an fini.',
       saleEndBeforeStart: 'Fen vant lan dwe apre kòmansman an',
       // Peryòd validite tikè a (diferan de peryòd vant lan pi wo a).
       validityPeriod: 'Mete yon peryòd validite',

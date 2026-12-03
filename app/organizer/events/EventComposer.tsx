@@ -3605,6 +3605,10 @@ export default function EventComposer({
                                 aria-label={`Ticket type ${i + 1} sales end`}
                                 className={field}
                               />
+                              {/* The default, said out loud (lib/tickets/tierSalesEnd). */}
+                              <span className="mt-1 block text-caption text-fg-muted">
+                                {t('composer.salesEndHint', { defaultValue: 'If empty, sales close when the event ends.' })}
+                              </span>
                             </label>
                           </div>
                           {saleWindowInvalid(tier) && (

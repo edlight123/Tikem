@@ -1671,7 +1671,8 @@
       "bullets": "Bulleted list",
       "numbers": "Numbered list",
       "toolbar": "Text formatting"
-    }
+    },
+    "salesEndHint": "If empty, sales close when the event ends."
   },
   "promoter": {
     "portal_eyebrow": "Promoter portal",

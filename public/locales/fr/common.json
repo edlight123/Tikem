@@ -1671,7 +1671,8 @@
       "bullets": "Liste à puces",
       "numbers": "Liste numérotée",
       "toolbar": "Mise en forme du texte"
-    }
+    },
+    "salesEndHint": "Si vide, la vente se termine à la fin de l’événement."
   },
   "promoter": {
     "portal_eyebrow": "Portail promoteur",
