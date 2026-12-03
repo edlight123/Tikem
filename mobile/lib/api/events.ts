@@ -40,7 +40,6 @@ import {
   resolveOrphan,
   type ExistingTier,
 } from '../tierReconcile';
-import { isPubliclyListed } from '../eventVisibility';
 import { normalizeQuestions, type RegistrationQuestion } from '../registrationQuestions';
 
 /** The lowest door price on a pay-at-the-door event, for cards (null otherwise). */

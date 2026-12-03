@@ -22,7 +22,7 @@ interface TicketNamesFormProps {
 }
 
 const inputClass =
-  'w-full rounded-xl bg-white/[0.06] px-4 py-3 text-[16px] text-white placeholder-white/35 focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50'
+  'w-full rounded bg-surface px-4 py-3 text-body text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50'
 
 /**
  * A first and last name for every ticket of a multi-ticket order, so the door
@@ -44,7 +44,7 @@ export default function TicketNamesForm({ slots, buyerName, initial, onSubmit, o
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <p className="text-sm text-white/65">
+      <p className="text-sm text-fg-muted">
         {t('ticketNames.subtitle', { defaultValue: 'Who is each ticket for? The names show on the guest list at the door.' })}
       </p>
       {slots.map((slot, i) => {
@@ -52,9 +52,9 @@ export default function TicketNamesForm({ slots, buyerName, initial, onSubmit, o
         const bad = tried && !isFullName(names[i])
         return (
           <div key={i}>
-            <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-white/85">
+            <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-fg-soft">
               {t('ticketNames.label', { n: i + 1, defaultValue: 'Ticket {{n}}' })}
-              {slot.tierName ? <span className="font-normal text-white/50"> · {slot.tierName}</span> : null}
+              {slot.tierName ? <span className="font-normal text-fg-subtle"> · {slot.tierName}</span> : null}
             </label>
             <input
               id={id}
@@ -68,7 +68,7 @@ export default function TicketNamesForm({ slots, buyerName, initial, onSubmit, o
               aria-describedby={bad ? `${id}-err` : undefined}
             />
             {bad && (
-              <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-red-600">
+              <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-danger">
                 {t('ticketNames.required', { defaultValue: 'Add a first and last name.' })}
               </p>
             )}
@@ -85,7 +85,7 @@ export default function TicketNamesForm({ slots, buyerName, initial, onSubmit, o
         <button
           type="button"
           onClick={onCancel}
-          className="h-12 w-full rounded bg-white/[0.07] px-4 font-medium text-white hover:bg-white/[0.12]"
+          className="h-12 w-full rounded bg-surface px-4 font-medium text-fg hover:bg-surface-high"
         >
           {t('ticketNames.back', { defaultValue: 'Back' })}
         </button>

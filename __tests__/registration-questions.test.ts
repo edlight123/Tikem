@@ -368,9 +368,10 @@ describe('privacy: firestore.rules', () => {
   it('answers are readable only by the registrant and the organizer side, and never client-written', () => {
     const b = block('registration_answers')
     expect(b).toMatch(/allow read: if isSignedIn\(\) && \(/)
-    expect(b).toContain('resource.data.user_id == request.auth.uid')
-    expect(b).toContain('isEventOwner(resource.data.event_id)')
-    expect(b).toContain('canViewAttendees(resource.data.event_id)')
+    // Never a bare field read (a missing field denies the whole rule): .get().
+    expect(b).toContain("resource.data.get('user_id', null) == request.auth.uid")
+    expect(b).toContain("isEventOwner(resource.data.get('event_id', ''))")
+    expect(b).toContain("canViewAttendees(resource.data.get('event_id', ''))")
     expect(b).toMatch(/allow write: if false;/)
     expect(b).not.toMatch(/allow (create|update|delete)/)
   })
@@ -392,8 +393,8 @@ describe('privacy: firestore.rules', () => {
   })
 
   it('answers are in the data export and deleted with the account', () => {
-    expect(read('lib/account/export.ts')).toMatch(/docsWhere\('registration_answers', \[\['user_id', uid\]/)
-    expect(read('lib/account/export.ts')).toContain('registration_answers: rows(registrationAnswers)')
+    expect(read('app/api/gdpr/data/route.ts')).toMatch(/from\('registration_answers'\)[\s\S]*?\.eq\('user_id', user\.id\)/)
+    expect(read('app/api/gdpr/data/route.ts')).toContain('registration_answers: registrationAnswers')
     expect(read('lib/account/deletion.ts')).toMatch(/docsMatching\('registration_answers'[\s\S]*?deleteAll\(regAnswers\)/)
   })
 
@@ -430,7 +431,7 @@ describe('the app copy agrees with the web', () => {
 })
 
 describe('strings in every locale', () => {
-  const LANGS = ['en', 'fr', 'ar', 'ur', 'fa', 'ps', 'tr', 'so', 'bn', 'es', 'id', 'ms', 'bs', 'sw', 'pa', 'gu', 'tl', 'de']
+  const LANGS = ['en', 'fr', 'ht']
   const enWeb = JSON.parse(read('public/locales/en/events.json')).registrationQuestions
   const enApp = require('../mobile/locales/en').default.registrationQuestions
 

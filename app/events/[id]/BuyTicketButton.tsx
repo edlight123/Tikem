@@ -99,6 +99,8 @@ interface BuyTicketButtonProps {
   plusOnesAllowed?: number
   /** The organizer's choice: a name on every ticket (default) or one per order. */
   namePerTicket?: boolean
+  /** The signed-in buyer's own name: prefills the first ticket's name. */
+  accountName?: string | null
   /** Family registration (lib/events/family): people one registration covers, 0 when off. */
   familyMax?: number
   /**
@@ -126,7 +128,7 @@ interface BuyTicketButtonProps {
   registrationQuestions?: unknown
 }
 
-export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, namePerTicket = true, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null, registrationQuestions: registrationQuestionsRaw }: BuyTicketButtonProps) {
+export default function BuyTicketButton({ eventId, userId, isFree, accountName = null, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, namePerTicket = true, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null, registrationQuestions: registrationQuestionsRaw }: BuyTicketButtonProps) {
   const { t } = useTranslation('common')
   const { t: tq } = useTranslation('events')
   const router = useRouter()
@@ -1014,6 +1016,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
             ...guestBody,
             ...accessBody,
             ...registrationBody(),
+            ...holderNamesBody(ticketSlotsFor(selectedTiers, quantity)),
           }),
         })
 
@@ -1109,6 +1112,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
             ...guestBody,
             ...accessBody,
             ...registrationBody(),
+            ...holderNamesBody(ticketSlotsFor(selectedTiers, quantity)),
           }),
         })
 

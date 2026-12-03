@@ -10,7 +10,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { useI18n } from '../contexts/I18nContext';
 import { colors as T, radius, spacing, font } from '../theme/tokens';
-import { isFullName } from './FullNameSheet';
+
+/** At least two words, each with a letter in it ("Amina Diallo", "J. Smith"; not "Amina"). Mirrors lib/guest/full-name-rules. */
+export function isFullName(raw: unknown): boolean {
+  const parts = String(raw ?? '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  return parts.length >= 2 && parts.every((p) => /\p{L}/u.test(p));
+}
+
 
 export const HOLDER_NAME_MAX = 80;
 

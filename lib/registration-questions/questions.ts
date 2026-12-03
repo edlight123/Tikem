@@ -279,7 +279,9 @@ export function presetQuestions(key: PresetKey, copy: PresetCopy = PRESET_COPY_E
           required: false,
           scope: 'attendee',
           sensitive: true,
-          show_at_door: true,
+          // Not shown at the door by default: door staff (Tikèm's door crew
+          // included) never see health details unless the organizer opts in.
+          show_at_door: false,
         },
       ]
   }
@@ -519,4 +521,18 @@ export function readStoredAnswers(raw: unknown): StoredAnswer[] {
     })
   }
   return out
+}
+
+/**
+ * The registration answers a door check-in may show. Only answers the organizer
+ * marked "show at the door"; health answers (sensitive) only to a caller who
+ * may see the attendee list (owner, org admin/manager, platform admin, a staff
+ * seat granted viewAttendees). Plain door staff and Tikèm's door crew never get
+ * them, even when the organizer ticked "show at the door".
+ */
+export function doorVisibleAnswers<T extends { show_at_door?: boolean; sensitive?: boolean }>(
+  answers: T[] | null | undefined,
+  canViewAttendees: boolean
+): T[] {
+  return (answers || []).filter((a) => a.show_at_door === true && (a.sensitive !== true || canViewAttendees === true))
 }

@@ -190,7 +190,7 @@ export default function FreeTicketModal({
   const tierNameOf = (id: string) =>
     String(((event as any)?.ticket_tiers || []).find((x: any) => String(x?.id) === id)?.name || '');
   const ticketSlots = ticketSlotsFor(
-    selections && selections.length > 1 ? selections : tierId ? [{ tierId, quantity: claimQuantity, tierName }] : null,
+    tierId ? [{ tierId, quantity: claimQuantity, tierName }] : null,
     claimQuantity,
     tierNameOf
   );

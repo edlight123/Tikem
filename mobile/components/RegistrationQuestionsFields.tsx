@@ -217,7 +217,7 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     inputLong: { minHeight: 88, textAlignVertical: 'top' },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surface },
+    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.chip, backgroundColor: colors.surface },
     chipOn: { backgroundColor: colors.primary },
     chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
     chipTextOn: { color: '#FFFFFF' },

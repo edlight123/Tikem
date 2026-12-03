@@ -35,6 +35,8 @@ import { guestRecipientFromOrder } from '@/lib/guest/checkout'
 import { attachTicketsToGuestOrder, isGuestId } from '@/lib/guest/identity'
 import { refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import { validateStoredOrderLines } from '@/lib/tickets/purchasable'
+import { loadHolderNamesByIndex } from '@/lib/checkout/orderExtras'
+import { attachPendingAnswers } from '@/lib/registration-questions/server'
 import {
   freeLinesLimitRefusal,
   recordFreeClaimTickets,
@@ -671,6 +673,15 @@ export async function fulfillPaidOrder(params: {
   // already written and adopts them instead of issuing a second set.
   let ticketIndex = 0
 
+  // The name on each ticket (lib/checkout/orderExtras), staged by the initiate
+  // route. Resolved per index before any write, so a retried fulfillment names
+  // the same tickets the same way. Absent or unreadable = the buyer's name.
+  const holderNameByIndex = await loadHolderNamesByIndex(
+    pendingTx.holder_names_pending_id,
+    String(pendingTx.event_id),
+    issuedSelections.flatMap((s: any) => Array.from({ length: s.quantity || 0 }, () => String(s.tierId || '')))
+  )
+
   for (const selection of issuedSelections) {
     const selectionQty = selection.quantity || 0
     for (let i = 0; i < selectionQty; i++) {
@@ -698,6 +709,8 @@ export async function fulfillPaidOrder(params: {
         event_id: pendingTx.event_id,
         attendee_id: pendingTx.user_id,
         attendee_name: attendee?.full_name || attendee?.email || 'Guest',
+        // The person this ticket is for, when the buyer named it (lib/tickets/holder-names).
+        ...(holderNameByIndex[thisIndex] ? { holder_name: holderNameByIndex[thisIndex] } : {}),
         price_paid: organizerUnitPrice,
         // WHO paid the platform fee, stamped from the PAYMENT (see feeIncidence),
         // with its server-only proof (see buyerFeeChargedMinor).
@@ -826,6 +839,20 @@ export async function fulfillPaidOrder(params: {
         }
       }
     }
+  }
+
+  // Registration answers (lib/registration-questions): staged by the initiate
+  // route before the buyer left for the gateway, written on the tickets here.
+  // Idempotent (one doc per ticket id), so a re-run rewrites the same docs; a
+  // failure never blocks the issued tickets.
+  if (createdTickets.length > 0 && pendingTx.registration_answers_pending_id) {
+    await attachPendingAnswers({
+      pendingId: String(pendingTx.registration_answers_pending_id),
+      eventId: String(pendingTx.event_id),
+      organizerId: String(eventDetails?.organizer_id || ''),
+      userId: String(pendingTx.user_id || ''),
+      ticketIds: createdTickets.map((t: any) => String(t.id)),
+    }).catch((err: any) => console.error(`${logPrefix} registration answers not attached`, err?.message || err))
   }
 
   // Record which tickets the free claim issued, so the claim can be shown void later

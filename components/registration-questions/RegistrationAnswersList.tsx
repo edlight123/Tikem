@@ -21,8 +21,8 @@ export default function RegistrationAnswersList({
     yes: t('registrationQuestions.yes', { defaultValue: 'Yes' }),
     no: t('registrationQuestions.no', { defaultValue: 'No' }),
   }
-  const muted = tone === 'dark' ? 'text-white/60' : 'text-ink-3'
-  const strong = tone === 'dark' ? 'text-white' : 'text-ink'
+  const muted = tone === 'dark' ? 'text-fg-muted' : 'text-ink-3'
+  const strong = tone === 'dark' ? 'text-fg' : 'text-ink'
   if (answers.length === 0) {
     return <p className={`text-sm ${muted}`}>{t('registrationQuestions.noAnswers', { defaultValue: 'No answers.' })}</p>
   }

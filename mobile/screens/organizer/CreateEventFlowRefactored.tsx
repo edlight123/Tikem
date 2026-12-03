@@ -3962,7 +3962,7 @@ export default function CreateEventFlowRefactored() {
                     <RegistrationQuestionsEditor
                       value={eventDraft.registration_questions}
                       onChange={(registration_questions) => updateDraft({ registration_questions })}
-                      hasRegistrations={soldCurrencyRef.current !== null}
+                      hasRegistrations={isEditMode}
                     />
                   </View>
 

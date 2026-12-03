@@ -215,16 +215,16 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
       header: te('registrationQuestions.column', { defaultValue: 'Answers' }),
       render: (t: Ticket) => {
         const list = t.registration_answers || []
-        if (list.length === 0) return <span className="text-sm text-white/40">{EMPTY_VALUE}</span>
+        if (list.length === 0) return <span className="text-sm text-fg-subtle">{EMPTY_VALUE}</span>
         return (
           <div className="max-w-[260px] space-y-0.5">
             {list.slice(0, 2).map((a, i) => (
-              <p key={i} className="truncate text-xs text-white/70">
-                <span className="text-white/45">{a.label}: </span>
+              <p key={i} className="truncate text-xs text-fg-muted">
+                <span className="text-fg-subtle">{a.label}: </span>
                 {a.sensitive ? '•••' : formatAnswerValue(a, yesNo)}
               </p>
             ))}
-            {list.length > 2 && <p className="text-xs text-white/45">+{list.length - 2}</p>}
+            {list.length > 2 && <p className="text-xs text-fg-subtle">+{list.length - 2}</p>}
           </div>
         )
       },
@@ -428,7 +428,7 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
         {selectedTicket && <AttendeeDetail ticket={selectedTicket} />}
         {selectedTicket && (selectedTicket.registration_answers || []).length > 0 && (
           <section className="px-6 pb-6">
-            <p className="label-mono uppercase mb-3 text-white/70">
+            <p className="label-mono uppercase mb-3 text-fg-muted">
               {te('registrationQuestions.answersTitle', { defaultValue: 'Registration answers' })}
             </p>
             <RegistrationAnswersList answers={selectedTicket.registration_answers || []} />

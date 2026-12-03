@@ -79,11 +79,18 @@ jest.mock('@/lib/promo-codes', () => ({
 }))
 jest.mock('@/lib/promoters', () => ({ resolvePromoterCode: jest.fn(async () => null) }))
 jest.mock('@/lib/tracking-links', () => ({ resolveOrderAttribution: jest.fn(async () => null) }))
-jest.mock('@/lib/payment-provider', () => ({ getPaymentProviderForEventCountry: jest.fn(() => 'stripe') }))
+jest.mock('@/lib/payment-provider', () => ({
+  ...jest.requireActual('@/lib/payment-provider'),
+  getPaymentProviderForEventCountry: jest.fn(() => 'stripe'),
+}))
 jest.mock('@/lib/admin/platform-settings', () => ({
   getPlatformSettings: jest.fn(async () => require('@/types/platform-settings').DEFAULT_PLATFORM_SETTINGS),
 }))
-jest.mock('@/lib/firestore/payout-profiles', () => ({ getPayoutProfile: jest.fn(async () => null) }))
+jest.mock('@/lib/firestore/payout-profiles', () => ({ getPayoutProfile: jest.fn(async () => ({ stripeAccountId: 'acct_test' })) }))
+jest.mock('@/lib/checkout/destination-readiness', () => ({
+  ...jest.requireActual('@/lib/checkout/destination-readiness'),
+  checkDestinationReadiness: jest.fn(async () => ({ ok: true })),
+}))
 jest.mock('@/lib/events/payout-health-notice', () => ({ flagOrganizerCardCheckoutBlocked: jest.fn(async () => undefined) }))
 jest.mock('@/lib/events/access-guard', () => ({ hasEventAccess: jest.fn(async () => true) }))
 jest.mock('@/lib/guest/checkout', () => ({

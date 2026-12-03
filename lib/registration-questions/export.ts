@@ -15,9 +15,12 @@ import {
   type StoredAnswer,
 } from '@/lib/registration-questions/questions'
 
-export const YES_NO: Record<'en' | 'fr', { yes: string; no: string }> = {
+export type AnswerExportLang = 'en' | 'fr' | 'ht'
+
+export const YES_NO: Record<AnswerExportLang, { yes: string; no: string }> = {
   en: { yes: 'Yes', no: 'No' },
   fr: { yes: 'Oui', no: 'Non' },
+  ht: { yes: 'Wi', no: 'Non' },
 }
 
 /** Column key of the i-th answer column (export keys must not collide with the fixed ones). */
@@ -27,7 +30,7 @@ export const answerCellKey = (i: number) => `rq_${i}`
 export function buildAnswerExport(
   questions: ReturnType<typeof eventQuestions>,
   answers: Map<string, StoredAnswer[]>,
-  lang: 'en' | 'fr'
+  lang: AnswerExportLang
 ): { columns: ExportColumn[]; cellsFor: (ticketId: string) => Record<string, string>; cols: AnswerColumn[] } {
   const cols = answerColumns(questions, Array.from(answers.values()))
   const columns: ExportColumn[] = cols.map((c, i) => ({ key: answerCellKey(i), header: c.label, width: 24 }))
@@ -47,7 +50,7 @@ export function buildAnswerExport(
 }
 
 /** Loads the event's answers and builds the export columns. Never fails the export. */
-export async function registrationAnswerExport(event: Record<string, any>, eventId: string, lang: 'en' | 'fr') {
+export async function registrationAnswerExport(event: Record<string, any>, eventId: string, lang: AnswerExportLang) {
   let answers = new Map<string, StoredAnswer[]>()
   try {
     answers = await loadAnswersForEvent(eventId)
@@ -58,7 +61,7 @@ export async function registrationAnswerExport(event: Record<string, any>, event
 }
 
 /** "Label: answer" lines for the door sheet (at most `max`, each one line). */
-export function doorSheetLines(list: StoredAnswer[] | undefined, lang: 'en' | 'fr', max = 3): string[] {
+export function doorSheetLines(list: StoredAnswer[] | undefined, lang: AnswerExportLang, max = 3): string[] {
   const yesNo = YES_NO[lang]
   return (list || []).slice(0, max).map((a) => `${a.label}: ${formatAnswerValue(a, yesNo)}`)
 }

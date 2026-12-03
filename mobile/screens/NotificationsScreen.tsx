@@ -427,8 +427,8 @@ export default function NotificationsScreen() {
       const threadId = (notification.metadata as any)?.messageId;
       if (typeof threadId === 'string' && threadId) return { screen: 'MessageThread', params: { threadId } };
     }
-    // "X joined Tikèm from your invite" opens their profile.
-    if ((notification.type as string) === 'invite_joined') {
+    // "X joined Tikèm from your invite" / "X started following you" opens their profile.
+    if ((notification.type as string) === 'invite_joined' || (notification.type as string) === 'new_follower') {
       const actorId = (notification.metadata as any)?.actorId;
       if (typeof actorId === 'string' && actorId) return { screen: 'OrganizerProfile', params: { organizerId: actorId, view: 'person' } };
     }

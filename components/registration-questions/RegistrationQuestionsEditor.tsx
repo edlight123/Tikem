@@ -30,11 +30,11 @@ import {
 } from '@/lib/registration-questions/questions'
 
 const inputCls =
-  'w-full rounded-lg bg-white/[0.06] px-3 py-2.5 text-sm text-white placeholder:text-white/35 outline-none focus:bg-white/[0.1]'
-const labelCls = 'mb-1.5 block text-xs font-medium text-white/60'
+  'w-full rounded bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-fg-faint outline-none focus:bg-surface-raised'
+const labelCls = 'mb-1.5 block text-xs font-medium text-fg-muted'
 const chipCls = (on: boolean) =>
-  `rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-    on ? 'bg-emerald text-paper' : 'bg-white/[0.07] text-white/70 hover:bg-white/[0.12]'
+  `rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+    on ? 'bg-emerald text-paper' : 'bg-surface text-fg-muted hover:bg-surface-high'
   }`
 
 export function usePresetCopy(): PresetCopy {
@@ -132,12 +132,12 @@ export default function RegistrationQuestionsEditor({
   return (
     <div className="space-y-3">
       {value.length === 0 && (
-        <p className="text-sm text-white/55">
+        <p className="text-sm text-fg-subtle">
           {t('registrationQuestions.empty', { defaultValue: 'No questions yet. People register with just their name and email.' })}
         </p>
       )}
       {hasRegistrations && value.length > 0 && (
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-fg-subtle">
           {t('registrationQuestions.afterSalesNote', {
             defaultValue: 'Changes apply to new registrations. Answers already given keep their original question.',
           })}
@@ -148,7 +148,7 @@ export default function RegistrationQuestionsEditor({
         const open = openId === q.id
         const problem = questionProblem(q)
         return (
-          <div key={q.id} className="rounded-xl bg-white/[0.04]">
+          <div key={q.id} className="rounded bg-surface-low">
             <button
               type="button"
               onClick={() => {
@@ -159,10 +159,10 @@ export default function RegistrationQuestionsEditor({
               className="flex w-full items-center gap-3 px-3 py-2.5 text-start"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-white">
+                <span className="block truncate text-sm font-semibold text-fg">
                   {q.label || t('registrationQuestions.question', { defaultValue: 'Question' })}
                 </span>
-                <span className="block truncate text-xs text-white/55">
+                <span className="block truncate text-xs text-fg-subtle">
                   {[
                     typeLabel(q.type),
                     q.scope === 'attendee'
@@ -173,10 +173,10 @@ export default function RegistrationQuestionsEditor({
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
-                {problem && <span className="mt-0.5 block text-xs text-amber-600">{problemText(problem)}</span>}
+                {problem && <span className="mt-0.5 block text-xs text-warning">{problemText(problem)}</span>}
               </span>
-              {q.sensitive && <Lock className="h-4 w-4 shrink-0 text-white/50" aria-hidden="true" />}
-              <ChevronDown className={`h-4 w-4 shrink-0 text-white/50 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+              {q.sensitive && <Lock className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />}
+              <ChevronDown className={`h-4 w-4 shrink-0 text-fg-subtle transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
 
             {open && (
@@ -225,13 +225,13 @@ export default function RegistrationQuestionsEditor({
                     {(q.options || []).length > 0 && (
                       <div className="mb-2 flex flex-wrap gap-1.5">
                         {(q.options || []).map((o) => (
-                          <span key={o} className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] py-1 pl-3 pr-1 text-xs font-medium text-white">
+                          <span key={o} className="inline-flex items-center gap-1 rounded bg-surface-raised py-1 pl-3 pr-1 text-xs font-medium text-fg">
                             {o}
                             <button
                               type="button"
                               aria-label={`${t('registrationQuestions.remove', { defaultValue: 'Remove' })} ${o}`}
                               onClick={() => update(q.id, { options: (q.options || []).filter((x) => x !== o) })}
-                              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white/50 hover:bg-white/[0.1] hover:text-white"
+                              className="inline-flex h-5 w-5 items-center justify-center rounded text-fg-subtle hover:bg-surface-raised hover:text-fg"
                             >
                               <X className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -264,7 +264,7 @@ export default function RegistrationQuestionsEditor({
                           update(q.id, { options: [...(q.options || []), v].slice(0, QUESTION_OPTIONS_MAX) })
                           setOptionDraft('')
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-3 text-sm font-medium text-white hover:bg-white/[0.12] disabled:opacity-40"
+                        className="inline-flex shrink-0 items-center gap-1 rounded bg-surface-raised px-3 text-sm font-medium text-fg hover:bg-surface-high disabled:opacity-40"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         {t('registrationQuestions.optionAdd', { defaultValue: 'Add' })}
@@ -301,7 +301,7 @@ export default function RegistrationQuestionsEditor({
                       ['sensitive', t('registrationQuestions.sensitive', { defaultValue: 'Health information' })],
                     ] as const
                   ).map(([field, label]) => (
-                    <label key={field} className="flex items-center gap-2 text-sm text-white/80">
+                    <label key={field} className="flex items-center gap-2 text-sm text-fg-soft">
                       <input
                         type="checkbox"
                         className="h-4 w-4 accent-emerald"
@@ -314,7 +314,7 @@ export default function RegistrationQuestionsEditor({
                 </div>
 
                 {q.sensitive && (
-                  <p className="flex gap-2 rounded-lg bg-white/[0.04] px-3 py-2 text-xs text-white/65">
+                  <p className="flex gap-2 rounded bg-surface-low px-3 py-2 text-xs text-fg-muted">
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {t('registrationQuestions.privacyNote', {
                       defaultValue:
@@ -329,7 +329,7 @@ export default function RegistrationQuestionsEditor({
                     onClick={() => move(index, -1)}
                     disabled={index === 0}
                     aria-label={t('registrationQuestions.moveUp', { defaultValue: 'Move up' })}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-white/70 hover:bg-white/[0.1] disabled:opacity-30"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded bg-surface text-fg-muted hover:bg-surface-raised disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -338,7 +338,7 @@ export default function RegistrationQuestionsEditor({
                     onClick={() => move(index, 1)}
                     disabled={index === value.length - 1}
                     aria-label={t('registrationQuestions.moveDown', { defaultValue: 'Move down' })}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-white/70 hover:bg-white/[0.1] disabled:opacity-30"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded bg-surface text-fg-muted hover:bg-surface-raised disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -346,7 +346,7 @@ export default function RegistrationQuestionsEditor({
                   <button
                     type="button"
                     onClick={() => remove(q.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-red-300 hover:bg-red-500/10"
+                    className="inline-flex items-center gap-1.5 rounded px-3 py-2 text-sm font-medium text-danger-soft hover:bg-danger-strong/10"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                     {t('registrationQuestions.remove', { defaultValue: 'Remove' })}
@@ -363,7 +363,7 @@ export default function RegistrationQuestionsEditor({
           type="button"
           onClick={add}
           disabled={full}
-          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded bg-surface-raised px-3 py-1.5 text-xs font-semibold text-fg hover:bg-surface-high disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           {t('registrationQuestions.add', { defaultValue: 'Add a question' })}
@@ -374,7 +374,7 @@ export default function RegistrationQuestionsEditor({
             type="button"
             onClick={() => addPreset(key)}
             disabled={full}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/75 hover:bg-white/[0.1] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded bg-surface-low px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-surface-raised disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {presetLabel(key)}
@@ -382,7 +382,7 @@ export default function RegistrationQuestionsEditor({
         ))}
       </div>
       {full && (
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-fg-subtle">
           {t('registrationQuestions.limit', { count: MAX_REGISTRATION_QUESTIONS, defaultValue: 'Up to {{count}} questions.' })}
         </p>
       )}

@@ -73,7 +73,6 @@ import { flushActivationQueue, pendingActivations } from '../../lib/physicalTick
 import { Touchable } from '../../components/ui/Touchable';
 import { doorBalance, doorMoney } from '../../lib/payAtDoor';
 import { formatEventClock, formatEventDateTime, type ClockEvent } from '../../lib/eventClock';
-import { intlLocale } from '../../lib/languages';
 
 /** A registration answer shown at the door (check-in response). */
 type DoorAnswer = { label: string; type: QuestionType; value: string | string[]; sensitive?: boolean };

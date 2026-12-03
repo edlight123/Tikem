@@ -44,6 +44,12 @@ export async function GET(request: Request) {
       .eq('user_id', user.id)
       .single()
 
+    // Answers to organizers' registration questions (lib/registration-questions).
+    const { data: registrationAnswers } = await supabase
+      .from('registration_answers')
+      .select('*')
+      .eq('user_id', user.id)
+
     const userData = {
       profile,
       tickets,
@@ -51,6 +57,7 @@ export async function GET(request: Request) {
       favorites,
       reviews,
       preferences,
+      registration_answers: registrationAnswers,
       exportDate: new Date().toISOString(),
       gdprCompliance: {
         rightToAccess: 'Article 15 GDPR',

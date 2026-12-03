@@ -248,7 +248,7 @@ export function CheckInInterface({ event, tickets, onCheckIn }: CheckInInterface
               </div>
             )}
             {scanResult.doorAnswers && scanResult.doorAnswers.length > 0 && (
-              <div className="mt-3 rounded-xl bg-black/20 p-4 text-left">
+              <div className="mt-3 rounded-xl bg-scrim-light p-4 text-left">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider opacity-75">
                   {t('registrationQuestions.doorTitle', { ns: 'events', defaultValue: 'From registration' })}
                 </p>

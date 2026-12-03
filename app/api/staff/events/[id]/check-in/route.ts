@@ -3,6 +3,7 @@ import { authorizeDoorAccess, performDoorCheckIn } from '@/lib/scan/doorService'
 import { normalizeEntryPoint } from '@/lib/scan/doorRules'
 import { orderAddOnsForTicket } from '@/lib/addons/server'
 import { doorAnswersForTicket } from '@/lib/registration-questions/server'
+import { doorVisibleAnswers, type StoredAnswer } from '@/lib/registration-questions/questions'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,10 +50,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         ? await orderAddOnsForTicket(eventId, result.row.id).catch(() => null)
         : null
     // Registration answers the organizer marked "show at the door" (an emergency
-    // contact, medical notes) for this attendee. Best-effort, never the verdict.
+    // contact) for this attendee. Health answers only to a caller with
+    // attendee-list access (doorVisibleAnswers): never to plain door staff or
+    // Tikèm's door crew. Best-effort, never the verdict.
     const doorAnswers =
       result.row && ['CHECKED_IN', 'ALREADY_CHECKED_IN'].includes(result.verdict)
-        ? await doorAnswersForTicket(eventId, result.row.id).catch(() => [])
+        ? doorVisibleAnswers<StoredAnswer>(await doorAnswersForTicket(eventId, result.row.id).catch((): StoredAnswer[] => []), access.canViewAttendees)
         : []
     return NextResponse.json({
       ok: result.verdict === 'CHECKED_IN',

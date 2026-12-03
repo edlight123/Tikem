@@ -18,7 +18,7 @@ import {
 } from '@/lib/registration-questions/questions'
 
 const inputClass =
-  'w-full rounded-xl bg-white/[0.06] px-4 py-3 text-[16px] text-white placeholder-white/35 focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50'
+  'w-full rounded bg-surface px-4 py-3 text-body text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50'
 
 type Draft = Record<string, string | string[]>
 
@@ -104,8 +104,8 @@ export default function RegistrationQuestionsForm({
                 role="radio"
                 aria-checked={str === o.v}
                 onClick={() => set(str === o.v && !q.required ? '' : o.v)}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  str === o.v ? 'bg-emerald text-paper' : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+                className={`rounded px-4 py-2 text-sm font-medium transition-colors ${
+                  str === o.v ? 'bg-emerald text-paper' : 'bg-surface text-fg-soft hover:bg-surface-high'
                 }`}
               >
                 {o.l}
@@ -128,8 +128,8 @@ export default function RegistrationQuestionsForm({
                   role="checkbox"
                   aria-checked={on}
                   onClick={() => set(on ? list.filter((x) => x !== o) : [...list, o])}
-                  className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                    on ? 'bg-emerald text-paper' : 'bg-white/[0.07] text-white/80 hover:bg-white/[0.12]'
+                  className={`rounded px-4 py-2 text-sm font-medium transition-colors ${
+                    on ? 'bg-emerald text-paper' : 'bg-surface text-fg-soft hover:bg-surface-high'
                   }`}
                 >
                   {o}
@@ -157,23 +157,23 @@ export default function RegistrationQuestionsForm({
     }
     return (
       <div key={id}>
-        <label id={`${id}-label`} htmlFor={id} className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-white/85">
-          {q.sensitive && <Lock className="h-3.5 w-3.5 text-white/50" aria-hidden="true" />}
+        <label id={`${id}-label`} htmlFor={id} className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-fg-soft">
+          {q.sensitive && <Lock className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />}
           <span>{q.label}</span>
-          <span className="text-xs font-normal text-white/50">
+          <span className="text-xs font-normal text-fg-subtle">
             {q.required
               ? t('registrationQuestions.requiredMark', { defaultValue: 'Required' })
               : t('registrationQuestions.optional', { defaultValue: 'Optional' })}
           </span>
         </label>
         {q.help && (
-          <p id={`${id}-help`} className="mb-1.5 text-xs text-white/55">
+          <p id={`${id}-help`} className="mb-1.5 text-xs text-fg-subtle">
             {q.help}
           </p>
         )}
         {control}
         {err && (
-          <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-red-300">
+          <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-danger-soft">
             {problemText(q, err)}
           </p>
         )}
@@ -183,14 +183,14 @@ export default function RegistrationQuestionsForm({
 
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
-      <p className="text-sm text-white/65">
+      <p className="text-sm text-fg-muted">
         {t('registrationQuestions.formSubtitle', { defaultValue: 'Only the organizer and their team see your answers.' })}
       </p>
 
       {orderQs.length > 0 && (
         <section className="space-y-4">
           {slots > 0 && (
-            <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            <p className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">
               {t('registrationQuestions.forOrder', { defaultValue: 'Your order' })}
             </p>
           )}
@@ -199,9 +199,9 @@ export default function RegistrationQuestionsForm({
       )}
 
       {Array.from({ length: slots }, (_, i) => (
-        <section key={i} className="space-y-4 rounded-2xl bg-white/[0.035] p-4">
+        <section key={i} className="space-y-4 rounded bg-surface-low p-4">
           {slots > 1 && (
-            <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            <p className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">
               {t('registrationQuestions.attendeeN', { n: i + 1, defaultValue: 'Attendee {{n}}' })}
             </p>
           )}
@@ -228,7 +228,7 @@ export default function RegistrationQuestionsForm({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="h-12 w-full rounded bg-white/[0.07] px-4 font-medium text-white hover:bg-white/[0.12] disabled:opacity-50"
+          className="h-12 w-full rounded bg-surface px-4 font-medium text-fg hover:bg-surface-high disabled:opacity-50"
         >
           {t('registrationQuestions.back', { defaultValue: 'Back' })}
         </button>

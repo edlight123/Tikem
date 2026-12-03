@@ -51,6 +51,7 @@ import {
 import { addOnIncrements, resolveAddOnLines, type AddOnLine } from '@/lib/addons/addOns'
 
 import crypto from 'crypto'
+import { prepareOrderExtras } from '@/lib/checkout/orderExtras'
 
 export const runtime = 'nodejs'
 
@@ -112,6 +113,8 @@ export async function POST(request: Request) {
       accessCode,
       fingerprint,
       addOns: rawAddOns,
+      registrationAnswers: rawRegistrationAnswers,
+      holderNames: rawHolderNames,
     }: {
       eventId: string
       quantity?: unknown
@@ -130,6 +133,10 @@ export async function POST(request: Request) {
       fingerprint?: string | null
       /** Add-ons (lib/addons/addOns.ts) `[{ id, option?, quantity }]`; priced from the STORED event. */
       addOns?: unknown
+      /** Registration answers `{ order, attendees }` (lib/registration-questions), answered before the gateway. */
+      registrationAnswers?: unknown
+      /** A name per ticket `[{ tierId, name }]` (lib/tickets/holder-names). */
+      holderNames?: unknown
     } = await request.json()
 
     // Provider allow-list, enforced HERE (the web/mobile NATCASH_ENABLED flags
@@ -361,6 +368,21 @@ export async function POST(request: Request) {
     // the buyer actually paid, never whatever the event's (editable) setting says later.
     //
     // Both live in lib/moncash/price-order.ts, shared with /api/moncash-button/quote.
+    // Registration answers and the name on each ticket (lib/checkout/orderExtras):
+    // validated against the STORED questions before any money moves, staged
+    // server-side, and written on the tickets by fulfillment.
+    const extras = await prepareOrderExtras({
+      event,
+      eventId: String(eventId),
+      userId: identity.id,
+      buyerEmail: identity.email || null,
+      quantity: totalQuantity,
+      rawRegistrationAnswers,
+      rawHolderNames,
+      logPrefix: '[moncash_button]',
+    })
+    if (!extras.ok) return NextResponse.json(extras.body, { status: extras.status })
+
     const platformSettings = await getPlatformSettings()
     const charge = await priceMonCashCharge({
       event,
@@ -484,6 +506,8 @@ export async function POST(request: Request) {
             add_ons_buyer_fee_original: addOnFeeOriginal,
           }
         : {}),
+      // Staged registration answers and ticket names (lib/checkout/orderExtras).
+      ...extras.fields,
       // The seat hold fulfillment converts into a sale (lib/tickets/seatHolds.ts).
       seat_hold_id: clientHold ? clientHold.id : null,
       seat_hold_expires_at: clientHold ? clientHold.expiresAt : null,

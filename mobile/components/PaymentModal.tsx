@@ -484,8 +484,25 @@ function PaymentForm({
     }
   };
 
+  // The ticket names and registration answers for the Haiti rails (MonCash,
+  // NatCash, Sogepay), checked before the buyer leaves for the gateway and sent
+  // with the order (the server validates and stages them, lib/checkout/orderExtras).
+  // Null when something is missing: the fields show what to fix.
+  const orderExtrasBody = (): Record<string, unknown> | null => {
+    const holderNames = ticketNames.validate();
+    if (!holderNames) return null;
+    const registrationAnswers = regAnswers.questions.length > 0 ? regAnswers.validate() : null;
+    if (regAnswers.questions.length > 0 && !registrationAnswers) return null;
+    return {
+      ...(holderNames.length > 0 ? { holderNames } : {}),
+      ...(registrationAnswers ? { registrationAnswers } : {}),
+    };
+  };
+
   // Sogepay Payment (Haiti card processing)
   const handleSogepayPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -501,6 +518,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
         }),
       });
 
@@ -522,6 +540,8 @@ function PaymentForm({
 
   // MonCash Payment (Haiti Mobile Money) - MerchantApi
   const handleMonCashPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -537,6 +557,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
           mobileMoneyProvider: 'moncash',
           forceFormPost: true,
         }),
@@ -562,6 +583,8 @@ function PaymentForm({
 
   // NatCash Payment (same backend as MonCash MerchantApi)
   const handleNatCashPayment = async () => {
+    const extras = orderExtrasBody();
+    if (!extras) return;
     setProcessing(true);
     setError(null);
 
@@ -577,6 +600,7 @@ function PaymentForm({
           promoCode: promoCodeId,
           ...(refCode ? { refCode } : {}),
           ...(attribution ? { attribution } : {}),
+          ...extras,
           mobileMoneyProvider: 'natcash',
           forceFormPost: true,
         }),

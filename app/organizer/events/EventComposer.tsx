@@ -4026,7 +4026,7 @@ export default function EventComposer({
           </div>
 
           {/* Registration questions (lib/registration-questions) */}
-          <div className="mt-8 border-t border-white/10 pt-6">
+          <div className="mt-8 border-t border-line pt-6">
             <SectionTitle
               icon={ClipboardList}
               info={te('registrationQuestions.info', {
@@ -4037,7 +4037,7 @@ export default function EventComposer({
             </SectionTitle>
             {/* A name for every ticket, or one per order (lib/tickets/holder-names). */}
             <div className="mb-4 flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-[15px] text-white/80">
+              <span className="flex items-center gap-2 text-body text-fg-soft">
                 {te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
                 <InfoPopover
                   label={te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
