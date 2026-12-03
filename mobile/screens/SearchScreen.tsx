@@ -15,6 +15,7 @@ import { filterExploreEvents } from '../lib/api/events';
 import { fetchPublishedEventsForCountry } from '../lib/api/eventFeed';
 import { filterBlockedEvents, useBlockedOrganizers } from '../lib/blockedOrganizers';
 import { searchUsers, type UserSearchResult } from '../lib/api/social';
+import { searchOrganizersServer, type ServerOrganizerHit } from '../lib/api/search';
 import { useTheme } from '../contexts/ThemeContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useFilters } from '../contexts/FiltersContext';
@@ -196,10 +197,35 @@ export default function SearchScreen({ navigation }: any) {
   // Match across every field the old Discover feed searched — title, venue,
   // city, category label and description — so venue/neighborhood/category
   // queries surface events, not just title matches.
+  // Organizers the query names, from the website's organizer search (ranked,
+  // with their profile's upcoming counts; review and test accounts left out).
+  // The strong matches' events join the event results (`merge`).
+  const [serverOrganizers, setServerOrganizers] = useState<ServerOrganizerHit[]>([]);
+  const [mergeOrganizerIds, setMergeOrganizerIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (trimmed.length < 2) {
+      setServerOrganizers([]);
+      setMergeOrganizerIds([]);
+      return;
+    }
+    let active = true;
+    const handle = setTimeout(async () => {
+      const r = await searchOrganizersServer(trimmed);
+      if (!active) return;
+      setServerOrganizers(r.organizers.filter((o) => !blockedOrganizers.has(o.id)));
+      setMergeOrganizerIds(r.merge.filter((id) => !blockedOrganizers.has(id)));
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(handle);
+    };
+  }, [trimmed, blockedOrganizers]);
+
   const matchedEvents = useMemo(
     () =>
       q
         ? scopedEvents.filter((e) => {
+            if (mergeOrganizerIds.includes(String(e.organizer_id || ''))) return true;
             const haystack = normalize(
               [
                 e.title,
@@ -214,13 +240,21 @@ export default function SearchScreen({ navigation }: any) {
             return haystack.includes(q);
           })
         : [],
-    [scopedEvents, q, t]
+    [scopedEvents, q, t, mergeOrganizerIds]
   );
 
-  const matchedOrganizers = useMemo(
-    () => (q ? allOrganizers.filter((o) => normalize(o.name).includes(q)) : []),
-    [allOrganizers, q]
-  );
+  // The server's organizer search first (ranked, with upcoming counts), then
+  // organizations from the loaded events it lacks (no count: the phone only
+  // knows the events it loaded, Tikra TestFlight 2026-11-27).
+  const matchedOrganizers = useMemo(() => {
+    if (!q) return [];
+    const ranked = serverOrganizers.map((o) => ({ id: o.id, name: o.name, verified: o.verified, photo: o.avatar, count: o.upcoming_count, counted: true }));
+    const seen = new Set(ranked.map((o) => o.id));
+    const rest = allOrganizers
+      .filter((o) => normalize(o.name).includes(q) && !seen.has(o.id))
+      .map((o) => ({ ...o, counted: false }));
+    return [...ranked, ...rest];
+  }, [allOrganizers, q, serverOrganizers]);
 
   // Live people search (debounced) via the existing backend endpoint.
   useEffect(() => {
@@ -431,7 +465,15 @@ export default function SearchScreen({ navigation }: any) {
                       org.name,
                       org.photo,
                       org.verified,
-                      `${org.count} ${org.count === 1 ? t('search.eventCount') : t('search.eventsCount')}`,
+                      // The server's count is the profile's own (a series once);
+                      // a row only this phone found shows no number, since it
+                      // knows just the events loaded here (Tikra TestFlight
+                      // 2026-11-27: "55 events" while the profile said 91).
+                      org.counted && org.count > 0
+                        ? org.count === 1
+                          ? t('search.upcomingOne')
+                          : t('search.upcomingMany', { count: org.count })
+                        : t('search.organizationLabel'),
                       Building2,
                       () => goProfile(org.id)
                     )

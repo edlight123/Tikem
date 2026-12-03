@@ -17,6 +17,8 @@ export type NotificationType =
   | 'organizer_season'
   // The one 09:00 note on a Haitian holiday (app/api/cron/national-day-push).
   | 'national_day'
+  // "Your event got N views yesterday" (lib/notifications/daily-views.ts).
+  | 'organizer_daily_views'
   // A connection invited you to an event, or someone joined from your invite
   // link (lib/invites). Discretionary: policy category 'friend_invite'.
   | 'friend_invite'

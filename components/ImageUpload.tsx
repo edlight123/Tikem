@@ -4,8 +4,19 @@ import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { useTranslation } from 'react-i18next'
 import FlyerLibraryPicker from '@/components/organizer/FlyerLibraryPicker'
-import { useImageFramer } from '@/components/ImageCropDialog'
+import { Crop, RefreshCw } from 'lucide-react'
+import { useImageFramer, type FramedInfo } from '@/components/ImageCropDialog'
 import { POSTER_ASPECT, SQUARE_ASPECT } from '@/lib/imageCrop'
+import {
+  isOwnStorageUrl,
+  posterAdjustSource,
+  reusableOriginal,
+  type AdjustSource,
+  type StoredCrop,
+} from '@/lib/posterOriginal'
+
+/** What a flyer upload also hands back: the photo it was cropped from and the framing. */
+export type PosterUploadExtra = { originalUrl: string | null; crop: StoredCrop | null }
 
 /**
  * BUNDLE: the storage shim is fetched at the point of use, not imported at
@@ -25,9 +36,42 @@ async function getStorage() {
   return _storage
 }
 
+/**
+ * Keep the photo a poster was cropped from (lib/posterOriginal), under
+ * event-originals/{uid}/ (storage.rules: the uploader's own folder, images
+ * under 10MB). A new name per upload. Resolves to its download URL, or null
+ * when it can't be kept: the poster itself never waits on or fails for this.
+ */
+async function uploadPosterOriginal(blob: Blob): Promise<string | null> {
+  try {
+    const uid = (await (await import('@/lib/firebase/client')).getSignedInUser())?.uid
+    if (!uid) return null
+    const type = /^image\/(jpeg|png|webp)$/.test(blob.type) ? blob.type : 'image/jpeg'
+    const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
+    const file = new File([blob], `original.${ext}`, { type })
+    const filePath = `event-originals/${uid}/${crypto.randomUUID()}.${ext}`
+    const storage = await getStorage()
+    const { error, data } = await storage.from('event-images').upload(filePath, file, {
+      cacheControl: '3600',
+      contentType: type,
+    })
+    if (error) throw error
+    let url = data?.publicUrl
+    if (!url) url = (await storage.from('event-images').getPublicUrl(filePath)).data.publicUrl
+    return url || null
+  } catch (err) {
+    console.warn('Poster original not kept:', err)
+    return null
+  }
+}
+
 interface ImageUploadProps {
   currentImage?: string | null
-  onImageUploaded: (url: string) => void
+  /**
+   * `extra` (flyer with `adjustable`) carries the kept original and the
+   * framing; both null when there is none (a library pick, an uncropped file).
+   */
+  onImageUploaded: (url: string, extra?: PosterUploadExtra) => void
   bucket?: string
   /** 'flyer' = tall portrait poster; 'square' = square brand logo (Posh-style). */
   variant?: 'default' | 'flyer' | 'square'
@@ -45,6 +89,16 @@ interface ImageUploadProps {
   compact?: boolean
   /** Told when an upload starts and ends, so a form can hold its Save until the new URL is in. */
   onUploadingChange?: (uploading: boolean) => void
+  /**
+   * Flyer: offer "Adjust" (re-frame the current poster) next to "Replace", and
+   * keep the original of every crop (lib/posterOriginal). Off for a template
+   * poster, which is redrawn on save.
+   */
+  adjustable?: boolean
+  /** The photo the current poster was cropped from (events.banner_original_url). */
+  originalImage?: string | null
+  /** Where the frame sat on it (events.banner_crop). */
+  originalCrop?: StoredCrop | null
 }
 
 export default function ImageUpload({
@@ -57,6 +111,9 @@ export default function ImageUpload({
   library = true,
   compact = false,
   onUploadingChange,
+  adjustable = false,
+  originalImage = null,
+  originalCrop = null,
 }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<string | null>(currentImage || null)
@@ -79,9 +136,98 @@ export default function ImageUpload({
   // components/ImageCropDialog). The plain variant keeps its own shape. Library
   // and template posters never pass through here, so they are not cropped.
   const cropAspect = variant === 'flyer' ? POSTER_ASPECT : variant === 'square' ? SQUARE_ASPECT : null
-  const framer = useImageFramer(cropAspect ?? POSTER_ASPECT, (file) => uploadFile(file))
+
+  // ── Adjust: re-frame the current poster ──
+  // Originals are kept only for a signed-in upload through the client SDK
+  // (storage.rules: event-originals/{uid}/). A guest upload keeps none, and
+  // Adjust then crops from the poster itself.
+  const keepsOriginals = adjustable && variant === 'flyer' && !endpoint
+  const adjustSource = keepsOriginals
+    ? posterAdjustSource({ banner: currentImage, original: originalImage, crop: originalCrop })
+    : null
+  /** The Adjust in progress (the crop dialog is open on its image). */
+  const adjusting = useRef<AdjustSource | null>(null)
+  const [adjustLoading, setAdjustLoading] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  /** Posters that couldn't be fetched here: only Replace is offered for them. */
+  const [unfetchable, setUnfetchable] = useState<string[]>([])
+  const prefetched = useRef<{ url: string; blob: Blob } | null>(null)
+  const markUnfetchable = (url: string) => setUnfetchable((u) => (u.includes(url) ? u : [...u, url]))
+
+  async function fetchImage(url: string): Promise<Blob> {
+    if (prefetched.current?.url === url) return prefetched.current.blob
+    // Client-side only, never through our server (SSRF policy). Our bucket
+    // (cors.json) and most CDNs allow it; a host that doesn't gets Replace only.
+    const res = await fetch(url, { mode: 'cors', credentials: 'omit' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    if (!blob.size) throw new Error('empty')
+    prefetched.current = { url, blob }
+    return blob
+  }
+
+  // An imported poster (Eventbrite, another site) is fetched once up front:
+  // if the browser can't read it, Adjust is never offered for it.
+  const probeUrl =
+    adjustSource && !isOwnStorageUrl(adjustSource.url) && /^https?:\/\//i.test(adjustSource.url) ? adjustSource.url : null
+  useEffect(() => {
+    if (!probeUrl) return
+    let live = true
+    fetchImage(probeUrl).catch(() => {
+      if (live) markUnfetchable(probeUrl)
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probeUrl])
+
+  const canAdjust = !!adjustSource && !uploading && !unfetchable.includes(adjustSource.url)
+  const adjustUnavailableText = () =>
+    t('upload.adjustUnavailable', { defaultValue: "This poster can't be adjusted here. Replace it instead." })
+
+  const framer = useImageFramer(cropAspect ?? POSTER_ASPECT, onFramed, { keepOriginal: keepsOriginals })
+
+  function onFramed(file: File, info: FramedInfo) {
+    const source = info.adjust ? adjusting.current : null
+    adjusting.current = null
+    // Adjust on a poster the browser can't draw: the poster stays as it is.
+    if (info.adjust && !info.cropped) {
+      if (source) markUnfetchable(source.url)
+      setNotice(adjustUnavailableText())
+      return
+    }
+    if (!keepsOriginals || !info.cropped) return void uploadFile(file)
+    // Adjusting: the original it came from is kept as is (or the poster itself
+    // when it is already in our bucket); an imported poster gets a copy of the
+    // photo it was cropped from.
+    const reuse = source ? reusableOriginal(source) : null
+    void uploadFile(file, { original: reuse ?? info.original ?? null, crop: info.crop ?? null })
+  }
+
+  async function startAdjust() {
+    const src = adjustSource
+    if (!src || adjustLoading) return
+    setError(null)
+    setNotice(null)
+    setAdjustLoading(true)
+    try {
+      const blob = await fetchImage(src.url)
+      adjusting.current = src
+      framer.open(new File([blob], 'poster.jpg', { type: blob.type || 'image/jpeg' }), {
+        initialCrop: src.crop,
+        adjust: true,
+      })
+    } catch {
+      markUnfetchable(src.url)
+      setNotice(adjustUnavailableText())
+    } finally {
+      setAdjustLoading(false)
+    }
+  }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    setNotice(null)
     if (cropAspect != null) {
       framer.onInputChange(e)
       return
@@ -92,7 +238,12 @@ export default function ImageUpload({
     if (file) void uploadFile(file)
   }
 
-  async function uploadFile(file: File) {
+  /**
+   * `keep` (a flyer that keeps its original): the original as a URL already
+   * stored, or the downscaled photo to upload beside the crop. That upload
+   * never fails the poster: without it the poster just has no original.
+   */
+  async function uploadFile(file: File, keep?: { original: string | Blob | null; crop: StoredCrop | null }) {
 
     // Validate file type
     // Only the types storage.rules accepts (an SVG/AVIF/BMP was refused
@@ -178,7 +329,16 @@ export default function ImageUpload({
       }
 
       console.log('Final public URL:', publicUrl)
-      onImageUploaded(publicUrl)
+      if (keepsOriginals) {
+        const originalUrl = !keep?.original
+          ? null
+          : typeof keep.original === 'string'
+            ? keep.original
+            : await uploadPosterOriginal(keep.original)
+        onImageUploaded(publicUrl, { originalUrl, crop: originalUrl ? (keep?.crop ?? null) : null })
+      } else {
+        onImageUploaded(publicUrl)
+      }
     } catch (err: any) {
       console.error('Upload error:', err)
       const code: string = err?.code || ''
@@ -207,7 +367,8 @@ export default function ImageUpload({
   function pickFromLibrary(url: string) {
     setError(null)
     setPreview(url)
-    onImageUploaded(url)
+    if (keepsOriginals) onImageUploaded(url, { originalUrl: null, crop: null })
+    else onImageUploaded(url)
     setLibraryOpen(false)
   }
 
@@ -380,6 +541,36 @@ export default function ImageUpload({
           disabled={uploading}
         />
       </div>
+
+      {/* Adjust / Replace, always visible (touch screens have no hover). */}
+      {keepsOriginals && preview && (
+        <div className="flex items-center gap-2">
+          {canAdjust && (
+            <button
+              type="button"
+              onClick={startAdjust}
+              disabled={adjustLoading}
+              className="inline-flex h-10 items-center gap-1.5 rounded bg-surface px-4 text-sm font-semibold text-fg-soft transition hover:bg-surface-high hover:text-fg disabled:opacity-50"
+            >
+              <Crop className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+              {adjustLoading
+                ? t('upload.adjustLoading', { defaultValue: 'Opening…' })
+                : t('upload.adjust', { defaultValue: 'Adjust' })}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="inline-flex h-10 items-center gap-1.5 rounded bg-surface px-4 text-sm font-semibold text-fg-soft transition hover:bg-surface-high hover:text-fg disabled:opacity-50"
+          >
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+            {t('upload.replace', { defaultValue: 'Replace' })}
+          </button>
+        </div>
+      )}
+
+      {notice && <p className="text-sm text-fg-muted">{notice}</p>}
 
       {uploading && (
         <div className="flex items-center justify-center py-2">

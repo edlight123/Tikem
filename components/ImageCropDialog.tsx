@@ -20,6 +20,13 @@ import {
   type CropState,
   type Size,
 } from '@/lib/imageCrop'
+import {
+  fromStoredCrop,
+  ORIGINAL_JPEG_QUALITY,
+  originalSize,
+  toStoredCrop,
+  type StoredCrop,
+} from '@/lib/posterOriginal'
 
 /**
  * Frame an uploaded image before it goes up: a fixed 4:5 window for a flyer
@@ -37,8 +44,14 @@ import {
  * cannot decode the file (HEIC outside Safari), `onUnsupported` fires so the
  * caller can upload the original as it always has.
  *
- * Ported from Tikra (efdf8259), restyled to the Tikèm tokens: 4px corners,
- * 40px controls, the text ladder.
+ * `initialCrop` opens at an earlier framing (Adjust on the current poster).
+ * With `keepOriginal`, Done also hands back the whole photo downscaled to
+ * 2400px / JPEG 85 (lib/posterOriginal), so the poster can be re-framed later
+ * from the full photo rather than from the crop. `info.crop` is the framing,
+ * independent of the screen size.
+ *
+ * Ported from Tikra (efdf8259, 1af21113), restyled to the Tikèm tokens: 4px
+ * corners, 40px controls, the text ladder.
  */
 
 const PAN_STEP = 12
@@ -51,13 +64,19 @@ export default function ImageCropDialog({
   onCancel,
   onDone,
   onUnsupported,
+  initialCrop,
+  keepOriginal = false,
 }: {
   file: File
   /** width / height: 4/5 for a flyer, 1 for a logo or photo. */
   aspect?: number
   onCancel: () => void
-  onDone: (cropped: File) => void
+  onDone: (cropped: File, info: { crop: StoredCrop | null; original: Blob | null }) => void
   onUnsupported: () => void
+  /** Open at this framing (Adjust). */
+  initialCrop?: StoredCrop | null
+  /** Also return the whole photo, downscaled, as `info.original`. */
+  keepOriginal?: boolean
 }) {
   const { t } = useTranslation('common')
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -144,9 +163,19 @@ export default function ImageCropDialog({
     [apply]
   )
 
-  // Re-clamp when the frame changes size (window resize, rotation).
+  // Re-clamp when the frame changes size (window resize, rotation). The first
+  // time the frame is known, an earlier framing (Adjust) is put back.
+  const initialApplied = useRef(false)
   useEffect(() => {
-    if (image && frame.width) setCrop((s) => clampCrop(image, frame, s))
+    if (!image || !frame.width) return
+    if (!initialApplied.current) {
+      initialApplied.current = true
+      if (initialCrop) {
+        setCrop(fromStoredCrop(initialCrop, image, frame))
+        return
+      }
+    }
+    setCrop((s) => clampCrop(image, frame, s))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [image, frame.width, frame.height])
 
@@ -285,7 +314,28 @@ export default function ImageCropDialog({
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.9))
       if (!blob) throw new Error('export failed')
       const base = (file.name || 'image').replace(/\.[^.]+$/, '')
-      onDone(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }))
+      // The whole photo, downscaled: best effort, the crop never waits on it.
+      let original: Blob | null = null
+      if (keepOriginal) {
+        try {
+          const size = originalSize(image)
+          const oc = document.createElement('canvas')
+          oc.width = size.width
+          oc.height = size.height
+          const octx = oc.getContext('2d')
+          if (octx) {
+            octx.fillStyle = color.inverse.DEFAULT
+            octx.fillRect(0, 0, size.width, size.height)
+            octx.imageSmoothingEnabled = true
+            octx.imageSmoothingQuality = 'high'
+            octx.drawImage(img, 0, 0, size.width, size.height)
+            original = await new Promise<Blob | null>((res) => oc.toBlob(res, 'image/jpeg', ORIGINAL_JPEG_QUALITY))
+          }
+        } catch {
+          original = null
+        }
+      }
+      onDone(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }), { crop: toStoredCrop(crop, frame), original })
     } catch {
       setSaving(false)
       onUnsupported()
@@ -499,24 +549,36 @@ export function isFrameable(file: File): boolean {
  * can't draw) so the handler's own checks still run on it. Cancel uploads
  * nothing.
  */
+export type FramedInfo = {
+  cropped: boolean
+  /** The framing (only when cropped). */
+  crop?: StoredCrop | null
+  /** The whole photo, downscaled (only with `keepOriginal`). */
+  original?: Blob | null
+  /** True when this came from an `open(file, { adjust: true })`. */
+  adjust?: boolean
+}
+
 export function useImageFramer(
   aspect: number,
-  onFile: (file: File, info: { cropped: boolean }) => void | Promise<void>
+  onFile: (file: File, info: FramedInfo) => void | Promise<void>,
+  options: { keepOriginal?: boolean } = {}
 ): {
-  open: (file: File) => void
+  open: (file: File, opts?: { initialCrop?: StoredCrop | null; adjust?: boolean }) => void
   onInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   dialog: ReactNode
 } {
-  const [file, setFile] = useState<File | null>(null)
+  const [pending, setPending] = useState<{ file: File; initialCrop: StoredCrop | null; adjust: boolean } | null>(null)
   const onFileRef = useRef(onFile)
   onFileRef.current = onFile
 
-  const open = useCallback((f: File) => {
+  const open = useCallback((f: File, opts?: { initialCrop?: StoredCrop | null; adjust?: boolean }) => {
+    const adjust = !!opts?.adjust
     if (!isFrameable(f)) {
-      void onFileRef.current(f, { cropped: false })
+      void onFileRef.current(f, { cropped: false, adjust })
       return
     }
-    setFile(f)
+    setPending({ file: f, initialCrop: opts?.initialCrop ?? null, adjust })
   }, [])
 
   const onInputChange = useCallback(
@@ -529,18 +591,20 @@ export function useImageFramer(
     [open]
   )
 
-  const dialog = file ? (
+  const dialog = pending ? (
     <ImageCropDialog
-      file={file}
+      file={pending.file}
       aspect={aspect}
-      onCancel={() => setFile(null)}
+      initialCrop={pending.initialCrop}
+      keepOriginal={!!options.keepOriginal}
+      onCancel={() => setPending(null)}
       onUnsupported={() => {
-        setFile(null)
-        void onFileRef.current(file, { cropped: false })
+        setPending(null)
+        void onFileRef.current(pending.file, { cropped: false, adjust: pending.adjust })
       }}
-      onDone={(cropped) => {
-        setFile(null)
-        void onFileRef.current(cropped, { cropped: true })
+      onDone={(cropped, info) => {
+        setPending(null)
+        void onFileRef.current(cropped, { cropped: true, crop: info.crop, original: info.original, adjust: pending.adjust })
       }}
     />
   ) : null

@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import NotificationsForm from './NotificationsForm';
 import { withOrganizerNotificationDefaults } from '@/lib/organizer/notificationPreferences';
 import { SettingsPageChrome } from '@/components/organizer/ui/SettingsPageChrome';
+import { readUserNotifyPref } from '@/lib/notifications/userPreferences';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,9 @@ export default async function NotificationsSettingsPage() {
   const orgId = ctx.orgId;
 
   const preferences = await getNotificationPreferences(orgId);
+  // Personal switch on the viewer's own account (lib/notifications/daily-views.ts).
+  const userDoc = await adminDb.collection('users').doc(ctx.user.id).get().catch(() => null);
+  const dailyViews = readUserNotifyPref(userDoc?.exists ? userDoc.data() : null, 'notify_organizer_daily_views');
 
   return (
     <div className="min-h-screen bg-canvas py-8">
@@ -33,6 +37,7 @@ export default async function NotificationsSettingsPage() {
           <NotificationsForm 
             userId={orgId}
             initialData={withOrganizerNotificationDefaults(preferences)}
+            initialDailyViews={dailyViews}
           />
         </div>
       </div>

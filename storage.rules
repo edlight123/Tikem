@@ -15,6 +15,20 @@ service firebase.storage {
       allow delete: if request.auth != null && imageId.matches('^' + request.auth.uid + '_.*');
     }
     
+    // The photo a poster was cropped from (lib/posterOriginal), kept so the
+    // organizer can re-frame the poster later without uploading it again.
+    // Downscaled by the client to 2400px / JPEG 85 before upload. Only the
+    // uploader writes their own folder (team members upload under their own
+    // uid, as for event-images/); new files only, a new name per upload.
+    match /event-originals/{userId}/{fileName} {
+      allow read: if true; // Public, like the poster it belongs to
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // KYC uploads (ID front/back, selfie, liveness clip). Read: the owner and
     // the admin allowlist. Admin review signs short-lived URLs server-side
     // (/api/admin/verification-image) and cleanup runs on the Admin SDK

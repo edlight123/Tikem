@@ -1452,7 +1452,9 @@
     "saved_title": "Preferans yo anrejistre",
     "saved_body": "Nou mete preferans notifikasyon ou yo ajou.",
     "save_failed_title": "Pa anrejistre",
-    "save_failed_body": "Nou pa t ka anrejistre preferans ou yo. Tanpri eseye ankò."
+    "save_failed_body": "Nou pa t ka anrejistre preferans ou yo. Tanpri eseye ankò.",
+    "daily_views": "Rezime vizit chak jou",
+    "daily_views_push": "Vizit yè sou evènman k ap vini yo, pa plis pase yon fwa pa jou"
   },
   "profile_form": {
     "enter_full_name": "Antre non konplè ou",
@@ -1770,6 +1772,8 @@
     "capacity": "Kapasite",
     "checked_in": "Anrejistre",
     "sales_by_tier": "Vant pa nivo",
+    "day_detail": "{{count}} vann · {{revenue}}",
+    "day_vs_avg": "{{pct}} konpare ak yon jou mwayèn",
     "daily_sales": "Vant chak jou",
     "days_with_sales": "<n>{{count}}</n> dènye jou ki gen vant",
     "your_events": "Evènman ou yo",
@@ -1963,5 +1967,46 @@
     "refunded": "Ranbouse {{amount}}",
     "unknown_attendee": "Patisipan",
     "unknown_event": "Evènman"
+  },
+  "view_insights": {
+    "title": "Vizit sou paj la",
+    "views": "Vizit",
+    "unique": "Vizitè diferan",
+    "last7": "7 dènye jou yo",
+    "trend": "{{pct}} konpare ak semèn anvan an",
+    "conversion": "Soti vizit rive tikè",
+    "conversion_caption": "Tikè {{tickets}} · Vizitè {{visitors}}",
+    "not_enough": "Poko gen ase done",
+    "today": "Jodi a",
+    "chart_label": "Vizit pa jou, 30 dènye jou yo",
+    "day_title": "{{date}}: {{count}}",
+    "sources_title": "Ki kote vizitè yo soti",
+    "sources_empty": "Sous yo ap parèt pandan nouvo vizitè ap rive.",
+    "source": {
+      "share": "Lyen yo pataje",
+      "tracking": "Lyen swivi ak lyen pwomotè",
+      "tikem": "Akèy ak dekouvri sou Tikèm",
+      "search": "Rechèch",
+      "organizer": "Pwofil ou",
+      "direct": "Dirèk ak lòt"
+    },
+    "source_inline": {
+      "share": "lyen yo pataje",
+      "tracking": "lyen swivi ak lyen pwomotè ou yo",
+      "tikem": "paj akèy ak dekouvri Tikèm yo",
+      "search": "rechèch",
+      "organizer": "pwofil ou",
+      "direct": "vizit dirèk"
+    },
+    "saves": "Anrejistreman",
+    "followers": "Nouvo abòne (30 jou)",
+    "takeaway": {
+      "none": "Poko gen vizit. Pataje lyen evènman ou a pou premye vizitè yo vini.",
+      "trend_up": "Vizit yo monte {{pct}}% konpare ak semèn anvan an.",
+      "trend_down": "Vizit yo desann {{pct}}% konpare ak semèn anvan an. Yon nouvo pataj ka ede.",
+      "source_day": "Pifò vizitè yo soti nan {{source}}, epi {{day}} se te pi bon jou ou.",
+      "best_day": "Pi bon jou ou jiskaprezan: {{day}}."
+    },
+    "note": "Vizit pa w ak vizit ekip ou pa konte."
   }
 }

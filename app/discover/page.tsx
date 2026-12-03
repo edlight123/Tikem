@@ -35,6 +35,9 @@ import { eventMatchesNationalDay, nationalDayText, resolveNationalDays } from '@
 import { getNationalDayConfig } from '@/lib/nationalDaysServer'
 import { resolveServerLanguage, tServer } from '@/lib/serverT'
 import { eventHasEnded } from '@/lib/home/feed'
+import Link from 'next/link'
+import { BadgeCheck, Building2 } from 'lucide-react'
+import { searchOrganizers, type OrganizerHit } from '@/lib/search/organizers-server'
 
 // Revalidate every 30 seconds for discover page (frequently updated)
 export const revalidate = 30
@@ -157,9 +160,23 @@ export default async function DiscoverPage({
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
 
+  // Organizers the query names (lib/search/organizers-server, ported from
+  // Tikra): listed above the results, and the upcoming events of the strong
+  // matches join them although no event's own words say so.
+  const blockedIds = await blockedPromise
+  const organizerSearch = searchQuery
+    ? await searchOrganizers(searchQuery, { limit: 6, exclude: blockedIds }).catch((e) => {
+        console.warn('[discover] organizer search failed', (e as Error)?.message)
+        return null
+      })
+    : null
+  const organizerHits: OrganizerHit[] = organizerSearch?.organizers || []
+
   if (searchQuery) {
     const query = fold(searchQuery)
+    const mergeIds = new Set(organizerSearch?.merge || [])
     filteredEvents = filteredEvents.filter(event =>
+      mergeIds.has(String(event.organizer_id || '')) ||
       fold(event.title).includes(query) ||
       fold(event.description).includes(query) ||
       fold(event.venue_name).includes(query) ||
@@ -262,6 +279,20 @@ export default async function DiscoverPage({
           // and outline-based navigation.
           <h1 className="sr-only">{pageHeading}</h1>
         )}
+        {organizerHits.length > 0 && (
+          <OrganizerResults
+            organizers={organizerHits}
+            title={tServer(serverLang, 'organizerSearch.title', 'Organizers')}
+            countLabel={(n) =>
+              n === 1
+                ? tServer(serverLang, 'organizerSearch.upcomingOne', '1 upcoming event')
+                : n > 1
+                  ? tServer(serverLang, 'organizerSearch.upcomingMany', '{{count}} upcoming events').replace('{{count}}', String(n))
+                  : tServer(serverLang, 'organizerSearch.noUpcoming', 'No upcoming events')
+            }
+            verifiedLabel={tServer(serverLang, 'organizerSearch.verified', 'Verified')}
+          />
+        )}
         <Suspense fallback={<DiscoverContentSkeleton />}>
           <DiscoverPageContent
             hasActiveFilters={hasActiveFilters}
@@ -282,5 +313,47 @@ export default async function DiscoverPage({
 
       <MobileNavWrapper user={user} isAdmin={isAdmin(((user as any)?.email_verified) ? user?.email : null)} />
     </div>
+  )
+}
+
+/** Organizers that match a search, above the events: avatar, name, upcoming count, verified. */
+function OrganizerResults({
+  organizers,
+  title,
+  countLabel,
+  verifiedLabel,
+}: {
+  organizers: OrganizerHit[]
+  title: string
+  countLabel: (n: number) => string
+  verifiedLabel: string
+}) {
+  return (
+    <section aria-label={title} className="mb-8">
+      <h2 className="mb-3 font-display lowercase italic !text-section !leading-snug text-fg">{title}</h2>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {organizers.map((o) => (
+          <li key={o.id}>
+            <Link href={o.href} className="flex items-center gap-3 rounded bg-surface px-4 py-3 transition-colors hover:bg-surface-raised">
+              {o.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={o.avatar} alt="" width={36} height={36} loading="lazy" className="h-9 w-9 flex-none rounded-full bg-surface-raised object-cover" />
+              ) : (
+                <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-surface-raised text-fg-muted">
+                  <Building2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="flex items-center gap-1">
+                  <span className="truncate text-body font-semibold text-fg">{o.name}</span>
+                  {o.verified && <BadgeCheck className="h-4 w-4 flex-none text-brand-400" strokeWidth={1.75} role="img" aria-label={verifiedLabel} />}
+                </span>
+                <span className="block truncate text-meta text-fg-muted">{countLabel(o.upcoming_count)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

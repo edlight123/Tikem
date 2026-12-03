@@ -56,6 +56,7 @@ describe('linking config', () => {
       Occasion: 'occasions/:key',
       EventFeedback: 'events/:eventId/feedback',
       CategoryEvents: 'national-day/:nationalDay',
+      Connections: 'connections',
       // Push notification targets (lib/pushNotifications maps relative URLs to tikem://).
       EventTickets: 'tickets/event/:eventId',
       EventAttendees: 'organizer/events/:eventId/attendees',
@@ -68,6 +69,7 @@ describe('linking config', () => {
       EventRequests: 'organizer/events/:eventId/requests',
       OrganizerEventManagement: 'organizer/events/:eventId',
       OrganizerEventRecap: 'organizer/events/:eventId/recap',
+      EventAnalytics: 'organizer/events/:eventId/analytics',
       OrganizerEarningsHub: 'organizer/payouts',
       OrganizerPayoutSettings: 'organizer/settings/payouts',
       Main: { screens: { Discover: 'discover' } },

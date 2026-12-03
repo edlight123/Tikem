@@ -1434,6 +1434,7 @@
       "priceMsgToggle": "Saisissez un prix, ou activez « Faire de ce billet un billet gratuit ». Un prix vide ne veut pas dire gratuit.",
       "minPriceTitle": "Augmentez le prix du billet",
       "minPriceMsg": "Un billet payant doit coûter au moins {{amount}} {{currency}}. Fixez un prix plus élevé, ou rendez le billet gratuit.",
+      "errDenied": "Vos modifications n’ont pas pu être enregistrées. Réessayez, et contactez-nous si le problème persiste.",
       "flyerUploadingTitle": "Le flyer se téléverse encore",
       "flyerUploadingMsg": "Enregistrez à nouveau dans un instant, une fois qu’il est en ligne."
     },
@@ -2006,6 +2007,10 @@
     "changeFlyer": "Changer le flyer",
     "changeLogo": "Changer le logo",
     "changeImage": "Changer l’image",
+    "adjust": "Ajuster",
+    "replace": "Remplacer",
+    "adjustLoading": "Ouverture…",
+    "adjustUnavailable": "Cette affiche ne peut pas être ajustée ici. Remplacez-la plutôt.",
     "browseLibrary": "Parcourir la bibliothèque",
     "noFlyer": "Pas de flyer ? Choisissez dans notre bibliothèque",
     "formats": "PNG ou JPG · jusqu’à 5 Mo",
@@ -2821,5 +2826,12 @@
     "preparing": "Préparation…",
     "error": "Le relevé n'a pas pu être téléchargé. Veuillez réessayer.",
     "note": "Les dates sont en UTC."
+  },
+  "organizerSearch": {
+    "title": "Organisateurs",
+    "upcomingOne": "1 événement à venir",
+    "upcomingMany": "{{count}} événements à venir",
+    "noUpcoming": "Aucun événement à venir",
+    "verified": "Vérifié"
   }
 }

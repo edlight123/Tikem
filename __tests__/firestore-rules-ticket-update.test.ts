@@ -19,6 +19,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { eventUpdateKeeps } from './helpers/eventRules'
 
 const root = join(__dirname, '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -118,8 +119,8 @@ describe('firestore.rules — events (S2)', () => {
   it('change_notice is server-only: absent on create, never changed by a client', () => {
     const create = events.slice(events.indexOf('allow create'), events.indexOf('allow update'))
     expect(create).toContain("request.resource.data.get('change_notice', null) == null")
-    const update = events.slice(events.indexOf('allow update'), events.indexOf('allow delete'))
-    expect(update).toContain("request.resource.data.get('change_notice', null) == resource.data.get('change_notice', null)")
+    // Kept by serverOnlyEventFieldsKept() (one doc diff).
+    expect(eventUpdateKeeps('change_notice')).toBe(true)
   })
   it('no client deletes an event: drafts go through the delete-draft route', () => {
     const del = events.slice(events.indexOf('allow delete'))

@@ -19,13 +19,16 @@ import { fetchEventAnalytics, type EventAnalyticsResponse } from '../../lib/api/
 import { formatMoneyLines } from '../../lib/orderDisplay';
 import { getCachedEvent, getEventById } from '../../lib/api/organizer';
 import { displayCapacity, isFreeOnlyEvent } from '../../lib/ticketPricing';
+import { getEventInsights, type EventInsights } from '../../lib/eventViews';
+import ViewInsightsCard from '../../components/organizer/ViewInsightsCard';
 
 type RouteParams = { EventAnalytics: { eventId: string; eventTitle?: string } };
 
 /**
  * Per-event analytics — the mobile twin of the web's
- * organizer/events/[id]/analytics: the metric triplet, then sales over time,
- * sales by tier, buyers by city and the door's check-in rate.
+ * organizer/events/[id]/analytics: the metric triplet, page views (per day,
+ * sources, views → tickets), then sales over time, sales by tier, buyers by
+ * city and the door's check-in rate.
  */
 export default function EventAnalyticsScreen() {
   const { colors } = useTheme();
@@ -48,8 +51,13 @@ export default function EventAnalyticsScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Page views (lib/eventViews.ts): loaded on the side, never blocks the screen.
+  const [insights, setInsights] = useState<EventInsights | null>(null);
 
   const load = useCallback(async () => {
+    getEventInsights(eventId).then((v) => {
+      if (v) setInsights(v);
+    });
     try {
       const [analytics, eventDoc] = await Promise.all([
         fetchEventAnalytics(eventId),
@@ -221,6 +229,13 @@ export default function EventAnalyticsScreen() {
             columns={(hideRevenue ? 2 : 3) + (views ? 1 : 0) === 4 ? 2 : 3}
           />
         </View>
+
+        {insights ? (
+          <View style={styles.section}>
+            <SectionHeader title={t('viewInsights.title')} subtitle={t('viewInsights.subtitle')} />
+            <ViewInsightsCard insights={insights} />
+          </View>
+        ) : null}
 
         {a.ticketsSold === 0 ? (
           <View style={styles.panelWrap}>

@@ -22,13 +22,15 @@ export type CropJob = {
   rect: { x: number; y: number; width: number; height: number };
   /** Output size in pixels (up to 1280x1600 for a flyer, 800x800 for a logo). */
   output: { width: number; height: number };
+  /** JPEG quality, 0..1 (0.9 when absent). */
+  quality?: number;
 };
 
 const TIMEOUT_MS = 25_000;
 const JPEG_QUALITY = 0.9;
 
 function pageFor(job: CropJob): string {
-  const params = JSON.stringify({ rect: job.rect, output: job.output, quality: JPEG_QUALITY });
+  const params = JSON.stringify({ rect: job.rect, output: job.output, quality: job.quality ?? JPEG_QUALITY });
   // The image data arrives through injectJavaScript once the page is up, so
   // this markup stays small.
   return `<!doctype html><html><head><meta charset="utf-8"></head><body><script>

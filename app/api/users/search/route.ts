@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase/admin'
 import { friendshipStateFrom, mapConnectionsForViewer } from '@/lib/firestore/connections'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { isFindableInSearch } from '@/lib/social/suggestions'
+import { hiddenFromSearchIds, isHiddenFromSearch } from '@/lib/search/hidden-accounts'
 
 export const runtime = 'nodejs'
 
@@ -11,6 +12,10 @@ export const runtime = 'nodejs'
  * Search users by name (prefix) or exact email so people can send friend
  * requests. Returns only minimal public info plus the viewer's friendship
  * state — never private data.
+ *
+ * Review, test and demo accounts flagged hidden_from_search (lib/search/
+ * hidden-accounts) are left out (Tikra TestFlight 2026-11-27: the App Store
+ * reviewer's demo organization showed in search).
  */
 export async function GET(request: Request) {
   try {
@@ -69,6 +74,9 @@ export async function GET(request: Request) {
     }
 
     results.delete(user.id) // never include self
+    // Review / test / demo accounts are never offered.
+    const hidden = await hiddenFromSearchIds()
+    for (const [id, data] of Array.from(results.entries())) if (hidden.has(id) || isHiddenFromSearch(data)) results.delete(id)
 
     const ids = Array.from(results.keys())
     const connectionsByOther = await mapConnectionsForViewer(user.id)

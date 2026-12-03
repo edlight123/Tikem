@@ -24,7 +24,7 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import * as Crypto from 'expo-crypto';
 import { isDeviceOnlyImageUri } from '../localImageUri';
-import { resolvePosterForUpdate } from '../eventSave';
+import { resolvePosterForUpdate, resolvePosterOriginal, writeWithOriginalFallback } from '../eventSave';
 import { profileImageContentType } from '../profileImagePath';
 import { hasPaidTier } from '../ticketPricing';
 import { plusOnesSetting } from '../attendRequests';
@@ -83,6 +83,12 @@ export interface CreateEventData {
   description: string;
   category: string;
   banner_image_url: string;
+  /**
+   * The photo the flyer was cropped from (a file on the phone or a URL in our
+   * bucket) and the framing, so "Adjust" can re-frame it (lib/posterOriginal).
+   */
+  banner_original_url?: string | null;
+  banner_crop?: { zoom: number; x: number; y: number } | null;
   venue_name: string;
   country?: string;
   /** Haiti département (optional; city stays the discovery-facing value). */
@@ -662,6 +668,10 @@ export async function createEvent(
     if (isDeviceOnlyImageUri(eventData.banner_image_url)) {
       coverImageUrl = await uploadEventImageOrNull(organizerId, eventData.banner_image_url, options);
     }
+    // The photo the flyer was cropped from: best effort, never blocks the save.
+    const original = await resolvePosterOriginal(coverImageUrl, eventData.banner_original_url, eventData.banner_crop, (uri) =>
+      uploadPosterOriginal(organizerId, uri)
+    );
 
     // Parse the base dates/times. Recurring occurrences are shifted from these.
     const baseStartDatetime = parseDateTimeString(
@@ -747,6 +757,9 @@ export async function createEvent(
         banner_image_url: coverImageUrl,
         // The template behind a "Make a poster" poster (null for an uploaded flyer).
         poster_template: (eventData as any).poster_template ?? null,
+        // What "Adjust" re-frames from (firestore.rules: posterOriginalOk).
+        banner_original_url: original.banner_original_url,
+        banner_crop: original.banner_crop,
         cover_image_url: coverImageUrl,
         image_url: coverImageUrl,
         venue_name: eventData.venue_name,
@@ -823,7 +836,8 @@ export async function createEvent(
       };
 
       // Add the event doc to Firestore
-      const docRef = await addDoc(collection(db, 'events'), eventDoc);
+      // The kept original is best effort (lib/eventSave): never the reason a save fails.
+      const docRef = await writeWithOriginalFallback((d) => addDoc(collection(db, 'events'), d), eventDoc);
 
       // Create separate ticket_tiers documents for each tier. Field shape (incl.
       // the sale + entry-validity windows) is shared via buildTierCollectionDoc.
@@ -914,9 +928,14 @@ export async function updateEvent(
     // flyer at all and still said "Success" (Android, 2026-11-25).
     // A create still saves without it (lib/eventSave, the 2026-11-21 outage
     // rule is about not losing a NEW event); an edit loses nothing by waiting.
-    const coverImageUrl = await resolvePosterForUpdate(eventData.banner_image_url, (uri) =>
-      uploadEventImage(organizerId, uri)
-    );
+    const [coverImageUrl, uploadedOriginal] = await Promise.all([
+      resolvePosterForUpdate(eventData.banner_image_url, (uri) => uploadEventImage(organizerId, uri)),
+      // The photo the flyer was cropped from, uploaded beside it (best effort).
+      resolvePosterOriginal(eventData.banner_image_url, eventData.banner_original_url, eventData.banner_crop, (uri) =>
+        uploadPosterOriginal(organizerId, uri)
+      ),
+    ]);
+    const original = coverImageUrl ? uploadedOriginal : { banner_original_url: null, banner_crop: null };
 
     // Parse dates and times into proper datetime
     const startDatetime = parseDateTimeString(
@@ -966,6 +985,9 @@ export async function updateEvent(
       banner_image_url: coverImageUrl,
         // The template behind a "Make a poster" poster (null for an uploaded flyer).
         poster_template: (eventData as any).poster_template ?? null,
+        // What "Adjust" re-frames from (firestore.rules: posterOriginalOk).
+        banner_original_url: original.banner_original_url,
+        banner_crop: original.banner_crop,
       cover_image_url: coverImageUrl,
       image_url: coverImageUrl,
       venue_name: eventData.venue_name,
@@ -1026,7 +1048,8 @@ export async function updateEvent(
     if (imported?.source === 'eventbrite' && imported.locally_edited !== true) {
       writeData.imported = { ...imported, locally_edited: true };
     }
-    await updateDoc(eventRef, writeData);
+    // The kept original is best effort (lib/eventSave): never the reason a save fails.
+    await writeWithOriginalFallback((d) => updateDoc(eventRef, d), writeData);
 
     // ── Apply edits to the whole series ────────────────────────────────────
     // When the caller opts in AND this event belongs to a series, propagate the
@@ -1127,6 +1150,22 @@ export async function uploadLineupPhoto(ownerUid: string, localUri: string): Pro
  */
 export async function uploadEventFlyer(ownerUid: string, localUri: string): Promise<string> {
   return uploadEventImage(ownerUid, localUri);
+}
+
+/**
+ * Upload the photo a flyer was cropped from (lib/posterOriginal) to
+ * event-originals/{uid}/ (storage.rules: the uploader's own folder, images
+ * under 10MB), under a new name each time.
+ */
+async function uploadPosterOriginal(organizerId: string, localUri: string): Promise<string> {
+  const response = await fetch(localUri);
+  const blob = await response.blob();
+  const uploaderUid = auth.currentUser?.uid || organizerId;
+  const name = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}.jpg`;
+  const storageRef = ref(storage, `event-originals/${uploaderUid}/${name}`);
+  const type = profileImageContentType(blob.type);
+  await uploadBytes(storageRef, blob, { contentType: /^image\/(jpeg|png|webp)$/.test(type) ? type : 'image/jpeg' });
+  return getDownloadURL(storageRef);
 }
 
 async function uploadEventImage(

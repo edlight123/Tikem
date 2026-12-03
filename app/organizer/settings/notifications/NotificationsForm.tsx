@@ -10,6 +10,8 @@ import type { OrganizerNotificationPreferences } from '@/lib/organizer/notificat
 interface NotificationsFormProps {
   userId: string;
   initialData: OrganizerNotificationPreferences;
+  /** The viewer's own daily views summary switch (users/{uid}, not the org). */
+  initialDailyViews?: boolean;
 }
 
 /**
@@ -26,11 +28,12 @@ interface NotificationsFormProps {
  *   email_attendee_messages → lib/organizer-message-alerts.ts
  *   push_attendee_messages  → lib/organizer-message-alerts.ts
  *   push_ticket_sales       → notifyOrganizerTicketSale (lib/notifications/helpers.ts)
+ *   daily_views (personal)  → app/api/cron/organizer-daily-views
  */
 const SHOWN_KEYS = ['email_attendee_messages', 'push_ticket_sales', 'push_attendee_messages'] as const;
 type ShownKey = (typeof SHOWN_KEYS)[number];
 
-export default function NotificationsForm({ initialData }: NotificationsFormProps) {
+export default function NotificationsForm({ initialData, initialDailyViews = true }: NotificationsFormProps) {
   const { t } = useTranslation('organizer')
 
   const [formData, setFormData] = useState<Record<ShownKey, boolean>>(() => ({
@@ -38,6 +41,7 @@ export default function NotificationsForm({ initialData }: NotificationsFormProp
     push_ticket_sales: initialData.push_ticket_sales,
     push_attendee_messages: initialData.push_attendee_messages,
   }));
+  const [dailyViews, setDailyViews] = useState(initialDailyViews);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { showToast } = useToast();
 
@@ -53,7 +57,7 @@ export default function NotificationsForm({ initialData }: NotificationsFormProp
       const response = await fetch('/api/organizer/settings/notifications', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, daily_views: dailyViews }),
       });
 
       if (!response.ok) {
@@ -113,6 +117,12 @@ export default function NotificationsForm({ initialData }: NotificationsFormProp
             message={t('notifications_form.attendee_messages_push')}
             checked={formData.push_attendee_messages}
             onChange={() => handleToggle('push_attendee_messages')}
+          />
+          <ToggleItem
+            label={t('notifications_form.daily_views')}
+            message={t('notifications_form.daily_views_push')}
+            checked={dailyViews}
+            onChange={() => setDailyViews((v) => !v)}
           />
         </div>
         <p className="text-xs text-fg-subtle mt-3">{t('notifications_form.push_app_note')}</p>

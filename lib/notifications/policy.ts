@@ -27,6 +27,7 @@ export type NotificationCategory =
   | 'organizer_nudge' // sales are slow, here is your promoter link
   | 'organizer_season' // an occasion is three weeks out: make your poster (lib/notifications/seasonNudge)
   | 'national_day' // a short note on a Haitian holiday (lib/nationalDays)
+  | 'organizer_daily_views' // your upcoming event got N views yesterday (at most once a day)
   | 'friend_invite' // a connection invited you to an event / joined from your invite (lib/invites)
   | 'friend_request' // someone asked to connect, or accepted your request (lib/social/friend-push)
   | 'organizer_follow' // an organizer you follow published a new event (app/api/events/[id]/publish)
@@ -73,6 +74,7 @@ const PREFERENCE_FIELD: Record<NotificationCategory, string | null> = {
   // Its own switch: a promotional note, opt-in in Canada and France.
   organizer_season: 'notify_organizer_season',
   national_day: 'notify_national_day',
+  organizer_daily_views: 'notify_organizer_daily_views',
   friend_invite: 'notify_friend_invites',
   // Friend requests and acceptances share the friends switch.
   friend_request: 'notify_friend_invites',

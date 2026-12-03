@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -20,6 +20,14 @@ import {
   zoomAt,
   type Size,
 } from '../lib/imageCrop';
+import {
+  fromStoredCrop,
+  ORIGINAL_JPEG_QUALITY,
+  ORIGINAL_MAX_SIDE,
+  originalSize,
+  toStoredCrop,
+  type StoredCrop,
+} from '../lib/posterOriginal';
 import { CanvasCropper, type CropJob } from './CanvasCropper';
 
 /**
@@ -39,12 +47,27 @@ import { CanvasCropper, type CropJob } from './CanvasCropper';
  * a file:// URI that the existing upload path takes unchanged. If that fails
  * the original photo is returned (`cropped: false`).
  *
+ * `initialCrop` opens at an earlier framing (Adjust on the current poster).
+ * With `keepOriginal` the whole photo is also kept, downscaled to 2400px on
+ * its long side at JPEG 85 (lib/posterOriginal), so the poster can be
+ * re-framed later from the full photo: `originalUri` (null when it couldn't
+ * be made; the crop is never held back for it). `crop` is the framing,
+ * independent of the screen.
+ *
  * Use it through `useImageCrop()` (the provider is mounted once in App.tsx).
  */
 
 export type CropAsset = { uri: string; width: number; height: number; mimeType?: string | null };
-export type CropResult = { uri: string; cropped: boolean; width?: number; height?: number } | null;
-type CropFn = (asset: CropAsset, aspect?: number) => Promise<CropResult>;
+export type CropResult = {
+  uri: string;
+  cropped: boolean;
+  width?: number;
+  height?: number;
+  crop?: StoredCrop | null;
+  originalUri?: string | null;
+} | null;
+export type CropOptions = { initialCrop?: StoredCrop | null; keepOriginal?: boolean };
+type CropFn = (asset: CropAsset, aspect?: number, options?: CropOptions) => Promise<CropResult>;
 
 const FRAME_MARGIN = 20;
 const DIM = withAlpha(colors.black, 0.66);
@@ -60,23 +83,26 @@ const CropContext = createContext<CropFn | null>(null);
 export function useImageCrop(): CropFn {
   const fn = useContext(CropContext);
   return useCallback<CropFn>(
-    (asset, aspect) => (fn ? fn(asset, aspect) : Promise.resolve({ uri: asset.uri, cropped: false })),
+    (asset, aspect, options) => (fn ? fn(asset, aspect, options) : Promise.resolve({ uri: asset.uri, cropped: false })),
     [fn],
   );
 }
 
 export function ImageCropProvider({ children }: { children: React.ReactNode }) {
-  const [request, setRequest] = useState<{ asset: CropAsset; aspect: number; resolve: (r: CropResult) => void } | null>(
-    null,
-  );
+  const [request, setRequest] = useState<{
+    asset: CropAsset;
+    aspect: number;
+    options: CropOptions;
+    resolve: (r: CropResult) => void;
+  } | null>(null);
   const crop = useCallback<CropFn>(
-    (asset, aspect = POSTER_ASPECT) =>
+    (asset, aspect = POSTER_ASPECT, options = {}) =>
       new Promise<CropResult>((resolve) => {
         // A photo without dimensions can't be framed: keep it as is.
         if (!(asset.width > 0 && asset.height > 0)) return resolve({ uri: asset.uri, cropped: false });
         // The picker is still animating away when it resolves; presenting a
         // modal over it then can be dropped on iOS (dead-button pattern).
-        setTimeout(() => setRequest({ asset, aspect, resolve }), AFTER_ALERT_MS);
+        setTimeout(() => setRequest({ asset, aspect, options, resolve }), AFTER_ALERT_MS);
       }),
     [],
   );
@@ -95,6 +121,7 @@ export function ImageCropProvider({ children }: { children: React.ReactNode }) {
           key={request.asset.uri}
           asset={request.asset}
           aspect={request.aspect}
+          options={request.options}
           onCancel={() => finish(null)}
           onDone={(r) => finish(r)}
         />
@@ -106,13 +133,15 @@ export function ImageCropProvider({ children }: { children: React.ReactNode }) {
 function ImageCropModal({
   asset,
   aspect,
+  options,
   onCancel,
   onDone,
 }: {
   asset: CropAsset;
   aspect: number;
+  options: CropOptions;
   onCancel: () => void;
-  onDone: (r: NonNullable<CropResult>) => void;
+  onDone: (result: NonNullable<CropResult>) => void;
 }) {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
@@ -129,6 +158,10 @@ function ImageCropModal({
   );
   const ready = frame.width > 0;
   const [job, setJob] = useState<CropJob | null>(null);
+  // After the crop, the original (keepOriginal): the crop's result waits here.
+  const cropped = useRef<{ uri: string; cropped: boolean; width?: number; height?: number; crop: StoredCrop | null } | null>(null);
+  const [originalJob, setOriginalJob] = useState<CropJob | null>(null);
+  const doneState = useRef<{ zoom: number; x: number; y: number } | null>(null);
 
   // Gesture state lives on the UI thread.
   const zoom = useSharedValue(1);
@@ -138,15 +171,28 @@ function ImageCropModal({
   const imgSV = useSharedValue(image);
   const frameSV = useSharedValue(frame);
   const stageSV = useSharedValue(stage);
+  // An earlier framing (Adjust) goes back on once the frame has a size.
+  const initialApplied = useRef(false);
   useEffect(() => {
     imgSV.value = image;
     frameSV.value = frame;
     stageSV.value = stage;
+    if (!initialApplied.current && frame.width > 0) {
+      initialApplied.current = true;
+      if (options.initialCrop) {
+        const s = fromStoredCrop(options.initialCrop, image, frame);
+        zoom.value = s.zoom;
+        x.value = s.x;
+        y.value = s.y;
+        return;
+      }
+    }
     // Re-clamp after a layout change.
     const c = clampCrop(image, frame, { zoom: zoom.value, x: x.value, y: y.value });
     zoom.value = c.zoom;
     x.value = c.x;
     y.value = c.y;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [image, frame, stage, imgSV, frameSV, stageSV, zoom, x, y]);
 
   const pan = Gesture.Pan()
@@ -214,9 +260,39 @@ function ImageCropModal({
     y.value = withTiming(0, { duration: 220 });
   };
 
+  const busy = !!job || !!originalJob;
+
+  /**
+   * The crop is in (or failed: the photo is kept as is). With keepOriginal,
+   * the whole photo is downscaled next, unless it is already small enough as a
+   * JPEG; a failure there only means no original.
+   */
+  const afterCrop = (uri: string | null, out?: { width: number; height: number }) => {
+    const state = doneState.current ?? { zoom: zoom.value, x: x.value, y: y.value };
+    const result = uri
+      ? { uri, cropped: true, width: out?.width, height: out?.height, crop: toStoredCrop(state, frame) }
+      : { uri: asset.uri, cropped: false, crop: null };
+    if (!options.keepOriginal || !uri) return onDone({ ...result, originalUri: null });
+    const isJpeg = /jpe?g/i.test(asset.mimeType || '') || /\.jpe?g$/i.test(asset.uri);
+    if (isJpeg && Math.max(image.width, image.height) <= ORIGINAL_MAX_SIDE) {
+      return onDone({ ...result, originalUri: asset.uri });
+    }
+    cropped.current = result;
+    setOriginalJob({
+      uri: asset.uri,
+      mimeType: asset.mimeType || 'image/jpeg',
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+      output: originalSize(image),
+      quality: ORIGINAL_JPEG_QUALITY,
+    });
+  };
+
   const done = () => {
-    if (!ready || job) return;
-    const rect = cropRect(image, frame, { zoom: zoom.value, x: x.value, y: y.value });
+    if (!ready || busy) return;
+    // The framing at Done, kept for `crop` (a finger may still move the photo
+    // while the JPEG is made).
+    doneState.current = { zoom: zoom.value, x: x.value, y: y.value };
+    const rect = cropRect(image, frame, doneState.current);
     setJob({
       uri: asset.uri,
       mimeType: asset.mimeType || 'image/jpeg',
@@ -258,13 +334,13 @@ function ImageCropModal({
           </Text>
           <Pressable
             onPress={done}
-            disabled={!ready || !!job}
+            disabled={!ready || busy}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('imageCrop.done')}
-            style={({ pressed }) => [styles.doneBtn, (pressed || !!job) && styles.pressed]}
+            style={({ pressed }) => [styles.doneBtn, (pressed || busy) && styles.pressed]}
           >
-            {job ? (
+            {busy ? (
               <ActivityIndicator size="small" color={colors.onWhite} />
             ) : (
               <Text style={styles.doneText}>{t('imageCrop.done')}</Text>
@@ -335,11 +411,18 @@ function ImageCropModal({
             onResult={(uri) => {
               const out = job.output;
               setJob(null);
-              onDone(
-                uri
-                  ? { uri, cropped: true, width: out.width, height: out.height }
-                  : { uri: asset.uri, cropped: false },
-              );
+              afterCrop(uri, out);
+            }}
+          />
+        )}
+        {originalJob && (
+          <CanvasCropper
+            job={originalJob}
+            onResult={(uri) => {
+              setOriginalJob(null);
+              const r = cropped.current;
+              cropped.current = null;
+              if (r) onDone({ ...r, originalUri: uri });
             }}
           />
         )}

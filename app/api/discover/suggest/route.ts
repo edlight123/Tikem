@@ -22,6 +22,7 @@ import { getDiscoverEvents } from '@/lib/data/events'
 import { filterBlockedEvents, getBlockedOrganizerIds } from '@/lib/moderation/blocks'
 import { getAcceptedFriendIds } from '@/lib/firestore/connections'
 import { getCitiesForCountry } from '@/lib/filters/config'
+import { hiddenFromSearchIds, isHiddenFromSearch } from '@/lib/search/hidden-accounts'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -255,9 +256,10 @@ export async function GET(request: Request) {
 
     // Host profiles (case-insensitive) + the byte-exact prefix probes.
     // Friends are only consulted for a signed-in requester.
-    const [hostProfiles, friendIdList] = await Promise.all([
+    const [hostProfiles, friendIdList, hiddenIds] = await Promise.all([
       fetchHostProfiles(Array.from(hostIds)),
       user ? getAcceptedFriendIds(user.id).catch(() => [] as string[]) : Promise.resolve([]),
+      hiddenFromSearchIds(),
     ])
     const friendIds = new Set(friendIdList)
 
@@ -271,6 +273,8 @@ export async function GET(request: Request) {
 
     allProfiles.forEach((data, uid) => {
       if (user && uid === user.id) return // never suggest yourself
+      // Review / test / demo accounts (lib/search/hidden-accounts) are never suggested.
+      if (hiddenIds.has(uid) || isHiddenFromSearch(data)) return
       const name = profileName(data)
       if (!name) return
 
