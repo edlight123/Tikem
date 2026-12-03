@@ -167,6 +167,8 @@
     "failed": "L'événement n'a pas pu être annulé. Veuillez réessayer.",
     "doneTitle": "Événement annulé",
     "doneBody": "{{refunded}} remboursés maintenant, {{manual}} remboursements traités par Tikèm, {{notified}} personnes prévenues.",
+    "refunding": "Remboursement : {{done}} sur {{total}}",
+    "refundingStarted": "Remboursements en cours",
     "errors": {
       "cancel_after_withdrawal": "De l'argent a déjà été retiré pour cet événement : seul le support Tikèm peut l'annuler. Veuillez contacter le support.",
       "cancel_after_event_end": "Cet événement est déjà terminé : seul le support Tikèm peut l'annuler. Veuillez contacter le support.",

@@ -167,6 +167,8 @@
     "failed": "The event could not be cancelled. Please try again.",
     "doneTitle": "Event cancelled",
     "doneBody": "{{refunded}} refunded now, {{manual}} refunds processed by Tikèm, {{notified}} people told.",
+    "refunding": "Refunding {{done}} of {{total}}",
+    "refundingStarted": "Refunds in progress",
     "errors": {
       "cancel_after_withdrawal": "Money has already been withdrawn for this event, so only Tikèm support can cancel it. Please contact support.",
       "cancel_after_event_end": "This event has already ended, so only Tikèm support can cancel it. Please contact support.",

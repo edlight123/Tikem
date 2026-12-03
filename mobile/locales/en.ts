@@ -3822,6 +3822,7 @@ export default {
     eventShort: "Event",
     ticketNumber: 'Ticket {count}',
     admit: 'Admit:',
+    notValid: 'This ticket is no longer valid.',
     orderRef: 'Order #{ref}',
     tapHint: 'Tap ticket to enlarge · show at entry',
     checkedIn: 'Checked in',

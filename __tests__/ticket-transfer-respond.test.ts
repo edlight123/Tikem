@@ -9,6 +9,7 @@
 type Doc = Record<string, any>
 const store: Record<string, Map<string, Doc>> = {
   tickets: new Map(),
+  events: new Map(),
   ticket_transfers: new Map(),
   users: new Map(),
 }
@@ -62,8 +63,10 @@ import { POST } from '@/app/api/tickets/transfer/respond/route'
 
 const future = new Date(Date.now() + 3600_000).toISOString()
 
-function seed(ticket: Doc, transfer: Doc = {}) {
+function seed(ticket: Doc, transfer: Doc = {}, event: Doc = {}) {
   store.tickets.clear()
+  store.events.clear()
+  store.events.set('e1', { status: 'published', start_datetime: new Date(Date.now() + 86400_000).toISOString(), ...event })
   store.ticket_transfers.clear()
   store.users.clear()
   store.users.set('buyer2', { full_name: 'Buyer Two', email: 'stale-profile@example.com' })
@@ -82,6 +85,28 @@ function seed(ticket: Doc, transfer: Doc = {}) {
 const accept = () => POST({ json: async () => ({ transferToken: 'tok', action: 'accept' }) } as any)
 
 describe('POST /api/tickets/transfer/respond', () => {
+  it('refuses to accept once the event has started or was cancelled', async () => {
+    seed({}, {}, { start_datetime: new Date(Date.now() - 3600_000).toISOString() })
+    expect((await accept()).status).toBe(400)
+    expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'seller' })
+    seed({}, {}, { status: 'cancelled' })
+    expect((await accept()).status).toBe(400)
+    expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'seller' })
+  })
+
+  it('still lets the recipient DECLINE a stale offer after the event started', async () => {
+    seed({}, {}, { start_datetime: new Date(Date.now() - 3600_000).toISOString() })
+    const res = await POST({ json: async () => ({ transferToken: 'tok', action: 'reject' }) } as any)
+    expect(res.status).toBe(200)
+    expect(store.ticket_transfers.get('tr1')?.status).toBe('rejected')
+  })
+
+  it('a transferred ticket drops the previous holder\'s plus-one name', async () => {
+    seed({ plus_one_name: 'Old Guest', plus_one_phone: '+12505550123', plus_one_child: true })
+    expect((await accept()).status).toBe(200)
+    expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'buyer2', plus_one_name: null, plus_one_phone: null, plus_one_child: null })
+  })
+
   it('moves a ticket the sender still holds', async () => {
     seed({})
     const res = await accept()

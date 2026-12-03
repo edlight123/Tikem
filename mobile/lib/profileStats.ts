@@ -33,6 +33,17 @@ export function countsTowardAttendance(status: unknown): boolean {
   return isLiveTicketStatus(status) || SCANNED_TICKET_STATUSES.includes(s);
 }
 
+/**
+ * One definition of "checked in" for every organizer screen: the ticket was scanned (any of the
+ * three signals the scanners have written over time) AND it is still a real ticket (not cancelled
+ * or refunded since).
+ */
+export function isCheckedInTicket(t: { status?: unknown; checked_in?: unknown; checked_in_at?: unknown } | null | undefined): boolean {
+  if (!t || !countsTowardAttendance(t.status)) return false;
+  const s = String(t.status ?? '').toLowerCase().trim();
+  return t.checked_in === true || !!t.checked_in_at || SCANNED_TICKET_STATUSES.includes(s);
+}
+
 export interface ProfileTicketLike {
   event_id?: unknown;
   status?: unknown;

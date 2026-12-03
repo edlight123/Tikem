@@ -61,8 +61,8 @@ export default function TicketPassCard({
   const end = toDate(event?.end_datetime);
   const isExpired = end ? new Date() > end : false;
   const isUsed = !!ticket?.checked_in_at || String(ticket?.status || '').toLowerCase() === 'used';
-  // Refunded / cancelled / transferred-away tickets keep the QR for reference
-  // but must not offer Wallet or Transfer.
+  // Refunded / cancelled / transferred-away tickets are not a pass: no QR,
+  // no Wallet, no Transfer.
   const isLive = isLiveTicket(ticket?.status);
 
   const eventTitle = event?.title || ticket?.event_title || t('common.event');
@@ -104,24 +104,31 @@ export default function TicketPassCard({
         <StatusChip status={statusKey} label={isUsed || !ticketNumber ? undefined : t('ticketPass.ticketNumber').replace('{count}', String(ticketNumber))} />
       </View>
 
-      {/* The one shared ticket identity — white inverted stub. Tap to enlarge. */}
-      <Touchable
-        scale={0.98}
-        onPress={onQRPress}
-        accessibilityRole="button"
-        accessibilityLabel={joinA11y(t('a11y.qrCode'), eventTitle, dateLabel, tier, holder, orderRef)}
-        accessibilityHint={t('a11y.qrCodeHint')}
-      >
-        <TicketQRCard
-          qrValue={ticketQrValue(ticket)}
-          eventTitle={eventTitle}
-          dateLabel={dateLabel}
-          tierName={tier}
-          holderName={holder ? `${translateIn(ticketLang, 'ticketPass.admit')} ${holder}` : undefined}
-          orderRef={orderRef.replace(/^TKM-/, '')}
-          orderLabel={translateIn(ticketLang, 'ticketPass.orderRef', { ref: orderRef.replace(/^TKM-/, '') })}
-        />
-      </Touchable>
+      {isLive || isUsed ? (
+        // The one shared ticket identity — white inverted stub. Tap to enlarge.
+        <Touchable
+          scale={0.98}
+          onPress={onQRPress}
+          accessibilityRole="button"
+          accessibilityLabel={joinA11y(t('a11y.qrCode'), eventTitle, dateLabel, tier, holder, orderRef)}
+          accessibilityHint={t('a11y.qrCodeHint')}
+        >
+          <TicketQRCard
+            qrValue={ticketQrValue(ticket)}
+            eventTitle={eventTitle}
+            dateLabel={dateLabel}
+            tierName={tier}
+            holderName={holder ? `${translateIn(ticketLang, 'ticketPass.admit')} ${holder}` : undefined}
+            orderRef={orderRef.replace(/^TKM-/, '')}
+            orderLabel={translateIn(ticketLang, 'ticketPass.orderRef', { ref: orderRef.replace(/^TKM-/, '') })}
+          />
+        </Touchable>
+      ) : (
+        // A cancelled or refunded ticket is not a pass: no QR to scan or enlarge.
+        <View style={styles.usedBanner}>
+          <Text style={styles.usedBannerText}>{t('ticketPass.notValid')}</Text>
+        </View>
+      )}
 
       {isUsed && ticket?.checked_in_at && (
         <View style={styles.usedBanner}>

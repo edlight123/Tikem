@@ -298,7 +298,15 @@ export function EventCommandCenter({ event, stats, tickets, tiers, draftDelete =
           {draftDelete ? (
             <DeleteDraftButton eventId={String(event.id)} title={event.title} blocked={draftDelete.blocked} />
           ) : null}
-          {canCancel ? <CancelEventButton eventId={String(event.id)} eventTitle={event.title} /> : null}
+          {canCancel || event.cancel_state === 'in_progress' ? (
+            <CancelEventButton
+              eventId={String(event.id)}
+              eventTitle={event.title}
+              status={event.status}
+              cancelState={event.cancel_state}
+              cancelProgress={event.cancel_progress}
+            />
+          ) : null}
 
           {event.description && (
             <div className="border-t border-line pt-3">

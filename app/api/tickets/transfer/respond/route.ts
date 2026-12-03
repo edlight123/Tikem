@@ -122,6 +122,15 @@ export async function POST(request: NextRequest) {
         }
 
         const ticket = ticketSnap.data() as any
+        // The offer may have been made days ago: to ACCEPT, the event must still be on and not started (declining is always allowed).
+        const evSnap = ticket?.event_id ? await tx.get(adminDb.collection('events').doc(String(ticket.event_id)) as DocumentReference) : null
+        const evData = evSnap?.exists ? (evSnap.data() as any) : null
+        const evStart = toDate(evData?.start_datetime)
+        if (action === 'accept' && evData && (String(evData.status || '').toLowerCase() === 'cancelled' || (evStart && evStart.getTime() <= Date.now()))) {
+          const err: any = new Error('This event has already started or was cancelled')
+          err.status = 400
+          throw err
+        }
         const ticketStatus = ticket?.status
         const checkedIn = !!ticket?.checked_in || !!ticket?.checked_in_at
 
@@ -184,6 +193,11 @@ export async function POST(request: NextRequest) {
             attendee_name:
               String(recipientProfile.full_name || recipientProfile.name || '').trim() || null,
             attendee_email: String(user.email || '').trim().toLowerCase() || null,
+            // A named plus-one / family seat belongs to the old holder's party: the new holder is
+            // read by name at the door, never the previous guest's.
+            plus_one_name: null,
+            plus_one_phone: null,
+            plus_one_child: null,
             // New signed QR in the SAME write as the change of hands: the
             // previous holder's code, screenshot and wallet pass stop
             // admitting the moment the recipient owns the ticket.

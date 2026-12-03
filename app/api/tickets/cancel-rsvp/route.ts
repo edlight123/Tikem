@@ -3,7 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { requireAuth } from '@/lib/auth'
 import { adminDb } from '@/lib/firebase/admin'
 import { isLiveTicketStatus } from '@/lib/tickets/status'
-import { releaseSeats } from '@/lib/tickets/inventoryShards'
+import { returnSeatForRefundedTicket } from '@/lib/tickets/seatReturn'
+import { closeApprovedRequestAfterCancel } from '@/lib/attend-requests/server'
 import { toDate } from '@/lib/postEvent/timing'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +16,8 @@ export const dynamic = 'force-dynamic'
  * "there's no way to cancel my RSVP"). Only the caller's own, free, live,
  * not-checked-in tickets, and only before the event starts. Each becomes
  * `cancelled`; the seats go back to inventory when the claim recorded its
- * reservation (claims since 2026-11-16), and the once-per-event claim lock
+ * reservation (claims and comps since 2026-11-16), wallet passes are voided,
+ * an approved approval-list request reopens, and the once-per-event claim lock
  * reopens by itself because every ticket it issued is now void. Paid tickets
  * are refunds, not this.
  */
@@ -61,29 +63,14 @@ export async function POST(req: Request) {
     }
     await batch.commit()
 
-    // Give the seats back, per reservation (one claim = one reservation).
-    const byReservation = new Map<string, { quantity: number; tiers: Map<string, number> }>()
+    // Give the seats back, one ticket at a time (lib/tickets/seatReturn): each
+    // ticket is stamped before its seat is released, so a seat returns exactly
+    // once whatever else touches the ticket later, and its wallet pass is voided.
     for (const d of mine) {
-      const t = d.data() || {}
-      const rid = typeof t.inventory_reservation_id === 'string' ? t.inventory_reservation_id : ''
-      if (!rid) continue
-      const entry = byReservation.get(rid) || { quantity: 0, tiers: new Map<string, number>() }
-      entry.quantity += 1
-      if (t.tier_id) entry.tiers.set(String(t.tier_id), (entry.tiers.get(String(t.tier_id)) || 0) + 1)
-      byReservation.set(rid, entry)
+      await returnSeatForRefundedTicket(d.id, { logPrefix: '[cancel-rsvp]' })
     }
-    for (const [reservationId, e] of byReservation) {
-      try {
-        await releaseSeats({
-          reservationId,
-          quantity: e.quantity,
-          tierIncrements: Array.from(e.tiers, ([tierId, quantity]) => ({ tierId, quantity })),
-          logPrefix: '[cancel-rsvp]',
-        })
-      } catch (err) {
-        console.error('[cancel-rsvp] seat release failed', { reservationId, err })
-      }
-    }
+    // An approval-list guest who gave every ticket back can ask again.
+    await closeApprovedRequestAfterCancel(eventId, user.id)
 
     return NextResponse.json({ ok: true, cancelled: mine.length })
   } catch (error) {

@@ -26,11 +26,16 @@ export function CancelEventButton({
   eventId,
   eventTitle,
   status,
+  cancelState,
+  cancelProgress,
   compact = false,
 }: {
   eventId: string
   eventTitle: string
   status?: string
+  /** events/{id}.cancel_state: 'in_progress' while refunds still run in the background. */
+  cancelState?: string | null
+  cancelProgress?: { done: number; total: number } | null
   compact?: boolean
 }) {
   const { t } = useTranslation('events')
@@ -42,7 +47,18 @@ export function CancelEventButton({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (String(status || '').toLowerCase() === 'cancelled') return null
+  if (String(status || '').toLowerCase() === 'cancelled') {
+    // A big event's refunds finish in the background (the resume cron); say how far.
+    if (cancelState !== 'in_progress') return null
+    const total = Number(cancelProgress?.total) || 0
+    return (
+      <span className={compact ? 'text-xs text-fg-muted' : 'text-sm text-fg-muted'} role="status">
+        {total > 0
+          ? t('cancelEvent.refunding', { done: Math.min(Number(cancelProgress?.done) || 0, total), total })
+          : t('cancelEvent.refundingStarted')}
+      </span>
+    )
+  }
 
   // Typing CANCEL (in the reader's language) is the confirmation: a button
   // that refunds every buyer should not be one stray click away.

@@ -137,10 +137,16 @@ export async function POST(request: Request) {
         eventId: claimId,
         metadata: { type: 'payment_intent.client_confirm', refunded: 'capacity_exceeded' },
       })
-      return NextResponse.json(
-        { error: 'Event capacity exceeded; your payment has been refunded.' },
-        { status: 409 }
-      )
+      // `code` tells the checkout which wording to show: a sell-out, or any other automatic refund.
+      return result.soldOut === false
+        ? NextResponse.json(
+            { error: 'We could not complete this order; your payment has been refunded.', code: 'order_refunded' },
+            { status: 409 }
+          )
+        : NextResponse.json(
+            { error: 'Event capacity exceeded; your payment has been refunded.', code: 'sold_out_refunded' },
+            { status: 409 }
+          )
     }
     if (result.outcome === 'refund_failed') {
       // No ticket exists: release so the webhook retries the refund.

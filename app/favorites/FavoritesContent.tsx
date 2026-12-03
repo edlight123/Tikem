@@ -40,7 +40,7 @@ export default function FavoritesContent({ userId }: FavoritesContentProps) {
   const loadFavorites = useCallback(async () => {
     setLoading(true)
     try {
-      const { collection, query, where, getDocs, documentId, db } = await getFirestore()
+      const { collection, query, where, getDocs, getDoc, doc, documentId, db } = await getFirestore()
 
       // First, get the event IDs from favorites
       const favoritesRef = collection(db, 'event_favorites')
@@ -71,8 +71,17 @@ export default function FavoritesContent({ userId }: FavoritesContentProps) {
             eventsRef,
             where(documentId(), 'in', batch)
           )
-          const eventsSnapshot = await getDocs(eventsQuery)
-          allEvents.push(...eventsSnapshot.docs)
+          try {
+            const eventsSnapshot = await getDocs(eventsQuery)
+            allEvents.push(...eventsSnapshot.docs)
+          } catch {
+            // A private event this account cannot read makes firestore.rules
+            // refuse the whole batch: read one by one and leave those out.
+            const one = await Promise.all(batch.map((id) => getDoc(doc(db, 'events', id)).catch(() => null)))
+            one.forEach((s) => {
+              if (s && s.exists()) allEvents.push(s as any)
+            })
+          }
         }
         
         

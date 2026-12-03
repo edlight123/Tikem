@@ -2214,6 +2214,9 @@ export default function EventComposer({
             .from('events')
             .select('*')
             .eq('series_id', seriesId)
+            // The org's own events: the only unfiltered read firestore.rules
+            // allow (private events).
+            .eq('organizer_id', String(event?.organizer_id || data.organizer_id || ''))
           const list = Array.isArray(siblings) ? siblings : []
           // Drop each occurrence's own schedule so siblings keep their dates.
           const { start_datetime, end_datetime, ...sharedData } = data
@@ -2256,6 +2259,9 @@ export default function EventComposer({
       // invisible in the admin "Pending" tab (is_published==false && rejected==false).
       const createData = {
         ...data,
+        // Every event carries the flag public listings filter on
+        // (lib/events/private-access); a new event is public.
+        is_private: false,
         created_by: actorId || userId,
         tags: [] as string[],
         is_published: false,

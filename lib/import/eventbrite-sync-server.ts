@@ -179,7 +179,8 @@ export async function syncEventbriteForOrg(orgId: string, opts: { now?: number; 
         if (plan.reason !== 'not_live') result.skipped++
         continue
       }
-      await adminDb.collection('events').doc(plan.id).set(plan.data, { merge: true })
+      // Eventbrite copies are public listings (lib/events/private-access).
+      await adminDb.collection('events').doc(plan.id).set({ ...plan.data, is_private: false }, { merge: true })
       if (plan.created) result.created++
       else result.updated++
       if (plan.unpublished) result.unpublished++

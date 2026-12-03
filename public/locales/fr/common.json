@@ -983,6 +983,10 @@
     "dismiss": "Fermer"
   },
   "checkout": {
+    "sold_out_refund_title": "Complet : vous avez été remboursé",
+    "sold_out_refund_message": "Ces billets se sont vendus pendant votre paiement. Votre paiement vous est remboursé en totalité.",
+    "order_refund_title": "Votre paiement a été remboursé",
+    "order_refund_message": "Nous n’avons pas pu finaliser cette commande : votre paiement vous est remboursé en totalité.",
     "guest_name_required": "Veuillez saisir votre nom.",
     "guest_email_required": "Veuillez saisir une adresse email valide.",
     "guest_phone_required": "Veuillez saisir votre numéro de téléphone.",

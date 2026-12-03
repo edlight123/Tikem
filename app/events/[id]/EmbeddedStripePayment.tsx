@@ -161,6 +161,21 @@ function CheckoutForm({ eventId, eventTitle, quantity, totalAmount, currency, co
               body: JSON.stringify({ paymentIntentId: paymentIntent.id, clientSecret }),
             })
 
+            if (response.status === 409) {
+              // Refunded automatically (sold out while paying, or the order could not be filled). Never say "successful".
+              // Sold out, or another automatic refund (an order that could not be filled).
+              const data = await response.json().catch(() => ({}))
+              const soldOut = data?.code !== 'order_refunded'
+              showToast({
+                type: 'error',
+                title: t(soldOut ? 'checkout.sold_out_refund_title' : 'checkout.order_refund_title'),
+                message: t(soldOut ? 'checkout.sold_out_refund_message' : 'checkout.order_refund_message'),
+                duration: 9000,
+              })
+              router.push(`/events/${eventId}`)
+              router.refresh()
+              return
+            }
             if (!response.ok) {
               console.error('Failed to create tickets immediately, webhook will handle it')
             }

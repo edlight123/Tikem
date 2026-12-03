@@ -3,6 +3,7 @@ import OccasionLink from '../components/OccasionLink';
 import PosterImage from '../components/PosterImage';
 import { usePosterAlt } from '../lib/usePosterAlt';
 import { decodeEventText } from '../lib/entities';
+import { useFocusEffect } from '@react-navigation/native';
 import OrgMark from '../components/OrgMark';
 import { 
   View, 
@@ -34,6 +35,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { doc, getDoc, collection, addDoc, Timestamp, query, where, getDocs, deleteDoc } from 'firebase/firestore';
+import { getEventDoc } from '../lib/privateEvent';
 import { db } from '../config/firebase';
 import { backendJson } from '../lib/api/backend';
 import { getPromoterRef, setPromoterRef } from '../lib/promoterRef';
@@ -357,6 +359,15 @@ export default function EventDetailScreen({ route, navigation }: any) {
     loadHeldFreeTickets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, user?.uid]);
+  // Back from My Tickets after cancelling an RSVP: drop "You're going" and allow a new RSVP.
+  const heldFocusReady = React.useRef(false);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (heldFocusReady.current) loadHeldFreeTickets();
+      heldFocusReady.current = true;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [eventId, user?.uid])
+  );
 
   const eventNeedsApproval = eventRequiresApproval(event);
   const loadAttendRequest = async () => {
@@ -446,7 +457,8 @@ export default function EventDetailScreen({ route, navigation }: any) {
             return null;
           });
       const [eventDoc, earlyProfile] = await Promise.all([
-        getDoc(doc(db, 'events', eventId)),
+        // A private event: the holder's pass, asked for when missing (lib/privateEvent).
+        getEventDoc(eventId),
         knownOrganizer ? readProfile(knownOrganizer) : Promise.resolve(undefined),
       ]);
       if (eventDoc.exists()) {

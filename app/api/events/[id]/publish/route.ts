@@ -22,6 +22,7 @@ import { isPaidEvent, sellsTicketsElsewhere } from '@/lib/events/paid-event'
 import { cleanPosterAlt } from '@/lib/posterAlt'
 import { firstPublishStamp } from '@/lib/events/publishedAt'
 import { inferEventCategory } from '@/lib/events/categoryInfer'
+import { privateFlag } from '@/lib/events/private-access'
 
 const TIER_LIMIT = 25
 
@@ -256,6 +257,9 @@ export async function POST(
       ...(is_published && !String(eventData.category || '').trim()
         ? { category: inferEventCategory({ title: eventData.title, description: eventData.description }).category, category_auto: true }
         : {}),
+      // The flag public listings filter on (lib/events/private-access): an
+      // event created without it would never show in a feed.
+      ...(typeof eventData?.is_private === 'boolean' ? {} : privateFlag(eventData)),
       ...(clearPayoutBlock
         ? {
             payout_blocked: false,

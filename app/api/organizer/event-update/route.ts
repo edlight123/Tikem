@@ -21,7 +21,7 @@ const BROADCAST_REFUSAL_MESSAGES: Record<BroadcastRefusal, string> = {
   too_many_links: 'Use at most 3 links, with a few words saying what they are.',
   insecure_link: 'Links must start with https://.',
   shortened_link: 'Use the full link, not a shortened one.',
-  phishing: 'Tikra never sends messages that ask for passwords or payments outside Tikra. Remove that part and try again.',
+  phishing: 'Tikèm never sends messages that ask for passwords or payments outside Tikèm. Remove that part and try again.',
   shouting: 'Please write in normal case rather than all capitals.',
 }
 

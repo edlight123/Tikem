@@ -3751,6 +3751,7 @@ export default {
     eventShort: "Evènman",
     ticketNumber: 'Biyè {count}',
     admit: 'Admèt:',
+    notValid: 'Tikè sa a pa valab ankò.',
     orderRef: 'Kòmand #{ref}',
     tapHint: 'Peze biyè a pou agrandi l · montre l nan antre a',
     checkedIn: 'Chèk-in fèt',

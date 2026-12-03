@@ -54,6 +54,7 @@ import {
 } from '@/lib/tickets/free-claim-policy'
 import { MAX_DOOR_TICKETS_PER_PERSON, doorTicketFields, isDoorTier } from '@/lib/tickets/pay-at-door'
 import type { PlusOne } from '@/lib/events/approval'
+import { grantTicketHolderRead } from '@/lib/events/private-access'
 
 /** One validated line of a claim: which tier, how many, and what to name the tickets. */
 export interface TierClaim {
@@ -850,6 +851,8 @@ export async function issueFreeClaim(
     // Don't fail the claim if notification fails
   }
 
+  // A private event's holder may read its page (lib/events/private-access).
+  await grantTicketHolderRead(event, eventId, identity.id)
 
   return {
     ok: true,

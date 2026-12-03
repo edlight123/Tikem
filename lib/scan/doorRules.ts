@@ -157,7 +157,8 @@ export function isCheckedIn(ticket: Record<string, any>): boolean {
 
 /** Display name only — never an email or phone number. */
 export function displayNameOf(ticket: Record<string, any>, profileName?: string | null): string {
-  return String(ticket?.attendee_name || ticket?.user_name || ticket?.userName || profileName || '').trim()
+  // A plus-one or family ticket carries the guest's own name; the buyer's name is the fallback.
+  return String(ticket?.plus_one_name || ticket?.attendee_name || ticket?.user_name || ticket?.userName || profileName || '').trim()
 }
 
 /**

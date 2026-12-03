@@ -105,7 +105,16 @@ export default async function EventCommandCenterPage({ params }: { params: Promi
     max_attendees: eventData.max_attendees || 0,
     created_at: convertTimestamp(eventData.created_at),
     updated_at: convertTimestamp(eventData.updated_at),
-    organizer_id: eventData.organizer_id
+    organizer_id: eventData.organizer_id,
+    status: String((eventData as any)?.status || ''),
+    // A big cancellation refunds in the background (lib/events/cancel.ts).
+    cancel_state: (eventData as any)?.cancel_state ? String((eventData as any).cancel_state) : null,
+    cancel_progress: (eventData as any)?.cancel_progress
+      ? {
+          done: Number((eventData as any).cancel_progress.done) || 0,
+          total: Number((eventData as any).cancel_progress.total) || 0,
+        }
+      : null,
   }
 
   // Live tickets only: a refunded or refund-pending ticket is not a sale.

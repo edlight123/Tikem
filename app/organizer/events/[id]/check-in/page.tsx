@@ -2,6 +2,7 @@ import { requireEventPage } from '../../../_lib/orgPage'
 import { CheckInInterface } from '@/components/check-in/CheckInInterface'
 import { checkInTicket } from './actions'
 import { loadTicketDocsForEvent } from '@/lib/tickets/loadTicketsForEvent'
+import { ticketCountsAsSold } from '@/lib/organizer/salesSummary'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -19,7 +20,13 @@ export default async function CheckInPage({ params }: PageProps) {
   // Fetch all tickets for this event (supports legacy `eventId` field too)
   const ticketDocs = await loadTicketDocsForEvent(eventId)
 
-  const tickets = ticketDocs.map((doc: any) => {
+  // Cancelled / refunded tickets are not guests: they must not inflate the totals or be tappable at the door.
+  const tickets = ticketDocs
+    .filter((doc: any) => {
+      const d = doc.data() || {}
+      return d.checked_in === true || ticketCountsAsSold(d)
+    })
+    .map((doc: any) => {
     const data = doc.data()
     return {
       id: doc.id,

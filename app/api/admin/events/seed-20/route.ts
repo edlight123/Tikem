@@ -236,7 +236,7 @@ async function seed20(options: { admin: { id: string; email: string | null | und
 
   for (const e of eventsToCreate) {
     const ref = adminDb.collection('events').doc()
-    batch.set(ref, { ...e, id: ref.id })
+    batch.set(ref, { ...e, is_private: false, id: ref.id })
 
     // Create a default tier so tier-based purchase flows work out of the box.
     const tierId = `seed_${ref.id}_ga`

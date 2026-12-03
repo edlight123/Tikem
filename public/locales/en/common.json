@@ -983,6 +983,10 @@
     "dismiss": "Dismiss"
   },
   "checkout": {
+    "sold_out_refund_title": "Sold out, you were refunded",
+    "sold_out_refund_message": "These tickets sold out while you were paying. Your payment is being refunded in full.",
+    "order_refund_title": "Your payment was refunded",
+    "order_refund_message": "We could not complete this order, so your payment is being refunded in full.",
     "guest_name_required": "Please enter your name.",
     "guest_email_required": "Please enter a valid email address.",
     "guest_phone_required": "Please enter your phone number.",

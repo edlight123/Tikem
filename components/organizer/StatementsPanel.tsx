@@ -17,7 +17,7 @@ export function recentMonths(now = new Date(), count = 12): string[] {
 }
 
 /**
- * Finance > Monthly statements: sales, Tikra fees, refunds and payouts for a
+ * Finance > Monthly statements: sales, Tikèm fees, refunds and payouts for a
  * month, as CSV or PDF (app/api/organizer/statements).
  */
 export default function StatementsPanel() {
@@ -44,7 +44,7 @@ export default function StatementsPanel() {
       await downloadExport(
         `/api/organizer/statements?month=${encodeURIComponent(month)}&format=${format}&lang=${lang}`,
         { credentials: 'include' },
-        `Tikra statement ${month}.${format}`
+        `Tikem statement ${month}.${format}`
       )
     } catch {
       setError(true)

@@ -1,6 +1,7 @@
 // API Route: POST /api/tickets/transfer/request
 // Initiate a ticket transfer to another user
 
+import { toDate } from '@/lib/postEvent/timing'
 import { adminDb } from '@/lib/firebase/admin'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -145,8 +146,9 @@ export async function POST(request: NextRequest) {
 
     // Check if event allows transfers
     if (event?.start_datetime) {
-      const eventDate = new Date(event.start_datetime)
-      if (eventDate < new Date()) {
+      // start_datetime may be a Firestore Timestamp or a string: toDate reads both.
+      const eventDate = toDate(event.start_datetime)
+      if (eventDate && eventDate < new Date()) {
         return NextResponse.json(
           { error: 'Cannot transfer tickets for past events' },
           { status: 400 }

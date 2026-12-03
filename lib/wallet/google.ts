@@ -235,7 +235,8 @@ export async function voidGoogleTicketObject(
   config: GoogleWalletConfig,
   ticketId: string,
   version: number,
-  fetchImpl: FetchLike = fetch as any
+  fetchImpl: FetchLike = fetch as any,
+  reason: 'transferred' | 'cancelled' = 'transferred'
 ): Promise<'voided' | 'not_saved' | 'failed'> {
   const objectId = googleObjectIdFor(config, ticketId, version)
   try {
@@ -250,7 +251,10 @@ export async function voidGoogleTicketObject(
           {
             id: 'voided',
             header: 'This pass is void',
-            body: 'This ticket was transferred. This pass no longer admits anyone at the door.',
+            body:
+              reason === 'cancelled'
+                ? 'This ticket was cancelled or refunded. This pass no longer admits anyone at the door.'
+                : 'This ticket was transferred. This pass no longer admits anyone at the door.',
           },
         ],
       }),

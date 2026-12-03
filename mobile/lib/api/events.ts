@@ -782,6 +782,9 @@ export async function createEvent(
         // Password gate — public flag only. The secret lives hashed in the
         // private/access subdoc (written below), never on this doc.
         is_password_protected: !!eventData.is_password_protected,
+        // Every event carries the flag public listings filter on
+        // (firestore.rules, private events); a new event is public.
+        is_private: false,
         ...webParityFields(eventData),
         // Always created as a DRAFT, matching the web composer. Publishing is a
         // separate, server-gated step (publishCreatedEvent below) so a paid event
@@ -1022,7 +1025,13 @@ export async function updateEvent(
       const seriesId = targetSnap.exists() ? (targetSnap.data() as any)?.series_id : null;
       if (seriesId) {
         const siblingsSnap = await getDocs(
-          query(collection(db, 'events'), where('series_id', '==', seriesId))
+          // organizer_id too: firestore.rules allow an unfiltered read only of
+          // the caller's own org's events (private events).
+          query(
+            collection(db, 'events'),
+            where('series_id', '==', seriesId),
+            where('organizer_id', '==', (targetSnap.data() as any)?.organizer_id || '')
+          )
         );
         // Everything shared across the series: drop the per-occurrence datetimes.
         const { start_datetime, end_datetime, ...seriesShared } = updateData as any;

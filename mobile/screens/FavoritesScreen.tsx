@@ -12,6 +12,7 @@ import { Touchable } from '../components/ui/Touchable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Heart, Share2, ArrowLeft } from 'lucide-react-native';
 import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { getEventDocsByIds } from '../lib/privateEvent';
 import { db } from '../config/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -69,15 +70,11 @@ export default function FavoritesScreen({ navigation }: any) {
 
       // Get events (batch by 10 for Firestore 'in' query limit)
       const allEvents: any[] = [];
-      for (let i = 0; i < eventIds.length; i += 10) {
-        const batch = eventIds.slice(i, i + 10);
-        const eventsQuery = query(
-          collection(db, 'events'),
-          where('__name__', 'in', batch)
-        );
-        const eventsSnapshot = await getDocs(eventsQuery);
+      // A private event is read with the holder's pass, or left out (lib/privateEvent).
+      {
+        const eventsSnapshot = await getEventDocsByIds(eventIds);
         eventsSnapshot.docs.forEach(doc => {
-          const data = doc.data();
+          const data: any = doc.data();
           allEvents.push({
             id: doc.id,
             ...data,

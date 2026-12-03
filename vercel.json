@@ -92,6 +92,10 @@
     {
       "path": "/api/cron/eventbrite-sync",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/resume-cancellations",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
