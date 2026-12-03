@@ -73,8 +73,15 @@ export async function returnSeatForRefundedTicket(
     // Its wallet pass must not keep looking valid: void it once, whichever cancel or refund path got here.
     if (dead && !ticket.wallet_voided_at) {
       try {
-        await voidPreviousHolderPasses({ ticketId: String(ticketId), previousVersion: ticketQrVersionOf(ticket) })
-        await ref.set({ wallet_voided_at: new Date().toISOString() }, { merge: true })
+        const report = await voidPreviousHolderPasses({
+          ticketId: String(ticketId),
+          previousVersion: ticketQrVersionOf(ticket),
+          reason: 'cancelled',
+        })
+        // A failed void is retried by the next cancel/refund pass over this ticket: only a clean one is stamped.
+        if (report.google !== 'failed' && !report.apple?.failed) {
+          await ref.set({ wallet_voided_at: new Date().toISOString() }, { merge: true })
+        }
       } catch (e) {
         console.warn(`${logPrefix} wallet pass not voided`, { ticketId, message: (e as any)?.message })
       }

@@ -49,7 +49,7 @@ export default async function MyTicketsList({ userId }: { userId: string }) {
       if (ticketsQuery.error) {
         throw ticketsQuery.error
       }
-      const ticketsData = (ticketsQuery.data || []).filter((t: any) => isLiveTicketStatus(t.status))
+      const ticketsData = (ticketsQuery.data || []).filter((t: any) => isLiveTicketStatus(t.status) || ['checked_in', 'used'].includes(String(t.status || '').toLowerCase()))
 
       if (!ticketsData || ticketsData.length === 0) {
         eventsWithTickets = []

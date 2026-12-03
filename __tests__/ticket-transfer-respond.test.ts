@@ -94,6 +94,13 @@ describe('POST /api/tickets/transfer/respond', () => {
     expect(store.tickets.get('t1')).toMatchObject({ attendee_id: 'seller' })
   })
 
+  it('still lets the recipient DECLINE a stale offer after the event started', async () => {
+    seed({}, {}, { start_datetime: new Date(Date.now() - 3600_000).toISOString() })
+    const res = await POST({ json: async () => ({ transferToken: 'tok', action: 'reject' }) } as any)
+    expect(res.status).toBe(200)
+    expect(store.ticket_transfers.get('tr1')?.status).toBe('rejected')
+  })
+
   it('a transferred ticket drops the previous holder\'s plus-one name', async () => {
     seed({ plus_one_name: 'Old Guest', plus_one_phone: '+12505550123', plus_one_child: true })
     expect((await accept()).status).toBe(200)

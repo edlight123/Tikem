@@ -385,7 +385,7 @@ async function refundSoldOutOrder(
     },
     { merge: true }
   )
-  await tellBuyerAboutRefund(input, md.eventId ? String(md.eventId) : '').catch((e) =>
+  await tellBuyerAboutRefund(input, md.eventId ? String(md.eventId) : '', orderRef).catch((e) =>
     console.error(`${logPrefix} could not tell the buyer about the refund`, { message: e?.message })
   )
   return { outcome: 'capacity_refunded', refundId: res.refundId || null }
@@ -420,7 +420,15 @@ const SOLD_OUT_REFUND_COPY = {
   },
 } satisfies Record<EmailLang, unknown>
 
-async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string): Promise<void> {
+async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string, orderRef: any): Promise<void> {
+  // Once per order: the webhook and the browser's confirm call can both get here.
+  const first = await adminDb.runTransaction(async (tx: any) => {
+    const snap = await tx.get(orderRef)
+    if (snap?.exists && (snap.data() as any)?.buyer_told_at) return false
+    tx.set(orderRef, { buyer_told_at: new Date().toISOString() }, { merge: true })
+    return true
+  })
+  if (!first) return
   let event: Record<string, any> | null = null
   if (eventId) {
     const ev = await adminDb.collection('events').doc(eventId).get()

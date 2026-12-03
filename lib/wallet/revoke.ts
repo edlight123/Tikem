@@ -18,12 +18,12 @@ import { pushPassUpdates, type ApnsSender } from './apns'
 import { voidGoogleTicketObject } from './google'
 
 export type WalletVoidReport = {
-  apple: { serial: string; devices: number; pushed: number; pruned: number } | null
+  apple: { serial: string; devices: number; pushed: number; pruned: number; failed?: boolean } | null
   google: 'voided' | 'not_saved' | 'failed' | null
 }
 
 export async function voidPreviousHolderPasses(
-  params: { ticketId: string; previousVersion: number },
+  params: { ticketId: string; previousVersion: number; reason?: 'transferred' | 'cancelled' },
   deps: { apnsSender?: ApnsSender; fetchImpl?: Parameters<typeof voidGoogleTicketObject>[3] } = {}
 ): Promise<WalletVoidReport> {
   const report: WalletVoidReport = { apple: null, google: null }
@@ -58,7 +58,7 @@ export async function voidPreviousHolderPasses(
       }
     } catch (error) {
       console.warn('[wallet] apple void failed', { serial, message: (error as any)?.message })
-      report.apple = { serial, devices: 0, pushed: 0, pruned: 0 }
+      report.apple = { serial, devices: 0, pushed: 0, pruned: 0, failed: true }
     }
   }
 
@@ -68,7 +68,8 @@ export async function voidPreviousHolderPasses(
       google,
       params.ticketId,
       params.previousVersion,
-      deps.fetchImpl
+      deps.fetchImpl,
+      params.reason || 'transferred'
     )
   }
 
