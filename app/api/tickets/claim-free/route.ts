@@ -20,7 +20,7 @@ import {
 } from '@/lib/tickets/purchasable'
 // The free-ticket limits are shared with the card route, which can carry free
 // lines in a multi-tier cart (lib/tickets/free-claim-policy).
-import { MAX_FREE_TICKETS_PER_CLAIM, freeOrderCeilingFor } from '@/lib/tickets/free-claim-policy'
+import { FREE_ORDER_CEILING, MAX_FREE_TICKETS_PER_CLAIM, freeOrderCeilingFor } from '@/lib/tickets/free-claim-policy'
 import { FAMILY_MAX_LIMIT, freeClaimCapFor } from '@/lib/events/family'
 import { MAX_DOOR_TICKETS_PER_PERSON } from '@/lib/tickets/pay-at-door'
 import { issueFreeClaim } from '@/lib/tickets/free-claim-issue'
@@ -42,8 +42,8 @@ function fail(error: string, code: string, status = 400) {
 }
 
 
-/** No claim is ever larger than this: the door cap (6) or the largest family (8). */
-const OUTER_CAP = Math.max(MAX_DOOR_TICKETS_PER_PERSON, FAMILY_MAX_LIMIT)
+/** No claim is ever larger than this: the door cap (6), the largest family (8) or the free order ceiling (10). */
+const OUTER_CAP = Math.max(MAX_DOOR_TICKETS_PER_PERSON, FAMILY_MAX_LIMIT, FREE_ORDER_CEILING)
 
 export async function POST(request: Request) {
   try {
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
     // each claim against its own kind's cap.
     if (useSelections && selectionsTotal > OUTER_CAP) {
       return fail(
-        `You can claim at most ${MAX_FREE_TICKETS_PER_CLAIM} free tickets per event.`,
+        `You can claim at most ${FREE_ORDER_CEILING} free tickets per event.`,
         'too_many_tickets',
         400
       )
