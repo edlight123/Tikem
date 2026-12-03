@@ -8,7 +8,7 @@ import {
   ConnectAccountOnboarding,
   ConnectComponentsProvider,
 } from '@stripe/react-connect-js'
-import { Lock } from 'lucide-react'
+import { BadgeCheck, Landmark, Lock } from 'lucide-react'
 import { color } from '@/lib/design/tokens'
 import { TikemWordmark } from '@/components/ui/TikemLogo'
 
@@ -92,6 +92,12 @@ export default function OnboardingClient({ bearerToken }: { bearerToken: string 
     )
   }
 
+  const points = [
+    { Icon: BadgeCheck, text: t('onboarding.point_verify', 'Confirm who you are and who receives the money') },
+    { Icon: Landmark, text: t('onboarding.point_bank', 'Add the bank account your ticket sales are paid into') },
+    { Icon: Lock, text: t('onboarding.point_private', 'Stripe keeps your ID and bank details. Tikèm never sees them.') },
+  ]
+
   return (
     <div style={wrap}>
       <div style={inner}>
@@ -107,6 +113,15 @@ export default function OnboardingClient({ bearerToken }: { bearerToken: string 
         <p style={muted}>
           {t('onboarding.intro', 'A few minutes, once. After this, your ticket sales are paid into your bank.')}
         </p>
+
+        <ul style={list}>
+          {points.map(({ Icon, text }) => (
+            <li key={text} style={listItem}>
+              <Icon size={18} strokeWidth={1.5} color={color.fg['muted-solid']} aria-hidden style={{ flex: '0 0 18px' }} />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
 
         <div style={panel}>
           {failed === 'no_account' ? (
@@ -131,8 +146,8 @@ export default function OnboardingClient({ bearerToken }: { bearerToken: string 
 
         <p style={footnote}>
           <Lock size={12} strokeWidth={1.5} aria-hidden style={{ flex: '0 0 12px' }} />
-          {/* One quiet trust line, not a list of explainers: Stripe's own steps say the rest. */}
-          <span>{t('onboarding.point_private', 'Stripe keeps your ID and bank details. Tikèm never sees them.')}</span>
+          <span>
+          {t('onboarding.secured', 'Secured by Stripe, the payments partner Tikèm uses for tickets.')}</span>
         </p>
       </div>
     </div>
@@ -162,6 +177,8 @@ const muted: React.CSSProperties = { color: color.fg['muted-solid'], fontSize: 1
 const brandRow: React.CSSProperties = { display: 'flex', alignItems: 'baseline', gap: 10, margin: '0 0 20px' }
 const brandX: React.CSSProperties = { color: color.fg['muted-solid'], fontSize: 14 }
 const stripeName: React.CSSProperties = { color: color.fg.DEFAULT, fontSize: 17, fontWeight: 600, letterSpacing: '-0.01em' }
+const list: React.CSSProperties = { listStyle: 'none', padding: 0, margin: '0 0 24px', display: 'grid', gap: 12 }
+const listItem: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: color.fg.DEFAULT, lineHeight: 1.4 }
 // A fill, never a hairline box (docs/POSH_DESIGN_BRIEF.md); the one 4px radius.
 const panel: React.CSSProperties = { background: color.surface.solid, borderRadius: 4, padding: '20px 16px' }
 const errorText: React.CSSProperties = { color: color.danger.DEFAULT, fontSize: 14, margin: 0 }
