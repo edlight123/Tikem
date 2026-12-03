@@ -1,6 +1,7 @@
 import { adminDb } from '@/lib/firebase/admin'
 import { getCurrentUser } from '@/lib/auth'
 import { isOrganizerBlocked } from '@/lib/moderation/blocks'
+import { notifyNewFollower } from '@/lib/notifications/new-follower'
 
 export async function POST(request: Request) {
   try {
@@ -55,6 +56,8 @@ export async function POST(request: Request) {
           organizer_id: organizerId,
           created_at: new Date()
         })
+      // "X started following you", once per follower (best effort).
+      await notifyNewFollower(organizerId, user.id)
 
       return Response.json({ isFollowing: true })
     }

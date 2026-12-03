@@ -21,6 +21,8 @@ export type NotificationType =
   // link (lib/invites). Discretionary: policy category 'friend_invite'.
   | 'friend_invite'
   | 'invite_joined'
+  // 'X started following you' (lib/notifications/new-follower), once per follower.
+  | 'new_follower'
   // The morning after an event (lib/postEvent): "how was it?" to checked-in
   // attendees, and the recap to the organizer side. Discretionary.
   | 'event_feedback'
