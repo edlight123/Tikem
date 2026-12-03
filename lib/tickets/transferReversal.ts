@@ -161,9 +161,9 @@ async function attemptReversal(ref: any, rec: TransferReversalRecord): Promise<T
     ticketId: rec.ticket_id,
     idempotencyKey: `${TRANSFER_REVERSAL_KEY_PREFIX}${rec.ticket_id}-${rec.failures || 0}`,
     metadata: {
-      tikra_refund_id: rec.refund_id || '',
-      tikra_event_id: rec.event_id || '',
-      tikra_reason: rec.reason || '',
+      tikem_refund_id: rec.refund_id || '',
+      tikem_event_id: rec.event_id || '',
+      tikem_reason: rec.reason || '',
     },
   }).catch((e: any) => ({ success: false as const, error: String(e?.message || e), transferId: null }))
   const next: TransferReversalRecord = res.success

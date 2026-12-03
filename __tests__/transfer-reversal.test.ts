@@ -98,7 +98,7 @@ const ticket = (id = 't1') => db.store.get(`tickets/${id}`) as Record<string, an
 const reversalDoc = (id = 't1') => db.store.get(`${TRANSFER_REVERSALS}/${id}`) as Record<string, any>
 
 /** Tikèm's net on the sale after the refund: its fee, minus what it refunded, plus what it pulled back. */
-function tikraNetMinor(): number {
+function tikemNetMinor(): number {
   const refunded = stripe.refunds.create.mock.calls.reduce((s: number, [p]: any[]) => s + p.amount, 0)
   const reversed = reversals.reduce((s, r) => s + r.amount, 0)
   return APPLICATION_FEE - refunded + reversed
@@ -142,11 +142,11 @@ describe('$100 + $10 fee, the holder cancels', () => {
     expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1)
     const [trId, rParams, rOpts] = stripe.transfers.createReversal.mock.calls[0] as any[]
     expect(trId).toBe('tr_1')
-    expect(rParams).toMatchObject({ amount: minor, metadata: { tikra_ticket_id: 't1', tikra_refund_id: 're_1' } })
-    expect(rOpts).toEqual({ idempotencyKey: 'tikra-ticket-reversal-t1-0' })
+    expect(rParams).toMatchObject({ amount: minor, metadata: { tikem_ticket_id: 't1', tikem_refund_id: 're_1' } })
+    expect(rOpts).toEqual({ idempotencyKey: 'tikem-ticket-reversal-t1-0' })
 
     // Tikèm: keeps its $10 (the Stripe cost is its own to absorb).
-    expect(tikraNetMinor()).toBe(APPLICATION_FEE)
+    expect(tikemNetMinor()).toBe(APPLICATION_FEE)
 
     expect(ticket()).toMatchObject({
       status: 'refunded',
@@ -174,7 +174,7 @@ describe('$100 + $10 fee, the holder cancels', () => {
     expect(stripe.refunds.create.mock.calls[0][0]).toEqual({ payment_intent: 'pi_1', amount: 10_000 })
     // Proportional would have been 10_000 × 100/110 = 9_091: Tikèm would pay the 909 gap.
     expect(stripe.transfers.createReversal.mock.calls[0][1]).toMatchObject({ amount: 10_000 })
-    expect(tikraNetMinor()).toBe(APPLICATION_FEE)
+    expect(tikemNetMinor()).toBe(APPLICATION_FEE)
   })
 })
 
@@ -203,7 +203,7 @@ describe('recovery', () => {
     const out = await resumePendingTransferReversals()
     expect(out).toEqual({ attempted: 1, reversed: 1, stillPending: 0 })
     expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(2)
-    expect(stripe.transfers.createReversal.mock.calls[1][2]).toEqual({ idempotencyKey: 'tikra-ticket-reversal-t1-1' })
+    expect(stripe.transfers.createReversal.mock.calls[1][2]).toEqual({ idempotencyKey: 'tikem-ticket-reversal-t1-1' })
     expect(reversals).toHaveLength(1)
     expect(reversalDoc()).toMatchObject({ status: 'reversed', reversal_id: 'trr_1', reversed_minor: 10_000 })
     expect(ticket()).toMatchObject({ refund_reversal_status: 'reversed', refund_reversal_id: 'trr_1', refund_reversal_error: null })
@@ -212,7 +212,7 @@ describe('recovery', () => {
     // Nothing left to do: another run moves nothing, and the buyer was refunded once.
     expect(await resumePendingTransferReversals()).toEqual({ attempted: 0, reversed: 0, stillPending: 0 })
     expect(stripe.refunds.create).toHaveBeenCalledTimes(1)
-    expect(tikraNetMinor()).toBe(APPLICATION_FEE)
+    expect(tikemNetMinor()).toBe(APPLICATION_FEE)
   })
 
   it('a lost reversal response is found by its ticket id on the retry, never sent twice', async () => {

@@ -21,7 +21,7 @@ jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => true,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
   reverseTransferShare: async (i: any) => ({ success: true, transferId: 'tr_1', reversalId: 'trr_1', amountMinor: i.amountMinor, alreadyReversed: false }),
-  TRANSFER_REVERSAL_KEY_PREFIX: 'tikra-ticket-reversal-',
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikem-ticket-reversal-',
 }))
 jest.mock('@/lib/promoters', () => ({ reversePromoterSaleForTicket: async () => false }))
 jest.mock('@/lib/payouts/organizer-debt', () => ({ syncEventDeficitAfterRefund: async () => undefined }))

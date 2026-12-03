@@ -32,7 +32,7 @@ jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => destinationCharge,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
   reverseTransferShare: (...args: any[]) => reverseTransferShare(...args),
-  TRANSFER_REVERSAL_KEY_PREFIX: 'tikra-ticket-reversal-',
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikem-ticket-reversal-',
 }))
 
 jest.mock('@/lib/promoters', () => ({

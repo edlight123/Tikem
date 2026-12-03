@@ -198,8 +198,8 @@ describe('POST /api/refunds/process', () => {
     // The organizer gives back the face (25.00) exactly, from the charge's transfer.
     expect(stripeCreateReversal).toHaveBeenCalledTimes(1)
     expect(stripeCreateReversal.mock.calls[0][0]).toBe('tr_1')
-    expect(stripeCreateReversal.mock.calls[0][1]).toMatchObject({ amount: 2500, metadata: { tikra_ticket_id: 't_connect' } })
-    expect(stripeCreateReversal.mock.calls[0][2]).toEqual({ idempotencyKey: 'tikra-ticket-reversal-t_connect-0' })
+    expect(stripeCreateReversal.mock.calls[0][1]).toMatchObject({ amount: 2500, metadata: { tikem_ticket_id: 't_connect' } })
+    expect(stripeCreateReversal.mock.calls[0][2]).toEqual({ idempotencyKey: 'tikem-ticket-reversal-t_connect-0' })
     expect(ticket('t_connect')).toMatchObject({ refund_reversal_status: 'reversed', refund_reversal_id: 'trr_1', refund_transfer_id: 'tr_1' })
     expect(ticket('t_connect')).toMatchObject({ refund_fee_policy: 'retained' })
   })

@@ -678,8 +678,14 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
   const p = plan as Eligible
   const feeFields = refundFeeFields(p)
   // What the organizer gives back: the whole face, or a self-cancellation's share.
+  // Tikèm's refund_face_amount INCLUDES the order's add-ons (refundFaceAmount,
+  // lib/payouts/availability ticketRefundedFaceMinor), so a self-cancellation's
+  // add-on share is folded in; refund_addons_face_amount records it apart.
   const faceFields = terms
-    ? { refund_face_amount: terms.face_amount, refund_addons_face_amount: terms.add_ons_face_amount }
+    ? {
+        refund_face_amount: Math.round((terms.face_amount + terms.add_ons_face_amount) * 100) / 100,
+        refund_addons_face_amount: terms.add_ons_face_amount,
+      }
     : { refund_face_amount: refundFaceAmount(ticket) }
 
   // 2. Move the money (or queue it).
@@ -690,8 +696,12 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
     try {
       // `payment_method` under-reports destination charges on older tickets, so
       // a plain 'stripe' sale is checked against Stripe itself.
+      // A Haiti card sale on Tikèm's own Stripe account (funds_rail
+      // 'stripe_platform') has no Connect transfer: never reverse one for it.
+      const platformSale = String(ticket.funds_rail || '').toLowerCase() === 'stripe_platform'
       const destination =
-        p.rail === 'stripe_connect' || (knownDestination ?? (await isDestinationCharge(paymentIntentId)) === true)
+        !platformSale &&
+        (p.rail === 'stripe_connect' || (knownDestination ?? (await isDestinationCharge(paymentIntentId)) === true))
       // A refund that KEEPS Tikèm's fee goes out without reverse_transfer (it is
       // proportional to refund / charge and would pull back less than the
       // organizer owes); their exact share is reversed right after
@@ -727,8 +737,9 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
             ticket,
             refundAmount: p.amount,
             refundCurrency: p.currency,
+            // refund_face_amount already includes the add-ons (see faceFields).
             faceAmount: faceFields.refund_face_amount,
-            addOnsFaceAmount: terms ? terms.add_ons_face_amount : positive(ticket.add_ons_face_total),
+            addOnsFaceAmount: 0,
           }),
           currency: p.currency,
           eventId: event.id,

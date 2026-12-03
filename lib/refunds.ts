@@ -83,7 +83,7 @@ export type TransferReversalResult =
     }
   | { success: false; error: string; transferId: string | null }
 
-export const TRANSFER_REVERSAL_KEY_PREFIX = 'tikra-ticket-reversal-'
+export const TRANSFER_REVERSAL_KEY_PREFIX = 'tikem-ticket-reversal-'
 
 /**
  * Pull back EXACTLY `amountMinor` from the organizer's connected account for one
@@ -130,7 +130,7 @@ export async function reverseTransferShare(input: {
     }
 
     const existing = await stripe.transfers.listReversals(transferId, { limit: 100 })
-    const mine = (existing?.data ?? []).find((r: any) => r?.metadata?.tikra_ticket_id === input.ticketId)
+    const mine = (existing?.data ?? []).find((r: any) => r?.metadata?.tikem_ticket_id === input.ticketId)
     if (mine) {
       return { success: true, transferId, reversalId: mine.id, amountMinor: Number(mine.amount) || 0, alreadyReversed: true }
     }
@@ -141,7 +141,7 @@ export async function reverseTransferShare(input: {
 
     const reversal = await stripe.transfers.createReversal(
       transferId,
-      { amount, metadata: { ...(input.metadata || {}), tikra_ticket_id: input.ticketId } },
+      { amount, metadata: { ...(input.metadata || {}), tikem_ticket_id: input.ticketId } },
       { idempotencyKey: input.idempotencyKey }
     )
     return { success: true, transferId, reversalId: reversal?.id ?? null, amountMinor: amount, alreadyReversed: false }
