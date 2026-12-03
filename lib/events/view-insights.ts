@@ -121,6 +121,10 @@ export function buildViewInsights(input: {
       if (n) sourceCounts.set(s, (sourceCounts.get(s) || 0) + n)
     }
   }
+  // Days counted before sources were recorded have none: those visitors read as "direct and other",
+  // so the list adds up to the unique visitors the panel shows.
+  const sourced = [...sourceCounts.values()].reduce((a, b) => a + b, 0)
+  if (rangeUnique > sourced) sourceCounts.set('direct', (sourceCounts.get('direct') || 0) + (rangeUnique - sourced))
   const sources = Array.from(sourceCounts.entries())
     .map(([source, count]) => ({ source, count }))
     .sort((a, b) => b.count - a.count || VIEW_SOURCES.indexOf(a.source) - VIEW_SOURCES.indexOf(b.source))

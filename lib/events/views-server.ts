@@ -71,14 +71,18 @@ export const firestoreViewDeps: RecordViewDeps = {
   marketTimezone,
 }
 
-/** Total views and today's (event timezone). Zeros when nothing was counted yet or on error. */
+/** Total page views (every open) and today's (event timezone). Zeros when nothing was counted yet or on error. */
 export async function readEventViewStats(eventId: string, event: Record<string, any> | null | undefined): Promise<EventViewStats> {
   try {
     const statsRef = adminDb.collection(VIEW_STATS_COLLECTION).doc(eventId)
     const day = viewDayKey(new Date(), eventViewTimezone(event, marketTimezone))
     const [totalSnap, daySnap] = await Promise.all([statsRef.get(), statsRef.collection('days').doc(day).get()])
-    const total = Number(totalSnap.exists ? totalSnap.data()?.total || 0 : 0)
-    const today = Number(daySnap.exists ? daySnap.data()?.count || 0 : 0)
+    // Every open, like the analytics page's "Views" (not just the first open of the day per
+    // viewer, which is its "Unique visitors"): old docs without `views` fall back to the unique count.
+    const root = totalSnap.exists ? totalSnap.data() || {} : {}
+    const total = Math.max(Number(root.views) || 0, Number(root.total) || 0)
+    const dayData = daySnap.exists ? daySnap.data() || {} : {}
+    const today = Math.max(Number(dayData.views) || 0, Number(dayData.count) || 0)
     return { total: Number.isFinite(total) ? total : 0, today: Number.isFinite(today) ? today : 0 }
   } catch (err: any) {
     console.warn('[event-views] read failed', err?.message)

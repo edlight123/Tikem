@@ -119,6 +119,8 @@ describe('buildViewInsights', () => {
       { source: 'share', count: 21 },
       { source: 'tikem', count: 12 },
       { source: 'search', count: 5 },
+      // The 5 visitors of the day with no sources recorded read as direct, so the list adds up to the unique visitors.
+      { source: 'direct', count: 5 },
     ])
     expect(r.bestDay).toEqual({ day: '2026-11-27', views: 30, unique: 20 })
     expect(r.conversion).toEqual({ tickets: 6, visitors: 60, rate: 0.1 })
