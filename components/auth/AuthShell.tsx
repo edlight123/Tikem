@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { BRAND } from '@/config/brand'
+import { useTranslation } from 'react-i18next'
 import { TikemWordmark } from '@/components/ui/TikemLogo'
 import { AUTH_PHOTOS } from '@/lib/authPhotos'
 
@@ -22,6 +22,7 @@ import { AUTH_PHOTOS } from '@/lib/authPhotos'
  * paint is the plain canvas, never a flash of the wrong photo.
  */
 export function AuthShell({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('auth')
   const [index, setIndex] = useState<number | null>(null)
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
@@ -58,7 +59,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <Link href="/" className="pointer-events-auto inline-block">
             <TikemWordmark italic className="text-hero text-fg" />
           </Link>
-          <p className="mt-2 max-w-xs text-sm text-fg-soft">{BRAND.tagline}</p>
+          <p className="mt-2 max-w-xs text-sm text-fg-soft">{t('tagline')}</p>
         </div>
       </div>
 
@@ -69,7 +70,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             <Link href="/" className="inline-flex justify-center">
               <TikemWordmark italic className="text-hero text-fg" />
             </Link>
-            <p className="mt-1.5 text-sm text-fg-soft">{BRAND.tagline}</p>
+            <p className="mt-1.5 text-sm text-fg-soft">{t('tagline')}</p>
           </div>
           {children}
         </div>
