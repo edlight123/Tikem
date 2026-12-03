@@ -122,6 +122,15 @@ export async function POST(request: NextRequest) {
         }
 
         const ticket = ticketSnap.data() as any
+        // The offer may have been made days ago: the event must still be on and not started.
+        const evSnap = ticket?.event_id ? await tx.get(adminDb.collection('events').doc(String(ticket.event_id)) as DocumentReference) : null
+        const evData = evSnap?.exists ? (evSnap.data() as any) : null
+        const evStart = toDate(evData?.start_datetime)
+        if (evData && (String(evData.status || '').toLowerCase() === 'cancelled' || (evStart && evStart.getTime() <= Date.now()))) {
+          const err: any = new Error('This event has already started or was cancelled')
+          err.status = 400
+          throw err
+        }
         const ticketStatus = ticket?.status
         const checkedIn = !!ticket?.checked_in || !!ticket?.checked_in_at
 

@@ -419,3 +419,24 @@ export async function approveAllPending(eventId: string, event: any, actorId: st
     results,
   }
 }
+
+
+/**
+ * A holder gave back every ticket their approved request produced: close the request so they
+ * can ask again (an approved request used to stay approved forever, which blocked both a new
+ * request and a direct claim). Never throws: the cancel already happened.
+ */
+export async function closeApprovedRequestAfterCancel(eventId: string, userId: string): Promise<void> {
+  try {
+    if (!eventId || !userId) return
+    if (await freeClaimAlreadyUsed(eventId, { isGuest: false, id: userId })) return // still holds a live ticket
+    const ref = adminDb.collection(ATTEND_REQUESTS_COLLECTION).doc(attendRequestId(eventId, userId))
+    await adminDb.runTransaction(async (tx: any) => {
+      const snap = await tx.get(ref)
+      if (!snap?.exists || (snap.data() as any)?.status !== 'approved') return
+      tx.set(ref, { status: 'cancelled', updated_at: new Date().toISOString() }, { merge: true })
+    })
+  } catch (e: any) {
+    console.warn('[attend-requests] could not close the request after a cancel', e?.message)
+  }
+}

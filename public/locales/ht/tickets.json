@@ -20,6 +20,7 @@
   },
   "detail": {
     "back": "Tout tikè",
+    "not_valid": "Tikè sa a pa valab ankò.",
     "ticket_code": "Kòd tikè",
     "checked_in": "Anrejistre",
     "checked_in_at": "nan {{time}}",

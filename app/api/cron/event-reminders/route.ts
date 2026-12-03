@@ -125,9 +125,16 @@ export async function GET(request: Request) {
       async sendDayBefore(event, tickets) {
         let emailsSent = 0
         let whatsappSent = 0
+        // One reminder per PERSON, not per ticket: a buyer of 4 gets one email
+        // and one WhatsApp (ported from Tikra a2e6018f). Their ticket link
+        // points at their first ticket.
+        const seenPeople = new Set<string>()
         for (const ticket of tickets) {
           const attendee = ticket.attendee
           if (!attendee) continue
+          const personKey = String(ticket.attendee_id || attendee.id || attendee.email || '')
+          if (!personKey || seenPeople.has(personKey)) continue
+          seenPeople.add(personKey)
 
           // In the attendee's language, as the shared "it's tomorrow" template
           // (poster, facts, ticket, directions).

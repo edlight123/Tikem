@@ -983,6 +983,8 @@
     "dismiss": "Fèmen"
   },
   "checkout": {
+    "sold_out_refund_title": "Li fini: yo ranbouse w",
+    "sold_out_refund_message": "Tikè sa yo te fin vann pandan w t ap peye. Y ap ranbouse w tout kòb ou.",
     "guest_name_required": "Tanpri antre non ou.",
     "guest_email_required": "Tanpri antre yon adrès imel ki valab.",
     "guest_phone_required": "Tanpri antre nimewo telefòn ou.",

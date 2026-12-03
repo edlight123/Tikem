@@ -39,7 +39,8 @@ function codeBlockReason(
  * on file. It no longer falls back to any address: no name means "Guest".
  */
 async function resolveAttendeeName(ticketData: any): Promise<string> {
-  const onTicket = String(ticketData?.attendee_name || '').trim()
+  // A plus-one or family ticket carries the guest's own name.
+  const onTicket = String(ticketData?.plus_one_name || ticketData?.attendee_name || '').trim()
   if (onTicket) return onTicket
 
   const attendeeId = ticketData?.attendee_id

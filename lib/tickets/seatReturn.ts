@@ -11,6 +11,8 @@
  * transaction BEFORE the seat is released. A crash in between undersells by
  * one seat (recoverable); it can never release twice. Never throws.
  */
+import { voidPreviousHolderPasses } from '@/lib/wallet/revoke'
+import { ticketQrVersionOf } from '@/lib/scan/doorRules'
 import { adminDb } from '@/lib/firebase/admin'
 import { releaseSeats } from '@/lib/tickets/inventoryShards'
 import { addOnIncrements, ticketAddOns } from '@/lib/addons/addOns'
@@ -29,6 +31,10 @@ const orderReservationId = (order: { seat_hold_id?: unknown }, orderId: string) 
 /** The order reservation a ticket's seat was counted under, or null when unknown. */
 export async function reservationIdForTicket(ticket: Record<string, any>): Promise<string | null> {
   if (ticket.reservation_id) return String(ticket.reservation_id)
+  // Free claims record theirs under this name (app/api/tickets/cancel-rsvp).
+  if (ticket.inventory_reservation_id) return String(ticket.inventory_reservation_id)
+  // Comp / guest-list tickets (lib/tickets/compIssue) record theirs under this name.
+  if (ticket.comp_reservation_id) return String(ticket.comp_reservation_id)
   const paymentId = String(ticket.payment_id || '').trim()
   if (!paymentId) return null
   const method = String(ticket.payment_method || '').toLowerCase()
@@ -62,8 +68,19 @@ export async function returnSeatForRefundedTicket(
     const snap = await ref.get()
     if (!snap.exists) return 'skipped'
     const ticket = snap.data() || {}
+    // A refunded ticket, or one its holder cancelled (lib/tickets/selfCancel.ts).
+    const dead = ['refunded', 'cancelled'].includes(String(ticket.status || '').toLowerCase())
+    // Its wallet pass must not keep looking valid: void it once, whichever cancel or refund path got here.
+    if (dead && !ticket.wallet_voided_at) {
+      try {
+        await voidPreviousHolderPasses({ ticketId: String(ticketId), previousVersion: ticketQrVersionOf(ticket) })
+        await ref.set({ wallet_voided_at: new Date().toISOString() }, { merge: true })
+      } catch (e) {
+        console.warn(`${logPrefix} wallet pass not voided`, { ticketId, message: (e as any)?.message })
+      }
+    }
     if (ticket.seat_returned_at) return 'already'
-    if (String(ticket.status || '').toLowerCase() !== 'refunded') return 'skipped'
+    if (!dead) return 'skipped'
 
     const reservationId = await reservationIdForTicket(ticket)
     if (!reservationId) return 'skipped'

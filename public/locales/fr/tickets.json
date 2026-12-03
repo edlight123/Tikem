@@ -20,6 +20,7 @@
   },
   "detail": {
     "back": "Tous les billets",
+    "not_valid": "Ce billet n’est plus valide.",
     "ticket_code": "Code du billet",
     "checked_in": "Enregistré",
     "checked_in_at": "à {{time}}",

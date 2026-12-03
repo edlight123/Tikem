@@ -1,3 +1,4 @@
+import { isLiveTicketStatus } from '@/lib/tickets/status'
 import { isDemoMode, DEMO_TICKETS, DEMO_EVENTS } from '@/lib/demo'
 import { createClient } from '@/lib/firebase-db/server'
 import TicketsListClient from './TicketsListClient'
@@ -42,21 +43,26 @@ export default async function MyTicketsList({ userId }: { userId: string }) {
   } else {
     try {
       const supabase = await createClient()
-      const allTicketsQuery = await supabase.from('tickets').select('*')
-      if (allTicketsQuery.error) {
-        throw allTicketsQuery.error
+      // Only this person's tickets (never the whole collection), and only the ones that still
+      // work: a cancelled or refunded ticket is not a pass and must not inflate the card.
+      const ticketsQuery = await supabase.from('tickets').select('*').eq('attendee_id', userId)
+      if (ticketsQuery.error) {
+        throw ticketsQuery.error
       }
-      const allTicketsData = allTicketsQuery.data
-      const ticketsData = allTicketsData?.filter((t: any) => t.attendee_id === userId) || []
+      const ticketsData = (ticketsQuery.data || []).filter((t: any) => isLiveTicketStatus(t.status))
 
       if (!ticketsData || ticketsData.length === 0) {
         eventsWithTickets = []
       } else {
-        const eventsQuery = await supabase.from('events').select('*')
-        if (eventsQuery.error) {
-          throw eventsQuery.error
-        }
-        const eventsData = eventsQuery.data || []
+        // Just the events these tickets belong to.
+        const eventIds = Array.from(new Set(ticketsData.map((t: any) => String(t.event_id)).filter(Boolean)))
+        const eventRows = await Promise.all(
+          eventIds.map(async (id) => {
+            const r = await supabase.from('events').select('*').eq('id', id).single()
+            return r.error ? null : r.data
+          })
+        )
+        const eventsData = eventRows.filter(Boolean) as any[]
         const ticketsByEvent = new Map()
 
         ticketsData.forEach((ticket: any) => {

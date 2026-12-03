@@ -20,6 +20,7 @@
   },
   "detail": {
     "back": "All Tickets",
+    "not_valid": "This ticket is no longer valid.",
     "ticket_code": "Ticket Code",
     "checked_in": "Checked In",
     "checked_in_at": "at {{time}}",

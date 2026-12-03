@@ -93,19 +93,28 @@ export default function TicketDetailContent({ ticket, event, user, pendingTransf
               {getStatusBadge()}
             </div>
 
-            <div className="mb-6 text-center w-full">
-              <p className="label-mono text-eyebrow text-fg-muted uppercase mb-2">
-                {t('detail.ticket_code')}
-              </p>
-              <div className="flex justify-center">
-                {/* The ticket's CURRENT code: after a transfer it is a signed
-                    payload (lib/tickets/qr.ts) and the bare id is refused. */}
-                <QRCodeDisplay
-                  value={String(ticket.qr_code_data || ticket.qr_code || ticket.id)}
-                  size={280}
-                />
+            {isLiveTicketStatus(ticket.status) || ticket.checked_in_at ? (
+              <div className="mb-6 text-center w-full">
+                <p className="label-mono text-eyebrow text-fg-muted uppercase mb-2">
+                  {t('detail.ticket_code')}
+                </p>
+                <div className="flex justify-center">
+                  {/* The ticket's CURRENT code: after a transfer it is a signed
+                      payload (lib/tickets/qr.ts) and the bare id is refused. */}
+                  <QRCodeDisplay
+                    value={String(ticket.qr_code_data || ticket.qr_code || ticket.id)}
+                    size={280}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              // A cancelled or refunded ticket is not a pass: no QR, no PDF, no wallet.
+              <div className="mb-6 w-full rounded bg-surface-high p-6 text-center">
+                <p className="text-sm font-semibold text-fg-muted">
+                  {t('detail.not_valid', { defaultValue: 'This ticket is no longer valid.' })}
+                </p>
+              </div>
+            )}
 
             {ticket.checked_in_at && (
               <div className="w-full rounded-xl bg-success-strong/10 p-3 sm:p-4 mb-4">
@@ -119,10 +128,12 @@ export default function TicketDetailContent({ ticket, event, user, pendingTransf
 
             {/* Action Buttons */}
             <div className="w-full space-y-3">
-              <AddToWalletButton 
-                ticket={ticket}
-                event={event}
-              />
+              {isLiveTicketStatus(ticket.status) && (
+                <AddToWalletButton
+                  ticket={ticket}
+                  event={event}
+                />
+              )}
               
               <TicketActions 
                 ticketId={ticket.id}

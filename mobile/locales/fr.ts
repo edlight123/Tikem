@@ -3784,6 +3784,7 @@ export default {
     eventShort: "Événement",
     ticketNumber: 'Billet {count}',
     admit: 'Admis :',
+    notValid: 'Ce billet n’est plus valide.',
     orderRef: 'Commande n° {ref}',
     tapHint: 'Touchez le billet pour l’agrandir · à présenter à l’entrée',
     checkedIn: 'Enregistré le',

@@ -49,7 +49,10 @@ import { adminDb } from '@/lib/firebase/admin'
 import { addTicketToEarnings } from '@/lib/earnings'
 import { sendTicketConfirmation } from '@/lib/tickets/confirmation'
 import { loadReceipt } from '@/lib/receipts/receipt-server'
-import { notifyOrganizerTicketSale, notifyTicketPurchase } from '@/lib/notifications/helpers'
+import { createNotification, notifyOrganizerTicketSale, notifyTicketPurchase } from '@/lib/notifications/helpers'
+import { sendEmail } from '@/lib/email'
+import { resolveEmailLang } from '@/lib/email-kit/recipient'
+import type { EmailLang } from '@/lib/email-kit/i18n'
 import { onSaleCompleted } from '@/lib/notifications/campaigns'
 import { promoBuyerKey, redeemPromoInTransaction } from '@/lib/promo-codes'
 import { recordPromoterSale } from '@/lib/promoters'
@@ -382,7 +385,71 @@ async function refundSoldOutOrder(
     },
     { merge: true }
   )
+  await tellBuyerAboutRefund(input, md.eventId ? String(md.eventId) : '').catch((e) =>
+    console.error(`${logPrefix} could not tell the buyer about the refund`, { message: e?.message })
+  )
   return { outcome: 'capacity_refunded', refundId: res.refundId || null }
+}
+
+/**
+ * The buyer paid, the order could not be filled and the money went back: say so, by an in-app
+ * notice (accounts) and an email (everyone), instead of leaving them with a charge they cannot see
+ * and, on some screens, a "payment successful" message.
+ */
+const SOLD_OUT_REFUND_COPY = {
+  en: {
+    fallbackTitle: 'your event',
+    title: 'Sold out: you were refunded',
+    subject: (e: string) => `Refunded: ${e} sold out`,
+    body: (e: string) =>
+      `Sorry, the tickets for ${e} sold out while you were paying. Your payment was refunded in full; it can take 5 to 10 days to show on your statement.`,
+  },
+  fr: {
+    fallbackTitle: 'votre événement',
+    title: 'Complet : vous avez été remboursé',
+    subject: (e: string) => `Remboursé : ${e} est complet`,
+    body: (e: string) =>
+      `Désolé, les billets pour ${e} se sont vendus pendant votre paiement. Votre paiement a été remboursé en totalité ; comptez 5 à 10 jours pour le voir sur votre relevé.`,
+  },
+  ht: {
+    fallbackTitle: 'evènman ou an',
+    title: 'Li fini: yo ranbouse w',
+    subject: (e: string) => `Ranbouse: ${e} fin vann`,
+    body: (e: string) =>
+      `Nou regrèt, tikè pou ${e} yo te fin vann pandan w t ap peye. Yo ranbouse w tout kòb ou; li ka pran 5 a 10 jou pou w wè l sou relve w.`,
+  },
+} satisfies Record<EmailLang, unknown>
+
+async function tellBuyerAboutRefund(input: StripeOrderInput, eventId: string): Promise<void> {
+  let event: Record<string, any> | null = null
+  if (eventId) {
+    const ev = await adminDb.collection('events').doc(eventId).get()
+    event = ev.exists ? ((ev.data() as any) ?? null) : null
+  }
+  const isGuest = Boolean(input.guestRecipient) || input.metadata?.isGuest === 'true'
+  const buyerId = !isGuest && input.buyerId ? String(input.buyerId) : null
+  let email = String(input.guestRecipient?.email || input.metadata?.guestEmail || '').trim()
+  const lang = await resolveEmailLang({ userId: buyerId, email: email || null, event })
+  const copy = SOLD_OUT_REFUND_COPY[lang] || SOLD_OUT_REFUND_COPY.en
+  const title = String(event?.title || '').replace(/[\r\n]+/g, ' ').trim() || copy.fallbackTitle
+  const message = copy.body(title)
+  if (buyerId) {
+    await createNotification(buyerId, 'ticket_purchased', copy.title, message, eventId ? `/events/${eventId}` : undefined, {
+      kind: 'sold_out_refund',
+      eventId,
+    })
+    if (!email) {
+      const u = await adminDb.collection('users').doc(buyerId).get()
+      email = String((u.exists && (u.data() as any)?.email) || '').trim()
+    }
+  }
+  if (email) {
+    await sendEmail({
+      to: email,
+      subject: copy.subject(title),
+      html: `<p>${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`,
+    })
+  }
 }
 
 // ── Multi-tier orders ───────────────────────────────────────────────────────

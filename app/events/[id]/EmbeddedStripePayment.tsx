@@ -161,6 +161,18 @@ function CheckoutForm({ eventId, eventTitle, quantity, totalAmount, currency, co
               body: JSON.stringify({ paymentIntentId: paymentIntent.id, clientSecret }),
             })
 
+            if (response.status === 409) {
+              // Sold out while paying: the money has been (or is being) refunded. Never say "successful".
+              showToast({
+                type: 'error',
+                title: t('checkout.sold_out_refund_title'),
+                message: t('checkout.sold_out_refund_message'),
+                duration: 9000,
+              })
+              router.push(`/events/${eventId}`)
+              router.refresh()
+              return
+            }
             if (!response.ok) {
               console.error('Failed to create tickets immediately, webhook will handle it')
             }
