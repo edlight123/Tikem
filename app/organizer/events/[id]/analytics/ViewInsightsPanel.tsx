@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation } from 'react-i18next'
+import { useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, Eye } from 'lucide-react'
 import type { ViewInsights } from '@/lib/events/view-insights'
 
@@ -33,6 +34,7 @@ export default function ViewInsightsPanel({ insights }: { insights: ViewInsights
         ? t('view_insights.takeaway.best_day', { day: dayName(String(tk.params.day), { weekday: 'long', month: 'short', day: 'numeric' }) })
         : t(`view_insights.takeaway.${tk.key}`, { pct: tk.params.pct })
 
+  const [picked, setPicked] = useState<number | null>(null)
   const max = Math.max(1, ...insights.series.map((p) => p.views))
   const sourceTotal = insights.sources.reduce((s, x) => s + x.count, 0)
   const trend = insights.trendPct
@@ -78,20 +80,34 @@ export default function ViewInsightsPanel({ insights }: { insights: ViewInsights
 
       {/* Views per day: one bar per day, today in the brand teal. */}
       <div className="mt-5">
-        <div className="flex h-20 items-end gap-[3px]" role="img" aria-label={t('view_insights.chart_label')}>
-          {insights.series.map((p) => {
+        <div className="flex h-20 items-end gap-[3px]" role="group" aria-label={t('view_insights.chart_label')}>
+          {insights.series.map((p, idx) => {
             const isToday = p.day === insights.today
             const h = p.views > 0 ? Math.max(6, Math.round((p.views / max) * 100)) : 3
             return (
-              <div
+              <button
                 key={p.day}
-                className={`flex-1 ${isToday ? 'bg-brand-500' : p.views > 0 ? 'bg-fg-faint hover:bg-fg-subtle' : 'bg-surface-raised'}`}
-                style={{ height: `${h}%` }}
-                title={t('view_insights.day_title', { date: dayName(p.day, { month: 'short', day: 'numeric' }), count: nf.format(p.views) })}
-              />
+                type="button"
+                onClick={() => setPicked(picked === idx ? null : idx)}
+                aria-pressed={picked === idx}
+                aria-label={t('view_insights.day_title', { date: dayName(p.day, { month: 'short', day: 'numeric' }), count: nf.format(p.views) })}
+                className="flex h-full flex-1 items-end"
+              >
+                <span
+                  className={`block w-full ${picked === idx ? 'bg-inverse' : isToday ? 'bg-brand-500' : p.views > 0 ? 'bg-fg-faint hover:bg-fg-subtle' : 'bg-surface-raised'}`}
+                  style={{ height: `${h}%` }}
+                />
+              </button>
             )
           })}
         </div>
+        {picked != null && insights.series[picked] && (
+          <p className="mt-2 text-meta tabular-nums text-fg-soft" aria-live="polite">
+            <span className="font-semibold text-fg">{dayName(insights.series[picked].day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+            {' · '}
+            {nf.format(insights.series[picked].views)} {t('view_insights.views').toLowerCase()}
+          </p>
+        )}
         <div className="mt-1.5 flex justify-between text-eyebrow tabular-nums text-fg-subtle">
           <span>{insights.series[0] ? dayName(insights.series[0].day, { month: 'short', day: 'numeric' }) : ''}</span>
           <span className="font-semibold text-fg-soft">

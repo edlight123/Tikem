@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   RefreshControl,
+  TouchableOpacity,
 } from 'react-native';
 import { radius } from '../../theme/tokens';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -145,6 +146,8 @@ export default function OrganizerAnalyticsScreen({ navigation }: any) {
   // Revenue per currency, largest first. Never summed across currencies.
   const [revenueByCurrency, setRevenueByCurrency] = useState<CurrencyAmount[]>(initial?.revenueByCurrency ?? []);
   const [chartData, setChartData] = useState<ChartData[]>(initial?.chartData ?? []);
+  // The bar the organizer tapped (null = none: the peak stands out).
+  const [selectedBar, setSelectedBar] = useState<number | null>(null);
   const [topEvents, setTopEvents] = useState<EventStats[]>(initial?.topEvents ?? []);
   // The (org, range) the screen currently wants; a slower earlier load for
   // another range must not overwrite it.
@@ -377,6 +380,7 @@ export default function OrganizerAnalyticsScreen({ navigation }: any) {
 
   // Simple bar chart rendering
   const maxSales = Math.max(...chartData.map(d => d.sales), 1);
+  const picked = selectedBar != null ? chartData[selectedBar] : undefined;
 
   if (loading) {
     return (
@@ -499,13 +503,22 @@ export default function OrganizerAnalyticsScreen({ navigation }: any) {
           ) : (
             <View style={styles.chartContainer}>
               {chartData.map((item, index) => {
-                const isPeak = item.sales === maxSales && item.sales > 0;
+                const isPeak = selectedBar != null ? index === selectedBar : item.sales === maxSales && item.sales > 0;
                 // Thin x-axis labels when the series is dense (e.g. 30 days).
                 const stride = Math.ceil(chartData.length / 8);
                 const showLabel = index % stride === 0 || index === chartData.length - 1;
                 return (
-                  <View key={index} style={styles.chartBarContainer}>
-                    {isPeak && <Text style={styles.chartPeakValue}>{item.sales}</Text>}
+                  <TouchableOpacity
+                    key={index}
+                    style={styles.chartBarContainer}
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedBar((cur) => (cur === index ? null : index))}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: selectedBar === index }}
+                    accessibilityLabel={`${item.date}, ${item.sales} ${t('analytics.statSold')}`}
+                  >
+                    {/* Every bar keeps the same slot for its value, so the peak's number never pokes out of the card. */}
+                    <Text style={styles.chartPeakValue}>{isPeak ? item.sales : ' '}</Text>
                     <View style={styles.chartBarWrapper}>
                       <View
                         style={[
@@ -518,12 +531,21 @@ export default function OrganizerAnalyticsScreen({ navigation }: any) {
                     <Text style={styles.chartLabel} numberOfLines={1}>
                       {showLabel ? (item.date.match(/\d+/)?.[0] ?? '') : ''}
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                 );
               })}
             </View>
           )}
           <View style={styles.chartBaseline} />
+          {/* The tapped day: date, tickets, revenue (tap the bar again to clear). */}
+          {picked && (
+            <View style={styles.chartDetail} accessibilityLiveRegion="polite">
+              <Text style={styles.chartDetailDate}>{picked.date}</Text>
+              <Text style={styles.chartDetailText}>
+                {`${picked.sales} ${t('analytics.statSold')} · ${compactMoney(picked.revenue || 0, stats.currency)}`}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Derived insights — from already-loaded data, no extra fetch. */}
@@ -665,6 +687,15 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     color: colors.text,
     marginBottom: 4,
   },
+  chartDetail: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  chartDetailDate: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chartDetailText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   chartBaseline: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,

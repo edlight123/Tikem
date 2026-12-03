@@ -1772,6 +1772,8 @@
     "capacity": "Capacité",
     "checked_in": "Enregistrés",
     "sales_by_tier": "Ventes par palier",
+    "day_detail": "{{count}} vendus · {{revenue}}",
+    "day_vs_avg": "{{pct}} par rapport à la moyenne",
     "daily_sales": "Ventes quotidiennes",
     "days_with_sales": "Les <n>{{count}}</n> derniers jours avec des ventes",
     "your_events": "Vos événements",

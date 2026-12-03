@@ -1772,6 +1772,8 @@
     "capacity": "Capacity",
     "checked_in": "Checked in",
     "sales_by_tier": "Sales by tier",
+    "day_detail": "{{count}} sold · {{revenue}}",
+    "day_vs_avg": "{{pct}} vs average day",
     "daily_sales": "Daily sales",
     "days_with_sales": "Last <n>{{count}}</n> days with sales",
     "your_events": "Your Events",

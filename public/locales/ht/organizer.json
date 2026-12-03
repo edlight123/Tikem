@@ -1772,6 +1772,8 @@
     "capacity": "Kapasite",
     "checked_in": "Anrejistre",
     "sales_by_tier": "Vant pa nivo",
+    "day_detail": "{{count}} vann · {{revenue}}",
+    "day_vs_avg": "{{pct}} konpare ak yon jou mwayèn",
     "daily_sales": "Vant chak jou",
     "days_with_sales": "<n>{{count}}</n> dènye jou ki gen vant",
     "your_events": "Evènman ou yo",

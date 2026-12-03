@@ -1,5 +1,6 @@
 import { T } from '@/components/organizer/ui/TranslatedText'
 import { DaysWithSalesCaption } from './DaysWithSalesCaption'
+import { DailySalesChart } from './DailySalesChart'
 import { requireEventPage } from '../../../_lib/orgPage'
 import { adminDb } from '@/lib/firebase/admin'
 import { loadTicketDocsForEvent } from '@/lib/tickets/loadTicketsForEvent'
@@ -83,15 +84,18 @@ export default async function EventAnalyticsPage({
       : formatPrimaryMoneyFromCentsByCurrency({ [eventCurrency]: 0 }, eventCurrency, 'en-US', { currencyDisplay: 'code' })
 
   // Sales by day (last 30 days of purchases)
-  type DayStat = { date: string; count: number }
-  const byDay: Record<string, number> = {}
+  type DayStat = { date: string; count: number; revenueCents: number }
+  const byDay: Record<string, { count: number; revenueCents: number }> = {}
   for (const t of active) {
     if (!t.purchased_at) continue
     const day = t.purchased_at.slice(0, 10) // YYYY-MM-DD
-    byDay[day] = (byDay[day] || 0) + 1
+    const row = (byDay[day] ||= { count: 0, revenueCents: 0 })
+    row.count += 1
+    // Tickets sold in another currency stay out of the day's figure (never summed across currencies).
+    if (t.currency === eventCurrency) row.revenueCents += Math.max(0, Math.round(t.price_paid * 100))
   }
   const salesByDay: DayStat[] = Object.entries(byDay)
-    .map(([date, count]) => ({ date, count }))
+    .map(([date, v]) => ({ date, ...v }))
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-30)
 
@@ -215,32 +219,11 @@ export default async function EventAnalyticsPage({
             </div>
           )}
 
-          {/* Daily sales chart (text-based sparkline) */}
+          {/* Daily sales: tap a bar for that day (DailySalesChart). */}
           {salesByDay.length > 1 && (
             <div className="rounded-2xl p-5 bg-surface">
               <h2 className="mb-4 font-display lowercase italic !text-section !leading-snug text-fg"><T k="event_analytics.daily_sales" /></h2>
-              <div className="flex items-end gap-1 overflow-x-auto pb-1">
-                {salesByDay.map(({ date, count }) => {
-                  const max = Math.max(...salesByDay.map((d) => d.count), 1)
-                  const heightPct = Math.max((count / max) * 100, 4)
-                  return (
-                    <div
-                      key={date}
-                      className="group relative flex shrink-0 flex-col items-center gap-1"
-                      style={{ minWidth: '24px' }}
-                    >
-                      <div
-                        className="w-4 rounded-sm bg-fg/70 transition-all group-hover:bg-inverse"
-                        style={{ height: `${heightPct * 0.8}px`, maxHeight: '80px' }}
-                        title={`${count} on ${date}`}
-                      />
-                      <span className="hidden font-mono tabular-nums text-eyebrow text-fg-faint group-hover:block">
-                        {date.slice(5)}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
+              <DailySalesChart days={salesByDay} currency={eventCurrency} />
               <DaysWithSalesCaption count={salesByDay.length} />
             </div>
           )}
