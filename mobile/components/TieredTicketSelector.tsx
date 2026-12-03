@@ -290,7 +290,7 @@ export default function TieredTicketSelector({
       return false;
     }
     // No end of its own: on sale until the event ends (lib/tierSalesEnd).
-    if (tierSalesEnded(tier, { start: eventStart, end: eventEnd }, now)) {
+    if (tierSalesEnded(tier, { start: eventStart as any, end: eventEnd as any }, now)) {
       return false;
     }
     
@@ -582,7 +582,7 @@ export default function TieredTicketSelector({
                 // label explains why instead of the generic sold-out copy.
                 const now = new Date();
                 const notYetOnSale = !!tier.sales_start && new Date(tier.sales_start) > now;
-                const salesEnded = tierSalesEnded(tier, { start: eventStart, end: eventEnd }, now);
+                const salesEnded = tierSalesEnded(tier, { start: eventStart as any, end: eventEnd as any }, now);
                 const isSoldOut = !freeClaimClosed && !notYetOnSale && !salesEnded && !tier.unlimited && !isAvailable;
                 // One quiet note per row, same precedence as before, except a
                 // plentiful tier (unlimited, or stock above the per-order cap)
