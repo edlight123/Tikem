@@ -4048,6 +4048,7 @@ export default {
     sentForReviewHaiti: 'Envoyé à Tikèm pour examen. Les remboursements pour les événements en Haïti sont approuvés par Tikèm avant tout mouvement d’argent.',
     loadFailed: 'Impossible de charger les demandes de remboursement. Tirez vers le bas pour réessayer.',
     loadMore: 'Voir plus',
+    noReason: 'Aucune raison donnée',
   },
   // Report / block (App Store guideline 1.2). See lib/moderation on the web side.
   moderation: {

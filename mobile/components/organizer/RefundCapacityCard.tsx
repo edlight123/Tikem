@@ -70,7 +70,7 @@ export default function RefundCapacityCard({ showPolicy, draft, onDraftChange, c
               return (
                 <TouchableOpacity
                   key={value}
-                  style={[styles.chip, on && { backgroundColor: colors.primary }]}
+                  style={[styles.chip, on && styles.chipOn]}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
                   onPress={() =>
@@ -82,7 +82,7 @@ export default function RefundCapacityCard({ showPolicy, draft, onDraftChange, c
                     })
                   }
                 >
-                  <Text style={[styles.chipText, on && { color: colors.background }]}>{label}</Text>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -192,14 +192,14 @@ export default function RefundCapacityCard({ showPolicy, draft, onDraftChange, c
 
 const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
+    // Sits on the page like the composer's other setting rows (forms are not
+    // boxed in a surface card); a hairline divider like settingRow.
     card: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      paddingHorizontal: 14,
-      paddingVertical: 14,
-      marginTop: 14,
+      paddingVertical: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
     },
-    title: { fontSize: 15, fontWeight: '600', color: colors.text },
+    title: { fontSize: 16, fontWeight: '600', color: colors.text },
     hint: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, marginTop: 4 },
     label: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginTop: 12 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
@@ -208,15 +208,18 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'center',
       paddingHorizontal: 14,
       borderRadius: radius.chip,
-      backgroundColor: colors.surfaceRaised,
+      backgroundColor: colors.surface,
     },
+    // The chosen chip is the inverse fill (white on black), as on the website.
+    chipOn: { backgroundColor: colors.text },
     chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
+    chipTextOn: { color: colors.background },
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 },
     rowText: { fontSize: 14, color: colors.textSecondary },
     input: {
       minHeight: 44,
       borderRadius: radius.md,
-      backgroundColor: colors.surfaceRaised,
+      backgroundColor: colors.surface,
       paddingHorizontal: 10,
       fontSize: 15,
       color: colors.text,
@@ -228,7 +231,7 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 6,
       paddingHorizontal: 12,
       borderRadius: radius.md,
-      backgroundColor: colors.surfaceRaised,
+      backgroundColor: colors.surface,
     },
     unitText: { fontSize: 14, color: colors.text },
     remove: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },

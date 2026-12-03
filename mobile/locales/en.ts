@@ -4028,6 +4028,7 @@ export default {
     sentForReviewHaiti: 'Sent to Tikèm for review. Refunds for events in Haiti are approved by Tikèm before any money moves.',
     loadFailed: "Couldn't load refund requests. Pull down to try again.",
     loadMore: 'Load more',
+    noReason: 'No reason given',
   },
   // Report / block (App Store guideline 1.2). See lib/moderation on the web side.
   moderation: {

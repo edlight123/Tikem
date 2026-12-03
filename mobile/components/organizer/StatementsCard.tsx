@@ -78,7 +78,6 @@ export default function StatementsCard() {
           onPress={() => open('csv')}
         />
       </ListGroup>
-      <Text style={styles.caption}>{t('organizerStatements.caption')}</Text>
     </View>
   );
 }
@@ -87,11 +86,5 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     wrap: {
       marginTop: 24,
-    },
-    caption: {
-      marginTop: 8,
-      fontSize: 12,
-      lineHeight: 17,
-      color: colors.textSecondary,
     },
   });

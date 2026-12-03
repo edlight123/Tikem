@@ -4015,6 +4015,7 @@ export default {
     sentForReviewHaiti: 'Nou voye l bay Tikèm pou revizyon. Tikèm apwouve ranbousman pou evènman ann Ayiti anvan okenn lajan deplase.',
     loadFailed: 'Nou pa t ka chaje demann ranbousman yo. Rale anba pou eseye ankò.',
     loadMore: 'Wè plis',
+    noReason: 'Pa gen rezon',
   },
   // Report / block (App Store guideline 1.2). See lib/moderation on the web side.
   moderation: {

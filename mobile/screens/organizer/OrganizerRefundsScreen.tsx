@@ -17,7 +17,6 @@ import { useActiveOrg } from '../../lib/activeOrg';
 import { useI18n } from '../../contexts/I18nContext';
 import { backendFetch } from '../../lib/api/backend';
 import { useLocaleFormat } from '../../lib/format';
-import { RADIUS } from '../../config/brand';
 import EmptyState from '../../components/EmptyState';
 import StatusChip from '../../components/StatusChip';
 import { Skeleton } from '../../components/Skeleton';
@@ -242,13 +241,6 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
       <OrganizerScreenHeader
         title={t('refunds.title') || 'Refund Requests'}
         onBack={() => navigation.goBack()}
-        right={
-          pendingCount > 0 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{pendingCount}</Text>
-            </View>
-          ) : undefined
-        }
         overlay
         onHeight={onHeight}
       />
@@ -336,7 +328,7 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
 
               <View style={styles.reasonBox}>
                 <Text style={styles.reasonLabel}>{t('refunds.reason') || 'Reason'}:</Text>
-                <Text style={styles.reasonText}>{request.reason || 'No reason provided'}</Text>
+                <Text style={styles.reasonText}>{request.reason || t('refunds.noReason')}</Text>
               </View>
 
               {request.status === 'pending' && (
@@ -350,7 +342,7 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                       <ActivityIndicator size="small" color={colors.error} />
                     ) : (
                       <>
-                        <Ionicons name="close-circle" size={18} color={colors.error} />
+                        <Ionicons name="close" size={16} color={colors.error} />
                         <Text style={styles.denyButtonText}>{t('refunds.deny') || 'Deny'}</Text>
                       </>
                     )}
@@ -361,10 +353,10 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                     disabled={processing === request.ticket_id}
                   >
                     {processing === request.ticket_id ? (
-                      <ActivityIndicator size="small" color={colors.white} />
+                      <ActivityIndicator size="small" color={colors.background} />
                     ) : (
                       <>
-                        <Ionicons name="checkmark-circle" size={18} color={colors.white} />
+                        <Ionicons name="checkmark" size={16} color={colors.background} />
                         <Text style={styles.approveButtonText}>{t('refunds.approve') || 'Approve'}</Text>
                       </>
                     )}
@@ -401,17 +393,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     flex: 1,
     backgroundColor: colors.background,
   },
-  badge: {
-    backgroundColor: colors.error,
-    borderRadius: radius.chip,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.white,
-  },
   tabsWrap: {
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -434,8 +415,6 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     justifyContent: 'center',
     borderRadius: radius.sm,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   loadMoreText: {
     fontSize: 15,
@@ -446,10 +425,9 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     margin: 16,
     marginBottom: 0,
     padding: 16,
+    // A fill a step above the canvas, no hairline ring (fill-not-hairline).
     backgroundColor: colors.surface,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.sm,
   },
   requestHeader: {
     flexDirection: 'row',
@@ -459,8 +437,8 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
   },
   eventTitle: {
     flex: 1,
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
     color: colors.text,
     marginRight: 8,
   },
@@ -504,26 +482,26 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    height: 40,
     borderRadius: radius.sm,
     gap: 6,
   },
+  // Deny: a quiet raised fill with red text. Approve: the white primary
+  // (white on teal was low contrast and teal is a sparing accent).
   denyButton: {
-    backgroundColor: colors.error + '15',
-    borderWidth: 1,
-    borderColor: colors.error + '30',
+    backgroundColor: colors.surfaceRaised,
   },
   denyButtonText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     color: colors.error,
   },
   approveButton: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.white,
   },
   approveButtonText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.white,
+    color: colors.background,
   },
 });

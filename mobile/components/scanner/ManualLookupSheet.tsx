@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
   },
-  // A plain list row with a hairline, not a filled card per guest.
+  // A plain list row with a hairline divider (the theme's), not a filled card per guest.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     paddingVertical: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(27,31,28,0.12)',
+    borderBottomColor: colors.border,
   },
   codeRow: {
     marginBottom: spacing.xs,
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   rowMeta: {
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.textSecondary,
   },
   code: {

@@ -11,7 +11,7 @@
  */
 import React, { useState } from 'react';
 import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardList, Lock, Plus, X } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, ChevronRight, Lock, Plus, X } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useI18n } from '../../contexts/I18nContext';
 import {
@@ -129,11 +129,8 @@ export default function RegistrationQuestionsEditor({ value, onChange, hasRegist
 
   return (
     <View>
-      <View style={styles.headerRow}>
-        <ClipboardList size={16} color={colors.textSecondary} />
-        <Text style={styles.title}>{t(`${K}.title`)}</Text>
-      </View>
-      <Text style={styles.info}>{t(`${K}.info`)}</Text>
+      {/* Same label as the composer's setting rows; the empty line below says the rest. */}
+      <Text style={styles.title}>{t(`${K}.title`)}</Text>
       {hasRegistrations && value.length > 0 ? <Text style={styles.hint}>{t(`${K}.afterSalesNote`)}</Text> : null}
 
       {value.map((q, index) => (
@@ -212,7 +209,7 @@ export default function RegistrationQuestionsEditor({ value, onChange, hasRegist
             {problem ? (
               <Text style={styles.problem}>{problem === 'label' ? t(`${K}.problem_label`) : t(`${K}.problem_options`)}</Text>
             ) : null}
-            <WhitePillCTA label={t(`${K}.done`)} onPress={save} />
+            <WhitePillCTA size="sm" label={t(`${K}.done`)} onPress={save} />
             {!isNew && (
               <TouchableOpacity onPress={remove} style={styles.removeLink} accessibilityRole="button">
                 <Text style={styles.removeText}>{t(`${K}.remove`)}</Text>
@@ -345,9 +342,7 @@ export default function RegistrationQuestionsEditor({ value, onChange, hasRegist
 
 const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
-    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-    title: { fontSize: 15, fontWeight: '700', color: colors.text },
-    info: { fontSize: 13, color: colors.textSecondary, marginBottom: 10 },
+    title: { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: 6 },
     hint: { fontSize: 12, color: colors.textTertiary, marginTop: 2, marginBottom: 6 },
     card: {
       flexDirection: 'row',
@@ -381,9 +376,9 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderRadius: radius.chip,
       backgroundColor: colors.surfaceRaised ?? colors.background,
     },
-    chipOn: { backgroundColor: colors.primary },
+    chipOn: { backgroundColor: colors.text },
     chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
-    chipTextOn: { color: '#FFFFFF' },
+    chipTextOn: { color: colors.background },
     optionChip: {
       flexDirection: 'row',
       alignItems: 'center',
