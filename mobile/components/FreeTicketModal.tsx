@@ -194,7 +194,9 @@ export default function FreeTicketModal({
     claimQuantity,
     tierNameOf
   );
-  const ticketNames = useTicketNames(ticketSlots, userName, namedSlots === 0);
+  // Off when the plus-one fields already name the extra tickets, or when the
+  // organizer asks for one name per order (events.ticket_names).
+  const ticketNames = useTicketNames(ticketSlots, userName, namedSlots === 0 && (event as any)?.ticket_names !== 'per_order');
   // The organizer's registration questions (lib/registrationQuestions), answered before the claim.
   const regAnswers = useRegistrationAnswers((event as any)?.registration_questions, claimQuantity);
 

@@ -1327,6 +1327,8 @@ export default {
   },
 
   ticketNames: {
+    setting: 'Demander un nom pour chaque billet',
+    settingHint: 'Quand une personne réserve plusieurs billets, elle indique pour qui est chacun. Désactivez pour demander un seul nom par commande.',
     title: 'Noms sur les billets',
     subtitle: 'Pour qui est chaque billet ? Les noms figurent sur la liste des invités à l’entrée.',
     label: 'Billet {n}',

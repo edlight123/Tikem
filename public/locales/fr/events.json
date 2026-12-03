@@ -255,6 +255,8 @@
     "placeholder": "Prénom et nom",
     "required": "Ajoutez un prénom et un nom.",
     "continue": "Continuer",
-    "back": "Retour"
+    "back": "Retour",
+    "setting": "Demander un nom pour chaque billet",
+    "settingHint": "Quand une personne réserve plusieurs billets, elle indique pour qui est chacun. Désactivez pour demander un seul nom par commande."
   }
 }

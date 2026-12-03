@@ -816,6 +816,11 @@ export default function EventComposer({
     normalizeQuestions((event as any)?.registration_questions)
   )
 
+  // A name on every ticket (lib/tickets/holder-names), or one name per order.
+  // Absent on the event means per ticket (Stephanie, 2026-12-02: "the default
+  // should be per person").
+  const [namePerTicket, setNamePerTicket] = useState<boolean>(() => (event as any)?.ticket_names !== 'per_order')
+
   // Add-ons (lib/addons/addOns.ts): extras sold with tickets, saved on the event.
   const [addOnDrafts, setAddOnDrafts] = useState<AddOnDraft[]>(() => draftsFromAddOns((event as any)?.add_ons, initialZone))
 
@@ -1772,6 +1777,7 @@ export default function EventComposer({
       add_ons_enabled: savedAddOns.length > 0,
       // Registration questions ride on the event doc (answers never do).
       registration_questions: normalizeQuestions(registrationQuestions),
+      ticket_names: namePerTicket ? 'per_ticket' : 'per_order',
       video_url: videoUrl.trim(),
       theme_key: themeKey || '',
       spotify_url: spotifyUrl.trim() || null,
@@ -4029,6 +4035,23 @@ export default function EventComposer({
             >
               {te('registrationQuestions.title', { defaultValue: 'Registration questions' })}
             </SectionTitle>
+            {/* A name for every ticket, or one per order (lib/tickets/holder-names). */}
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[15px] text-white/80">
+                {te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+                <InfoPopover
+                  label={te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+                  text={te('ticketNames.settingHint', {
+                    defaultValue: 'When someone books several tickets, they enter who each one is for. Turn off to ask for one name per order.',
+                  })}
+                />
+              </span>
+              <Toggle
+                on={namePerTicket}
+                onChange={setNamePerTicket}
+                label={te('ticketNames.setting', { defaultValue: 'Ask a name for every ticket' })}
+              />
+            </div>
             <RegistrationQuestionsEditor
               value={registrationQuestions}
               onChange={setRegistrationQuestions}

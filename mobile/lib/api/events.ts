@@ -152,6 +152,8 @@ export interface CreateEventData {
   add_ons?: EventAddOn[];
   /** Registration questions asked at checkout (lib/registrationQuestions); answers live elsewhere. */
   registration_questions?: RegistrationQuestion[];
+  /** A name on every ticket (default) or one per order. */
+  ticket_names?: 'per_ticket' | 'per_order';
   /** Free RSVP event — no paid tiers; a single free tier caps attendance. */
   is_rsvp?: boolean;
   /** Reserve free, pay the organizer on arrival. */
@@ -543,6 +545,9 @@ function webParityFields(eventData: CreateEventData) {
     ...(eventData.languages !== undefined ? { languages: cleanEventLanguages(eventData.languages) } : {}),
     ...(eventData.registration_questions !== undefined
       ? { registration_questions: normalizeQuestions(eventData.registration_questions) }
+      : {}),
+    ...(eventData.ticket_names !== undefined
+      ? { ticket_names: eventData.ticket_names === 'per_order' ? 'per_order' : 'per_ticket' }
       : {}),
     // Add-ons ride on the event doc; firestore.rules require add_ons_enabled with them.
     ...(eventData.add_ons !== undefined

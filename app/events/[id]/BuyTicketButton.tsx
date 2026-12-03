@@ -97,6 +97,8 @@ interface BuyTicketButtonProps {
    * allowedPlusOnes). 0 = the plain quantity claim, unchanged.
    */
   plusOnesAllowed?: number
+  /** The organizer's choice: a name on every ticket (default) or one per order. */
+  namePerTicket?: boolean
   /** Family registration (lib/events/family): people one registration covers, 0 when off. */
   familyMax?: number
   /**
@@ -124,7 +126,7 @@ interface BuyTicketButtonProps {
   registrationQuestions?: unknown
 }
 
-export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null, registrationQuestions: registrationQuestionsRaw }: BuyTicketButtonProps) {
+export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = false, ticketPrice, eventTitle = 'Event', currency = 'HTG', country, feeIncidence = null, eventStartsAt, eventEndsAt = null, isPasswordProtected = false, plusOnesAllowed = 0, namePerTicket = true, familyMax = 0, freeTypes = false, heldFreeTickets = 0, maxFreePerPerson = MAX_FREE_TICKETS_PER_PERSON, addOns: eventAddOnsRaw, addOnsSold = null, refundPolicy, timeZone = null, registrationQuestions: registrationQuestionsRaw }: BuyTicketButtonProps) {
   const { t } = useTranslation('common')
   const { t: tq } = useTranslation('events')
   const router = useRouter()
@@ -174,7 +176,7 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
   }
   /** True when the buyer must name the tickets first; opens the form and resumes `then` after. */
   function askNamesFirst(slots: TicketSlot[], then: () => void): boolean {
-    if (slots.length < 2) return false
+    if (!namePerTicket || slots.length < 2) return false
     if (holderNamesRef.current?.key === slotsKey(slots)) return false
     afterNamesRef.current = then
     setNamesFor(slots)

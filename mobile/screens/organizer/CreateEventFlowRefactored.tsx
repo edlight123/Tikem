@@ -236,6 +236,8 @@ export interface EventDraft {
   // Registration questions (lib/registrationQuestions): asked at checkout,
   // stored on the event doc as `registration_questions`.
   registration_questions: RegistrationQuestion[];
+  /** A name on every ticket (default) or one per order (events.ticket_names). */
+  ticket_names: 'per_ticket' | 'per_order';
 
   // Free RSVP path — no paid tiers, a single attendance cap instead.
   is_rsvp: boolean;
@@ -692,6 +694,7 @@ export default function CreateEventFlowRefactored() {
     dress_code: null,
     add_ons: [],
     registration_questions: [],
+    ticket_names: 'per_ticket',
   });
 
   // Track keyboard visibility AND height. The height drives the canvas's
@@ -907,6 +910,7 @@ export default function CreateEventFlowRefactored() {
           refund_draft: draftFromPolicy(normalizeRefundPolicy((event as any).refund_policy)),
           capacity_total: capacityTotalOf(event as any) ? String(capacityTotalOf(event as any)) : '',
           registration_questions: normalizeQuestions((event as any).registration_questions),
+          ticket_names: (event as any).ticket_names === 'per_order' ? 'per_order' : 'per_ticket',
         });
         ticketsSoldRef.current = Math.max(0, Number((event as any).tickets_sold) || 0);
         storedRefundPolicyRef.current = refundPolicySnapshot((event as any).refund_policy);
@@ -3934,6 +3938,24 @@ export default function CreateEventFlowRefactored() {
                     )}
                   </View>
                   )}
+
+                  {/* A name for every ticket, or one per order (Stephanie,
+                      2026-12-02: per person by default, organizer's choice). */}
+                  <View style={[styles.settingRow, { marginTop: 16 }]}>
+                    <Ionicons name="people-outline" size={18} color={colors.textSecondary} />
+                    <View style={styles.settingTextCol}>
+                      <Text style={styles.onlineLabel}>{t('ticketNames.setting')}</Text>
+                      <Text style={styles.settingHint}>{t('ticketNames.settingHint')}</Text>
+                    </View>
+                    <Switch
+                      value={eventDraft.ticket_names !== 'per_order'}
+                      onValueChange={(v) => updateDraft({ ticket_names: v ? 'per_ticket' : 'per_order' })}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor={colors.white}
+                      ios_backgroundColor={colors.border}
+                      accessibilityLabel={t('ticketNames.setting')}
+                    />
+                  </View>
 
                   {/* Registration questions (lib/registrationQuestions). */}
                   <View style={{ marginTop: 16, marginBottom: 8 }}>

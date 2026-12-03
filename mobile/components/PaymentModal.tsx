@@ -125,6 +125,8 @@ interface PaymentModalProps {
   refundPolicyText?: string;
   /** The event's registration questions (events.registration_questions), answered before the PaymentSheet. */
   registrationQuestions?: unknown;
+  /** The organizer's choice: a name on every ticket (default) or one per order. */
+  namePerTicket?: boolean;
   onSuccess: (paymentMethod: string, transactionId: string) => void;
 }
 
@@ -158,6 +160,7 @@ function PaymentForm({
   attribution,
   refundPolicyText,
   registrationQuestions,
+  namePerTicket = true,
   onSuccess,
   onClose,
 }: Omit<PaymentModalProps, 'visible'>) {
@@ -185,7 +188,8 @@ function PaymentForm({
   const { userProfile } = useAuth();
   const ticketNames = useTicketNames(
     ticketSlotsFor(tiers && tiers.length > 1 ? tiers : null, quantity),
-    String((userProfile as any)?.full_name || (userProfile as any)?.display_name || '')
+    String((userProfile as any)?.full_name || (userProfile as any)?.display_name || ''),
+    namePerTicket
   );
 
   const countryCode = String(country || '').toUpperCase();

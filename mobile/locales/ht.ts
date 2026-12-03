@@ -1301,6 +1301,8 @@ export default {
     label: 'Tikè {n}',
     placeholder: 'Non ak siyati',
     required: 'Ajoute yon non ak yon siyati.',
+    setting: 'Mande yon non pou chak tikè',
+    settingHint: 'Lè yon moun rezève plizyè tikè, li ekri pou ki moun chak tikè ye. Fèmen l pou mande yon sèl non pou chak kòmand.',
   },
 
   organizerAttendees: {

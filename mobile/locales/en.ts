@@ -1763,6 +1763,8 @@ export default {
   },
 
   ticketNames: {
+    setting: 'Ask a name for every ticket',
+    settingHint: 'When someone books several tickets, they enter who each one is for. Turn off to ask for one name per order.',
     title: 'Names on the tickets',
     subtitle: 'Who is each ticket for? The names show on the guest list at the door.',
     label: 'Ticket {n}',

@@ -255,6 +255,8 @@
     "placeholder": "First and last name",
     "required": "Add a first and last name.",
     "continue": "Continue",
-    "back": "Back"
+    "back": "Back",
+    "setting": "Ask a name for every ticket",
+    "settingHint": "When someone books several tickets, they enter who each one is for. Turn off to ask for one name per order."
   }
 }
