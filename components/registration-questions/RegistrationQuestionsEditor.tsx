@@ -28,14 +28,13 @@ import {
   type QuestionType,
   type RegistrationQuestion,
 } from '@/lib/registration-questions/questions'
+import { composerChipCls } from '@/components/organizer/composerStyles'
 
 const inputCls =
   'w-full rounded bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-fg-faint outline-none focus:bg-surface-raised'
 const labelCls = 'mb-1.5 block text-xs font-medium text-fg-muted'
-const chipCls = (on: boolean) =>
-  `rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-    on ? 'bg-inverse text-on-inverse' : 'bg-surface text-fg-muted hover:bg-surface-high'
-  }`
+// The composer's own chip (components/organizer/composerStyles).
+const chipCls = composerChipCls
 
 export function usePresetCopy(): PresetCopy {
   const { t } = useTranslation('events')
@@ -304,7 +303,7 @@ export default function RegistrationQuestionsEditor({
                     <label key={field} className="flex items-center gap-2 text-sm text-fg-soft">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-emerald"
+                        className="h-4 w-4 accent-brand-500 [color-scheme:dark]"
                         checked={q[field] === true}
                         onChange={(e) => update(q.id, { [field]: e.target.checked } as Partial<RegistrationQuestion>)}
                       />
@@ -363,7 +362,7 @@ export default function RegistrationQuestionsEditor({
           type="button"
           onClick={add}
           disabled={full}
-          className="inline-flex items-center gap-1.5 rounded bg-surface-raised px-3 py-1.5 text-xs font-semibold text-fg hover:bg-surface-high disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded bg-surface-raised px-2.5 py-1.5 text-meta font-semibold leading-[18px] text-fg hover:bg-surface-high disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           {t('registrationQuestions.add', { defaultValue: 'Add a question' })}
@@ -374,7 +373,7 @@ export default function RegistrationQuestionsEditor({
             type="button"
             onClick={() => addPreset(key)}
             disabled={full}
-            className="inline-flex items-center gap-1.5 rounded bg-surface-low px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-surface-raised disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded bg-surface px-2.5 py-1.5 text-meta font-medium leading-[18px] text-fg-muted hover:bg-surface-high hover:text-fg disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {presetLabel(key)}

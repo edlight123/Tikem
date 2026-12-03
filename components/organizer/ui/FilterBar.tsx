@@ -28,7 +28,7 @@ export function FilterChip({
     <button
       type="button"
       onClick={onClick}
-      className={`relative inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-meta font-medium leading-[18px] transition-colors after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+      className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1.5 text-meta font-medium leading-[18px] transition-colors after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
         active
           ? 'bg-inverse text-on-inverse'
           : 'bg-surface text-fg-muted hover:bg-surface-high hover:text-fg'
@@ -61,7 +61,7 @@ export function FilterBar({
 }) {
   return (
     <div
-      className={`flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5 ${className}`}
+      className={`flex items-center gap-2 overflow-x-auto scrollbar-hide pb-0.5 ${className}`}
     >
       {children}
     </div>

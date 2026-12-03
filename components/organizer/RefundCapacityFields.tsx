@@ -16,9 +16,11 @@ import {
   type RefundUnit,
 } from '@/lib/tickets/refundPolicy'
 import { validateCapacityTotal } from '@/lib/events/capacityTotal'
+import { COMPOSER_ADD_BTN, COMPOSER_INSET, composerChipCls } from '@/components/organizer/composerStyles'
 
-const FIELD =
-  'min-h-11 rounded bg-surface px-3 text-body text-fg [color-scheme:dark] outline-none transition-colors focus:bg-surface-raised focus:ring-2 focus:ring-brand-400/50'
+// The composer's own small inline field and chip (composerStyles), so this
+// section reads like the rest of the composer.
+const FIELD = COMPOSER_INSET
 
 type Props = {
   showPolicy: boolean
@@ -60,7 +62,7 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
 
           <fieldset className="mt-3">
             <legend className="text-xs font-medium text-fg-muted">{k('cutoff', 'Full refund until')}</legend>
-            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup">
+            <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup">
               {choices.map(([value, label]) => (
                 <button
                   key={value}
@@ -75,9 +77,7 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
                       customAmount: value === 'custom' && !draft.customAmount ? '3' : draft.customAmount,
                     })
                   }
-                  className={`min-h-11 rounded px-4 text-sm font-medium transition-colors ${
-                    draft.choice === value ? 'bg-inverse text-on-inverse' : 'bg-surface text-fg-muted hover:bg-surface-high hover:text-fg'
-                  }`}
+                  className={composerChipCls(draft.choice === value)}
                 >
                   {label}
                 </button>
@@ -124,7 +124,7 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
                   type="button"
                   aria-label={k('remove', 'Remove')}
                   onClick={() => onDraftChange({ ...draft, partial: draft.partial.filter((_, j) => j !== i) })}
-                  className="flex h-11 w-11 items-center justify-center rounded text-fg-subtle hover:bg-surface-high hover:text-fg"
+                  className="flex h-8 w-8 items-center justify-center rounded text-fg-subtle hover:bg-surface-high hover:text-fg"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -140,9 +140,9 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
                   partial: [...draft.partial, { amount: draft.partial.length === 0 ? '24' : '2', unit: 'hours', percent: draft.partial.length === 0 ? '50' : '25' }],
                 })
               }
-              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded bg-surface px-4 text-sm font-medium text-fg-muted hover:bg-surface-high hover:text-fg"
+              className={`mt-3 ${COMPOSER_ADD_BTN}`}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" /> {k('addPartial', 'Add a partial refund')}
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {k('addPartial', 'Add a partial refund')}
             </button>
           )}
 
@@ -168,7 +168,7 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
           placeholder={t('composer.capacityTotal.placeholder', { defaultValue: 'No limit' })}
           value={capacity}
           onChange={(e) => onCapacityChange(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
-          className={`${FIELD} mt-2 w-40`}
+          className={`${FIELD} mt-2 block w-32`}
           aria-invalid={!cap.ok}
         />
         {!cap.ok && (

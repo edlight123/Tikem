@@ -111,7 +111,7 @@ export function EventTabs({ eventId, ticketCount, requiresApproval = false, pend
           aria-label={t('organizer.event_sections_aria', { defaultValue: 'Event sections' })}
           // Still scrollable as a floor for very narrow phones, where six tabs
           // genuinely cannot fit — but at any normal width nothing overflows.
-          className="-mb-px flex gap-1 overflow-x-auto scrollbar-none"
+          className="-mb-px flex gap-1 overflow-x-auto scrollbar-hide"
         >
           {primary.map((tab) => {
             const active = isActive(tab)

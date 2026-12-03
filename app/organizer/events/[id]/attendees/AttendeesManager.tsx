@@ -658,8 +658,12 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
   return (
     <div className="space-y-3 p-4">
       {refundRequested(ticket) && (
-        <div className="rounded bg-warning-strong/[0.12] p-3">
-          <p className="text-sm font-semibold text-fg">{tx('attendees.refund_requests')}</p>
+        // A fill, not a tinted box: the amber dot says "waiting on you" (POSH §2.7).
+        <div className="rounded bg-surface-raised p-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-fg">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+            {tx('attendees.refund_requests')}
+          </p>
           <p className="mt-1 whitespace-pre-line text-sm text-fg-soft">
             <span className="text-fg-subtle">{tx('attendees.refund_request_reason')}: </span>
             {ticket.refund_reason || tx('attendees.refund_request_no_reason')}
@@ -674,7 +678,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
                   type="button"
                   onClick={() => setDeciding(null)}
                   disabled={loading}
-                  className="h-11 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg-soft transition-colors hover:bg-surface-high hover:text-fg disabled:opacity-50"
+                  className="h-10 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg-soft transition-colors hover:bg-surface-high hover:text-fg disabled:opacity-50"
                 >
                   {tx('actions.cancel')}
                 </button>
@@ -682,7 +686,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
                   type="button"
                   onClick={() => handleDecision(deciding)}
                   disabled={loading}
-                  className={`h-11 flex-1 rounded text-sm font-semibold transition-colors disabled:opacity-50 ${
+                  className={`h-10 flex-1 rounded text-sm font-semibold transition-colors disabled:opacity-50 ${
                     deciding === 'approve' ? 'bg-inverse text-on-inverse hover:bg-inverse-hover' : 'bg-danger-strong text-fg'
                   }`}
                 >
@@ -696,7 +700,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
                 type="button"
                 onClick={() => setDeciding('deny')}
                 disabled={loading}
-                className="h-11 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg transition-colors hover:bg-surface-high disabled:opacity-50"
+                className="h-10 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg transition-colors hover:bg-surface-high disabled:opacity-50"
               >
                 {tx('attendees.refund_request_deny')}
               </button>
@@ -704,7 +708,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
                 type="button"
                 onClick={() => setDeciding('approve')}
                 disabled={loading}
-                className="h-11 flex-1 rounded bg-inverse text-sm font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
+                className="h-10 flex-1 rounded bg-inverse text-sm font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
               >
                 {tx('attendees.refund_request_approve')}
               </button>
@@ -717,7 +721,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
         type="button"
         onClick={handleResendTicket}
         disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded bg-inverse px-4 py-2.5 font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
+        className="flex h-10 w-full items-center justify-center gap-2 rounded bg-inverse px-4 text-sm font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
       >
         <Mail className="h-4 w-4" />
         {tx('attendees.resend_ticket_email')}
@@ -731,7 +735,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
               type="button"
               onClick={() => setConfirmingRefund(false)}
               disabled={loading}
-              className="h-11 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg-soft transition-colors hover:bg-surface-high hover:text-fg disabled:opacity-50"
+              className="h-10 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg-soft transition-colors hover:bg-surface-high hover:text-fg disabled:opacity-50"
             >
               {tx('actions.cancel')}
             </button>
@@ -739,7 +743,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
               type="button"
               onClick={handleRefund}
               disabled={loading}
-              className="h-11 flex-1 rounded bg-danger-strong text-sm font-semibold text-fg transition-colors hover:bg-danger-strong disabled:opacity-50"
+              className="h-10 flex-1 rounded bg-danger-strong text-sm font-semibold text-fg transition-colors hover:bg-danger-strong disabled:opacity-50"
             >
               {loading ? tx('event_tools.refunding') : tx('event_tools.confirm_refund')}
             </button>
@@ -750,7 +754,7 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
           type="button"
           onClick={() => setConfirmingRefund(true)}
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded bg-danger-strong px-4 py-2.5 font-semibold text-fg transition-colors hover:bg-danger-strong disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded bg-danger-strong px-4 text-sm font-semibold text-fg transition-colors hover:bg-danger-strong disabled:opacity-50"
         >
           <CreditCard className="h-4 w-4" />
           {tx('attendees.process_refund')}

@@ -54,7 +54,7 @@ export function DailySalesChart({ days, currency }: { days: Day[]; currency: str
                 className={`w-4 transition-all ${on ? 'bg-brand-500' : picked != null ? 'bg-fg-faint group-hover:bg-fg-muted' : 'bg-fg/70 group-hover:bg-inverse'}`}
                 style={{ height: `${heightPct * 0.8}px`, maxHeight: '80px' }}
               />
-              <span className="hidden font-mono tabular-nums text-eyebrow text-fg-faint group-hover:block">{date.slice(5)}</span>
+              <span className="hidden tabular-nums text-eyebrow text-fg-faint group-hover:block">{date.slice(5)}</span>
             </button>
           )
         })}
