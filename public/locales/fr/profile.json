@@ -226,6 +226,11 @@
       "reaction_failed": "Impossible d'enregistrer votre réaction.",
       "blocked": "Vous ne pouvez pas écrire à cette personne.",
       "you_blocked": "Vous avez bloqué cette personne. Débloquez-la pour lui écrire."
+    },
+    "followers": {
+      "title": "Abonnés",
+      "empty": "Pas encore d'abonnés",
+      "load_error": "Chargement impossible"
     }
   },
   "privacy": {

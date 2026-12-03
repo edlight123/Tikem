@@ -2,6 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase/admin';
 import { requireOrg } from '@/lib/organizer/context';
+import { eventDefaultOptions, readEventDefaults } from '@/lib/organizer/eventDefaults';
+
+/**
+ * GET: the acting org's event defaults, for the app's settings screen (a team
+ * admin cannot read organizers/{orgId} from the client). Same gate as PUT, and
+ * only the default_* fields, never the rest of the doc.
+ */
+export async function GET() {
+  try {
+    const org = await requireOrg('manage_settings');
+    if (!org.ok) return org.response;
+    const snap = await adminDb.collection('organizers').doc(org.value.orgId).get();
+    // The values plus the choices the website's form offers, so the app's
+    // settings screen shows the same lists (lib/organizer/eventDefaults).
+    return NextResponse.json(
+      { ...readEventDefaults(snap.exists ? snap.data() : null), options: eventDefaultOptions() },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  } catch (error) {
+    console.error('Error loading defaults:', error);
+    return NextResponse.json({ error: 'Failed to load defaults' }, { status: 500 });
+  }
+}
 
 export async function PUT(request: NextRequest) {
   try {

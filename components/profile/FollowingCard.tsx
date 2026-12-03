@@ -20,7 +20,7 @@ import { GHOST_BTN, Panel, PanelRows, ProfileSection } from './ui'
  * offset of the next page honest. Pages of FOLLOWING_PAGE_SIZE, "Show more"
  * for the rest.
  *
- * Followers (who follows you) has no list on purpose; it stays a count.
+ * Followers (who follows you) is its own panel, FollowersCard.
  */
 export function FollowingCard({ onCountChange }: { onCountChange?: (delta: number) => void }) {
   const { t } = useTranslation('profile')

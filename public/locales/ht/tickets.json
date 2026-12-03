@@ -71,7 +71,12 @@
     "transfer_cancel_confirm": "Anile transfè sa a? Lyen an ap sispann mache touswit.",
     "transfer_cancelling": "Ap anile...",
     "transfer_cancelled": "Transfè a anile. Tikè a pou ou: sèvi avè l oswa voye l ankò.",
-    "transfer_cancel_failed": "Nou pa t ka anile transfè a. Eseye ankò."
+    "transfer_cancel_failed": "Nou pa t ka anile transfè a. Eseye ankò.",
+    "transfer_friends": "Zanmi w sou Tikèm",
+    "transfer_or_email": "Oswa voye l pa imèl",
+    "transfer_send_to": "Voye bay {{name}}",
+    "transfer_friend_no_email": "{{name}} poko ajoute yon imèl. Voye l pa imèl pito.",
+    "transfer_sent_friend": "{{name}} resevwa l nan app la ak pa imèl. Li gen 24 èdtan pou l aksepte l."
   },
   "event_tickets": {
     "ready": "Tikè ou yo pare pou itilize",

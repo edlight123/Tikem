@@ -19,6 +19,8 @@ interface ProfileIdentityProps {
   onEdit: () => void
   /** Opens the "Following" panel (/profile#following). */
   onOpenFollowing: () => void
+  /** Opens the Followers panel (who follows you, public fields only). */
+  onOpenFollowers?: () => void
 }
 
 /**
@@ -33,10 +35,10 @@ interface ProfileIdentityProps {
  *
  * Stats are big numerals over tiny captions with no rules between them (the
  * mobile treatment). "Attended" opens /tickets and Following opens the
- * Following panel; Followers stays a count only, because who follows you is
- * private.
+ * Following panel; Followers opens the Followers list (owner, 2026-11-18:
+ * organizers see who follows them, like the app).
  */
-export function ProfileIdentity({ profile, stats, onEdit, onOpenFollowing }: ProfileIdentityProps) {
+export function ProfileIdentity({ profile, stats, onEdit, onOpenFollowing, onOpenFollowers }: ProfileIdentityProps) {
   const { t, i18n } = useTranslation('profile')
   const { showToast } = useToast()
   const router = useRouter()
@@ -96,7 +98,7 @@ export function ProfileIdentity({ profile, stats, onEdit, onOpenFollowing }: Pro
   const statCells: Array<{ key: string; label: string; value: number; href?: string; onClick?: () => void }> = [
     { key: 'attended', label: t('dashboard.stats.attended'), value: stats.attended, href: '/tickets' },
     { key: 'following', label: t('dashboard.stats.following'), value: stats.following, onClick: onOpenFollowing },
-    { key: 'followers', label: t('dashboard.stats.followers'), value: stats.followers },
+    { key: 'followers', label: t('dashboard.stats.followers'), value: stats.followers, onClick: stats.followers > 0 ? onOpenFollowers : undefined },
   ]
 
   return (

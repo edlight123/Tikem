@@ -35,7 +35,7 @@ import StatusChip from '../../components/StatusChip';
 import GettingStartedCard from '../../components/organizer/GettingStartedCard';
 import { ListGroup, ListRow } from '../../components/ui/ListRow';
 import StatusBarBackdrop from '../../components/StatusBarBackdrop';
-import { Banknote, ChartColumn, Wallet, RotateCcw, Users, type LucideIcon } from 'lucide-react-native';
+import { Banknote, ChartColumn, Wallet, RotateCcw, Settings2, Users, type LucideIcon } from 'lucide-react-native';
 import { refreshOrganizerUnread } from '../../lib/organizerUnread';
 import { readPersisted, writePersisted } from '../../lib/persistentCache';
 import { displayCapacity } from '../../lib/ticketPricing';
@@ -315,6 +315,14 @@ export default function OrganizerDashboardScreen() {
       label: t('organizerDashboard.team') || 'Team',
       icon: Users,
       onPress: () => navigation.navigate('OrganizerTeamHub'),
+    },
+    // Event defaults (owner / admin) and account security, as on the
+    // website's organizer Settings.
+    {
+      key: 'settings',
+      label: t('organizerSettings.title'),
+      icon: Settings2,
+      onPress: () => navigation.navigate('OrganizerSettings'),
     },
     // No Scan row: it duplicates the Scan tab. No Create row either (per beta
     // feedback): Create already lives in My Events' header button.

@@ -919,3 +919,28 @@ export async function toggleMessageReaction(params: {
 export function countUnread(threads: OrganizerMessageThread[]): number {
   return threads.filter((t) => t.unread).length
 }
+
+/**
+ * Unread threads across every event of an org, for the Messages tab badge,
+ * WITHOUT loading the threads: two aggregate counts (all threads, minus those
+ * that carry `organizer_read_at`). Same rule as isUnread: a missing or null
+ * `organizer_read_at` is unread, and `!= null` matches neither. Billed as one
+ * read per 1,000 index entries per count. Needs the
+ * (organizer_id, organizer_read_at) index in firestore.indexes.json; until it
+ * exists the newest page of threads is counted instead.
+ */
+export async function countUnreadForOrganizer(organizerId: string): Promise<number> {
+  if (!organizerId) return 0
+  const base = adminDb.collection(COLLECTION).where('organizer_id', '==', organizerId)
+  try {
+    const [total, read] = await Promise.all([
+      base.count().get(),
+      base.where('organizer_read_at', '!=', null).count().get(),
+    ])
+    return Math.max(0, Number(total.data().count || 0) - Number(read.data().count || 0))
+  } catch (error) {
+    console.warn('organizer-messages: unread aggregate failed, counting the newest page', error)
+    const snap = await base.orderBy('created_at', 'desc').limit(MAX_THREADS_PER_PAGE).select('organizer_read_at').get()
+    return snap.docs.filter((d: QueryDocumentSnapshot) => isUnread(d.data() || {})).length
+  }
+}

@@ -59,6 +59,7 @@ import OrganizerEventEarningsScreen from '../screens/organizer/OrganizerEventEar
 import OrganizerEarningsHubScreen from '../screens/organizer/OrganizerEarningsHubScreen';
 import OrganizerEventStaffScreen from '../screens/organizer/OrganizerEventStaffScreen';
 import OrganizerTeamHubScreen from '../screens/organizer/OrganizerTeamHubScreen';
+import OrganizerSettingsScreen from '../screens/organizer/OrganizerSettingsScreen';
 import OrganizerOrgTeamScreen from '../screens/organizer/OrganizerOrgTeamScreen';
 import OrgGalleryScreen from '../screens/organizer/OrgGalleryScreen';
 import OrganizerPayoutSettingsScreen from '../screens/organizer/OrganizerPayoutSettingsScreenV2';
@@ -193,6 +194,7 @@ export type RootStackParamList = {
   OrganizerPayoutSettings: undefined;
   OrganizerEventStaff: { eventId: string };
   OrganizerTeamHub: undefined;
+  OrganizerSettings: undefined;
   OrganizerOrgTeam: undefined;
   OrganizerPromoCodes: { eventId: string };
   OrganizerPromoters: { eventId: string };
@@ -1278,6 +1280,7 @@ export default function AppNavigator() {
             <Stack.Screen name="OrganizerPayoutSettings" component={GatedOrganizerPayoutSettings} options={{ headerShown: false }} />
             <Stack.Screen name="OrganizerEventStaff" component={OrganizerEventStaffScreen} options={{ headerShown: true }} />
             <Stack.Screen name="OrganizerTeamHub" component={OrganizerTeamHubScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="OrganizerSettings" component={OrganizerSettingsScreen} options={{ headerShown: false }} />
             <Stack.Screen name="OrganizerOrgTeam" component={GatedOrganizerOrgTeam} options={{ headerShown: false }} />
             <Stack.Screen
               name="OrganizerPromoCodes"

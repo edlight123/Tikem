@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Send } from 'lucide-react'
 import { OrgEmptyState, SectionHeader } from '@/components/organizer/ui'
+import { noteOrganizerMessageRead } from '@/components/organizer/useUnreadMessages'
 import type { OrganizerMessageReply, OrganizerMessageThread } from '@/lib/organizer-messages'
 import type { ReactionEmoji, ReactionSummary, ReplyTo } from '@/lib/messages/threadExtras'
 import { QuoteBlock, ReactPicker, ReactionRow, postReaction, toggleLocal } from '@/components/messages/MessageExtras'
@@ -16,6 +17,8 @@ interface MessagesClientProps {
   maxReplyLength: number
   /** Thread to open on arrival (?thread= from the alert email / push). */
   initialThreadId?: string | null
+  /** The org-wide inbox (/organizer/messages): name each thread's event. */
+  showEvent?: boolean
 }
 
 function formatWhen(iso: string | null): string {
@@ -45,6 +48,7 @@ export default function MessagesClient({
   threads: initialThreads,
   maxReplyLength,
   initialThreadId,
+  showEvent = false,
 }: MessagesClientProps) {
   const { t: tx } = useTranslation('organizer')
 
@@ -81,6 +85,8 @@ export default function MessagesClient({
     setThreads((prev) =>
       prev.map((t) => (t.id === threadId ? { ...t, unread: false } : t))
     )
+    // The Messages tab badge (components/organizer/useUnreadMessages).
+    noteOrganizerMessageRead()
     try {
       await fetch(`/api/organizer/messages/${threadId}/read`, { method: 'POST' })
     } catch {
@@ -243,6 +249,9 @@ export default function MessagesClient({
                         {formatWhen(thread.last_activity_at)}
                       </span>
                     </div>
+                    {showEvent && thread.event_title ? (
+                      <p className="mt-0.5 truncate text-xs font-medium text-fg-muted">{thread.event_title}</p>
+                    ) : null}
                     <p className="mt-1 line-clamp-2 text-xs text-fg-subtle">
                       {last?.author_role === 'organizer' ? `${tx('messages.you')}: ` : ''}
                       {previewText}
@@ -273,6 +282,17 @@ export default function MessagesClient({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-fg">{selected.sender_name}</p>
                   <p className="mt-0.5 text-xs text-fg-subtle">
+                    {showEvent && selected.event_title ? (
+                      <>
+                        <a
+                          href={`/organizer/events/${encodeURIComponent(selected.event_id)}`}
+                          className="font-medium text-fg-soft underline-offset-2 hover:underline"
+                        >
+                          {selected.event_title}
+                        </a>
+                        {' · '}
+                      </>
+                    ) : null}
                     {topicLabel(selected.topic)} · {formatWhen(selected.created_at)}
                   </p>
                 </div>

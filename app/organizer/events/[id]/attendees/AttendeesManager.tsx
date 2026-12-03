@@ -50,6 +50,9 @@ interface Ticket {
   source?: string
   is_guest?: boolean
   purchased_at: string
+  /** 'requested' while the attendee's refund request waits on the organizer. */
+  refund_status?: string
+  refund_reason?: string
   attendee?: {
     id: string
     full_name?: string
@@ -68,15 +71,18 @@ interface AttendeesManagerProps {
   ticketsError?: boolean
 }
 
-type FilterStatus = 'all' | 'checked-in' | 'not-checked-in' | 'refunded' | 'cancelled'
+type FilterStatus = 'all' | 'checked-in' | 'not-checked-in' | 'refund-requests' | 'refunded' | 'cancelled'
 
 const STATUS_FILTERS: { value: FilterStatus; labelKey: string }[] = [
   { value: 'all', labelKey: 'event_tools.filter_all' },
   { value: 'checked-in', labelKey: 'event_tools.status_checked_in' },
   { value: 'not-checked-in', labelKey: 'event_tools.filter_not_in' },
+  { value: 'refund-requests', labelKey: 'attendees.refund_requests' },
   { value: 'refunded', labelKey: 'event_tools.filter_refunds' },
   { value: 'cancelled', labelKey: 'event_tools.status_cancelled' },
 ]
+
+const refundRequested = (t: Ticket) => t.refund_status === 'requested' && ticketIsActionable(t.status)
 
 const isIn = (t: Ticket) => Boolean(t.checked_in_at) || t.checked_in === true
 const keyOf = (t: Ticket) => ticketDisplayKey(t.status, isIn(t))
@@ -85,6 +91,7 @@ function matchesFilter(t: Ticket, f: FilterStatus): boolean {
   const k = keyOf(t)
   if (f === 'checked-in') return k === 'checked_in'
   if (f === 'not-checked-in') return k === 'valid'
+  if (f === 'refund-requests') return refundRequested(t)
   if (f === 'refunded') return k === 'refunded' || k === 'refund_pending'
   if (f === 'cancelled') return k === 'cancelled' || k === 'not_valid'
   return true
@@ -196,6 +203,7 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
       all: tickets.length,
       'checked-in': count('checked-in'),
       'not-checked-in': count('not-checked-in'),
+      'refund-requests': count('refund-requests'),
       refunded: count('refunded'),
       cancelled: count('cancelled'),
     } as Record<FilterStatus, number>
@@ -336,7 +344,7 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
 
       {/* Status filter chips */}
       <FilterBar className="mb-4">
-        {STATUS_FILTERS.map((f) => (
+        {STATUS_FILTERS.filter((f) => f.value !== 'refund-requests' || stats['refund-requests'] > 0 || filterStatus === f.value).map((f) => (
           <FilterChip
             key={f.value}
             active={filterStatus === f.value}
@@ -373,7 +381,7 @@ export function AttendeesManager({ eventId, eventTitle, tickets, ticketsError = 
         footer={
           selectedTicket ? (
             ticketIsActionable(selectedTicket.status) ? (
-              <AttendeeActions ticket={selectedTicket} eventId={eventId} />
+              <AttendeeActions key={selectedTicket.id} ticket={selectedTicket} eventId={eventId} />
             ) : (
               <p className="text-sm text-fg-muted">{tx('event_tools.no_actions_for_status')}</p>
             )
@@ -564,8 +572,102 @@ function AttendeeActions({ ticket, eventId }: { ticket: Ticket; eventId: string 
     }
   }
 
+  // The attendee asked for a refund: decide it (POST /api/refunds/process, the
+  // app's Refund requests screen). Approve runs the same refund execution as
+  // the app; Deny closes the request and tells them.
+  const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null)
+  const handleDecision = async (action: 'approve' | 'deny') => {
+    setDeciding(null)
+    setLoading(true)
+    try {
+      const res = await fetch('/api/refunds/process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId: ticket.id, action }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(String(data?.error || '') || tx('event_tools.generic_error'))
+      if (res.status === 202 || data?.status === 'admin_review') {
+        showToast({
+          type: 'info',
+          title: tx('attendees.refund_review_title'),
+          message:
+            data?.reviewReason === 'haiti_manual_approval'
+              ? tx('attendees.refund_review_haiti_body')
+              : tx('attendees.refund_review_body'),
+        })
+      } else {
+        showToast({
+          type: 'success',
+          title: action === 'approve' ? tx('attendees.refund_request_approved') : tx('attendees.refund_request_denied'),
+        })
+      }
+      router.refresh()
+    } catch (err: any) {
+      showToast({ type: 'error', title: tx('event_tools.refund_failed'), message: err?.message || tx('event_tools.generic_error') })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="space-y-3 p-4">
+      {refundRequested(ticket) && (
+        <div className="rounded bg-warning-strong/[0.12] p-3">
+          <p className="text-sm font-semibold text-fg">{tx('attendees.refund_requests')}</p>
+          <p className="mt-1 whitespace-pre-line text-sm text-fg-soft">
+            <span className="text-fg-subtle">{tx('attendees.refund_request_reason')}: </span>
+            {ticket.refund_reason || tx('attendees.refund_request_no_reason')}
+          </p>
+          {deciding ? (
+            <>
+              <p className="mt-3 text-sm text-fg">
+                {deciding === 'approve' ? tx('attendees.refund_request_approve_body') : tx('attendees.refund_request_deny_body')}
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeciding(null)}
+                  disabled={loading}
+                  className="h-11 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg-soft transition-colors hover:bg-surface-high hover:text-fg disabled:opacity-50"
+                >
+                  {tx('actions.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDecision(deciding)}
+                  disabled={loading}
+                  className={`h-11 flex-1 rounded text-sm font-semibold transition-colors disabled:opacity-50 ${
+                    deciding === 'approve' ? 'bg-inverse text-on-inverse hover:bg-inverse-hover' : 'bg-danger-strong text-fg'
+                  }`}
+                >
+                  {deciding === 'approve' ? tx('attendees.refund_request_approve') : tx('attendees.refund_request_deny')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeciding('deny')}
+                disabled={loading}
+                className="h-11 flex-1 rounded bg-surface-raised text-sm font-semibold text-fg transition-colors hover:bg-surface-high disabled:opacity-50"
+              >
+                {tx('attendees.refund_request_deny')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeciding('approve')}
+                disabled={loading}
+                className="h-11 flex-1 rounded bg-inverse text-sm font-semibold text-on-inverse transition-colors hover:bg-inverse-hover disabled:opacity-50"
+              >
+                {tx('attendees.refund_request_approve')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <button
         type="button"
         onClick={handleResendTicket}

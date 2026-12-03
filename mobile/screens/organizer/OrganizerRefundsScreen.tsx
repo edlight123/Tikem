@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,10 +12,7 @@ import { radius } from '../../theme/tokens';
 import { useAppAlert } from '../../components/AppAlert';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../../config/firebase';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
 import { useActiveOrg } from '../../lib/activeOrg';
 import { useI18n } from '../../contexts/I18nContext';
 import { backendFetch } from '../../lib/api/backend';
@@ -30,25 +27,35 @@ import SegmentedTabs from '../../components/organizer/SegmentedTabs';
 import { Receipt } from 'lucide-react-native';
 import { safeFormatForLanguage } from '../../lib/dates';
 
+/** A row from GET /api/organizer/refunds (lib/organizer/refundRequests.ts on the web). */
 interface RefundRequest {
   id: string;
   ticket_id: string;
   event_title: string;
   attendee_email: string;
   attendee_name: string;
+  /** Face value paid, in `currency` (the event/ticket currency). */
   amount: number;
-  /** Currency of the refund amount (event/ticket currency). Optional — defaults to the Haiti-first HTG. */
   currency?: string;
   reason: string;
-  requested_at: string;
-  status: 'requested' | 'approved' | 'denied' | 'under_review';
+  /** When the buyer asked. */
+  created_at: string | null;
+  status: 'pending' | 'approved' | 'denied' | 'under_review';
+}
+
+type RefundFilter = 'pending' | 'processed' | 'all';
+
+interface RefundPage {
+  refunds: RefundRequest[];
+  nextCursor: string | null;
+  counts?: { pending: number; processed: number; all: number };
 }
 
 export default function OrganizerRefundsScreen({ navigation }: any) {
   const { colors } = useTheme();
   const styles = getStyles(colors);
-  const { userProfile } = useAuth();
-  // Acting org (own or a team's), not the signed-in uid: lib/activeOrg.ts.
+  // Acting org (own or a team's), not the signed-in uid: lib/activeOrg.ts. The
+  // route reads it from the X-Tikem-Org header backendFetch sends.
   const { orgId } = useActiveOrg();
   const { t, language } = useI18n();
   const showAlert = useAppAlert();
@@ -57,96 +64,65 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
   const { height: headerH, onHeight } = useOverlayHeaderInset();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [processing, setProcessing] = useState<string | null>(null);
   const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([]);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'processed'>('pending');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [filter, setFilter] = useState<RefundFilter>('pending');
+  // Drops a response that lands after the tab or org changed.
+  const requestSeq = useRef(0);
+
+  // One page of the org's refund requests for the current tab. The server
+  // checks access (the org's owner, admins and managers) and filters; the
+  // screen no longer reads Firestore directly.
+  const fetchPage = useCallback(
+    async (cursor: string | null): Promise<RefundPage> => {
+      const params = [`status=${filter}`, 'limit=30'];
+      if (cursor) params.push(`cursor=${encodeURIComponent(cursor)}`);
+      const response = await backendFetch(`/api/organizer/refunds?${params.join('&')}`);
+      if (!response.ok) throw new Error(`refunds ${response.status}`);
+      return (await response.json()) as RefundPage;
+    },
+    [filter]
+  );
 
   const loadData = useCallback(async () => {
     if (!orgId) return;
-
+    const seq = ++requestSeq.current;
     try {
-      const response = await backendFetch('/api/organizer/refunds');
-      
-      if (response.ok) {
-        const data = await response.json();
-        setRefundRequests(data.refunds || []);
-      } else {
-        // Fallback: Load from Firebase
-        await loadFromFirebase();
-      }
+      const data = await fetchPage(null);
+      if (seq !== requestSeq.current) return;
+      setRefundRequests(Array.isArray(data.refunds) ? data.refunds : []);
+      setNextCursor(data.nextCursor || null);
+      setPendingCount(Number(data.counts?.pending) || 0);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error loading refunds:', error);
-      await loadFromFirebase();
+      if (seq === requestSeq.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === requestSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [orgId]);
+  }, [orgId, fetchPage]);
 
-  const loadFromFirebase = async () => {
+  const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    const seq = requestSeq.current;
+    setLoadingMore(true);
     try {
-      // Get organizer's events
-      const eventsQuery = query(
-        collection(db, 'events'),
-        where('organizer_id', '==', orgId)
-      );
-      const eventsSnapshot = await getDocs(eventsQuery);
-      const eventIds = eventsSnapshot.docs.map(doc => doc.id);
-      const eventsMap = new Map(eventsSnapshot.docs.map(doc => [doc.id, doc.data()]));
-
-      if (eventIds.length === 0) {
-        setRefundRequests([]);
-        return;
-      }
-
-      // Get tickets with refund requests. Batch the per-event ticket queries by
-      // chunking eventIds into `event_id in [...]` queries instead of issuing one
-      // query per event (N+1). Firestore caps a query at 30 disjunctions across
-      // all `in` filters, and refund_status contributes 5, so keep each
-      // event_id chunk at <=6 (6 x 5 = 30).
-      // 'manual_required' is an APPROVED mobile-money refund waiting on the
-      // admin payout queue, shown as approved. 'admin_review' is an approved
-      // refund the remaining balance didn't cover, waiting on Tikèm.
-      const REFUND_STATUSES = ['requested', 'approved', 'denied', 'manual_required', 'admin_review'];
-      const EVENT_CHUNK = 6;
-      const requests: RefundRequest[] = [];
-      for (let i = 0; i < eventIds.length; i += EVENT_CHUNK) {
-        const chunk = eventIds.slice(i, i + EVENT_CHUNK);
-        const ticketsQuery = query(
-          collection(db, 'tickets'),
-          where('event_id', 'in', chunk),
-          where('refund_status', 'in', REFUND_STATUSES)
-        );
-        const ticketsSnapshot = await getDocs(ticketsQuery);
-
-        ticketsSnapshot.docs.forEach(doc => {
-          const data = doc.data();
-          const event = eventsMap.get(data.event_id);
-          requests.push({
-            id: doc.id,
-            ticket_id: doc.id,
-            event_title: (event as any)?.title || 'Unknown Event',
-            attendee_email: data.attendee_email || '',
-            attendee_name: data.attendee_name || '',
-            amount: data.price_paid || data.price || 0,
-            currency: (event as any)?.currency || data.currency || undefined,
-            reason: data.refund_reason || '',
-            requested_at: data.refund_requested_at || data.created_at,
-            status:
-              data.refund_status === 'manual_required'
-                ? 'approved'
-                : data.refund_status === 'admin_review'
-                ? 'under_review'
-                : data.refund_status,
-          });
-        });
-      }
-
-      // Sort by request date (newest first)
-      requests.sort((a, b) => new Date(b.requested_at).getTime() - new Date(a.requested_at).getTime());
-      setRefundRequests(requests);
+      const data = await fetchPage(nextCursor);
+      if (seq !== requestSeq.current) return;
+      setRefundRequests((prev) => [...prev, ...(Array.isArray(data.refunds) ? data.refunds : [])]);
+      setNextCursor(data.nextCursor || null);
     } catch (error) {
-      console.error('Error loading from Firebase:', error);
+      console.error('Error loading more refunds:', error);
+      showAlert(t('common.error'), t('refunds.loadFailed'));
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -214,13 +190,8 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
     );
   };
 
-  const filteredRequests = refundRequests.filter(r => {
-    if (filter === 'pending') return r.status === 'requested';
-    if (filter === 'processed') return r.status !== 'requested';
-    return true;
-  });
-
-  const pendingCount = refundRequests.filter(r => r.status === 'requested').length;
+  // The server filters by tab: these are already the current tab's rows.
+  const filteredRequests = refundRequests;
 
   if (loading) {
     return (
@@ -293,7 +264,13 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
             { key: 'all', label: t('refunds.all') || 'All' },
           ]}
           value={filter}
-          onChange={(k: string) => setFilter(k as 'all' | 'pending' | 'processed')}
+          onChange={(k: string) => {
+            if (k === filter) return;
+            setLoading(true);
+            setRefundRequests([]);
+            setNextCursor(null);
+            setFilter(k as RefundFilter);
+          }}
         />
       </View>
 
@@ -307,9 +284,11 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
         {filteredRequests.length === 0 ? (
           <EmptyState
             icon={Receipt}
-            title={filter === 'pending'
-              ? (t('refunds.noPending') || 'No pending requests')
-              : (t('refunds.noRequests') || 'No refund requests')}
+            title={loadFailed
+              ? t('refunds.loadFailed')
+              : filter === 'pending'
+              ? t('refunds.noPending')
+              : t('refunds.noRequests')}
           />
         ) : (
           filteredRequests.map((request) => (
@@ -318,7 +297,7 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                 <Text style={styles.eventTitle} numberOfLines={1}>{request.event_title}</Text>
                 <StatusChip
                   status={
-                    request.status === 'requested'
+                    request.status === 'pending'
                       ? 'actionNeeded'
                       : request.status === 'under_review'
                       ? 'pending'
@@ -327,8 +306,8 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                       : 'error'
                   }
                   label={
-                    request.status === 'requested'
-                      ? (t('refunds.statusPending') || 'Pending')
+                    request.status === 'pending'
+                      ? t('refunds.statusPending')
                       : request.status === 'under_review'
                       ? (t('refunds.statusUnderReview') || 'Under review')
                       : request.status === 'approved'
@@ -350,7 +329,7 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                 <View style={styles.detailRow}>
                   <Ionicons name="time-outline" size={16} color={colors.textSecondary} />
                   <Text style={styles.detailText}>
-                    {request.requested_at && safeFormatForLanguage(request.requested_at, 'MMM dd, yyyy h:mm a', language)}
+                    {request.created_at && safeFormatForLanguage(request.created_at, 'MMM dd, yyyy h:mm a', language)}
                   </Text>
                 </View>
               </View>
@@ -360,7 +339,7 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
                 <Text style={styles.reasonText}>{request.reason || 'No reason provided'}</Text>
               </View>
 
-              {request.status === 'requested' && (
+              {request.status === 'pending' && (
                 <View style={styles.actionButtons}>
                   <TouchableOpacity
                     style={[styles.actionButton, styles.denyButton]}
@@ -395,6 +374,21 @@ export default function OrganizerRefundsScreen({ navigation }: any) {
             </View>
           ))
         )}
+
+        {nextCursor ? (
+          <TouchableOpacity
+            style={styles.loadMore}
+            onPress={loadMore}
+            disabled={loadingMore}
+            accessibilityRole="button"
+          >
+            {loadingMore ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : (
+              <Text style={styles.loadMoreText}>{t('refunds.loadMore')}</Text>
+            )}
+          </TouchableOpacity>
+        ) : null}
 
         <View style={{ height: 40 + insets.bottom }} />
       </ScrollView>
@@ -431,6 +425,22 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
   },
   scrollView: {
     flex: 1,
+  },
+  loadMore: {
+    marginTop: 16,
+    marginHorizontal: 16,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  loadMoreText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.text,
   },
   requestCard: {
     margin: 16,

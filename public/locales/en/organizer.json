@@ -1067,7 +1067,16 @@
     "pay_at_door": "Pay at the door",
     "door_paid": "Paid {{amount}} at the door",
     "door_owes": "Owes {{amount}} at the door",
-    "with": "with"
+    "with": "with",
+    "refund_requests": "Refund requests",
+    "refund_request_reason": "Reason",
+    "refund_request_no_reason": "No reason provided",
+    "refund_request_approve": "Approve",
+    "refund_request_deny": "Deny",
+    "refund_request_approve_body": "This will initiate a refund to the customer. Continue?",
+    "refund_request_deny_body": "Are you sure you want to deny this refund request?",
+    "refund_request_approved": "Refund approved and processed",
+    "refund_request_denied": "Refund request denied"
   },
   "event_staff": {
     "actions": "Actions",
@@ -1520,7 +1529,8 @@
     "complete": "Complete",
     "close_dialog": "Close dialog",
     "no_results_found": "No results found.",
-    "checked_in": "Checked In"
+    "checked_in": "Checked In",
+    "refunds": "Refunds"
   },
   "upgrade_prompt": {
     "brand_name": "Brand name",
@@ -1696,7 +1706,10 @@
     "finance_subtitle": "Track your event revenue and manage payouts.",
     "organization": "Organization",
     "org_team_title": "Team",
-    "org_team_subtitle": "Invite people to run this organization with you. Admins and managers work here in the organizer portal; staff get door access per event from each event's Staff tab."
+    "org_team_subtitle": "Invite people to run this organization with you. Admins and managers work here in the organizer portal; staff get door access per event from each event's Staff tab.",
+    "refunds_title": "Refund requests",
+    "refunds_subtitle": "Every event's refund requests in one place.",
+    "messages_title": "Messages"
   },
   "verification_page": {
     "error_loading": "Error Loading Verification",
@@ -1934,5 +1947,21 @@
     "move_down": "Move down",
     "move_last": "Move to last",
     "remove_photo": "Remove"
+  },
+  "refunds_inbox": {
+    "filter_pending": "Pending",
+    "filter_processed": "Decided",
+    "filter_all": "All",
+    "status_pending": "Pending",
+    "status_under_review": "With Tikèm",
+    "status_approved": "Approved",
+    "status_denied": "Denied",
+    "empty_pending": "No refund requests waiting on you",
+    "empty_all": "No refund requests yet",
+    "load_failed": "Couldn't load refund requests.",
+    "load_more": "Load more",
+    "refunded": "Refunded {{amount}}",
+    "unknown_attendee": "Attendee",
+    "unknown_event": "Event"
   }
 }

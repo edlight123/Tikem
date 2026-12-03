@@ -1067,7 +1067,16 @@
     "pay_at_door": "Peye nan pòt la",
     "door_paid": "Peye {{amount}} nan pòt la",
     "door_owes": "Dwe {{amount}} nan pòt la",
-    "with": "avèk"
+    "with": "avèk",
+    "refund_requests": "Demann ranbousman",
+    "refund_request_reason": "Rezon",
+    "refund_request_no_reason": "Pa gen rezon",
+    "refund_request_approve": "Apwouve",
+    "refund_request_deny": "Refize",
+    "refund_request_approve_body": "Sa ap lanse yon ranbousman pou kliyan an. Kontinye?",
+    "refund_request_deny_body": "Ou sèten ou vle refize demann ranbousman sa a?",
+    "refund_request_approved": "Ranbousman an apwouve epi trete",
+    "refund_request_denied": "Demann ranbousman an refize"
   },
   "event_staff": {
     "actions": "Aksyon",
@@ -1520,7 +1529,8 @@
     "complete": "Fini",
     "close_dialog": "Fèmen dyalòg la",
     "no_results_found": "Nou pa jwenn anyen.",
-    "checked_in": "Anrejistre"
+    "checked_in": "Anrejistre",
+    "refunds": "Ranbousman"
   },
   "upgrade_prompt": {
     "brand_name": "Non mak la",
@@ -1696,7 +1706,10 @@
     "finance_subtitle": "Swiv revni evènman ou yo epi jere peman yo.",
     "organization": "Òganizasyon",
     "org_team_title": "Ekip",
-    "org_team_subtitle": "Envite moun pou jere òganizasyon sa a avè w. Administratè ak jeran travay isit la, nan espas òganizatè a; anplwaye yo jwenn aksè nan pòt la pa evènman, nan onglè Anplwaye chak evènman."
+    "org_team_subtitle": "Envite moun pou jere òganizasyon sa a avè w. Administratè ak jeran travay isit la, nan espas òganizatè a; anplwaye yo jwenn aksè nan pòt la pa evènman, nan onglè Anplwaye chak evènman.",
+    "refunds_title": "Demann ranbousman",
+    "refunds_subtitle": "Demann ranbousman tout evènman ou yo, nan yon sèl kote.",
+    "messages_title": "Mesaj"
   },
   "verification_page": {
     "error_loading": "Erè pandan chajman verifikasyon an",
@@ -1934,5 +1947,21 @@
     "move_down": "Desann li",
     "move_last": "Mete l an dènye",
     "remove_photo": "Retire"
+  },
+  "refunds_inbox": {
+    "filter_pending": "Ap tann",
+    "filter_processed": "Deside",
+    "filter_all": "Tout",
+    "status_pending": "Ap tann",
+    "status_under_review": "Lakay Tikèm",
+    "status_approved": "Apwouve",
+    "status_denied": "Refize",
+    "empty_pending": "Pa gen demann ranbousman k ap tann ou",
+    "empty_all": "Poko gen demann ranbousman",
+    "load_failed": "Nou pa t ka chaje demann ranbousman yo.",
+    "load_more": "Wè plis",
+    "refunded": "Ranbouse {{amount}}",
+    "unknown_attendee": "Patisipan",
+    "unknown_event": "Evènman"
   }
 }

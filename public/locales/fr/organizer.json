@@ -1067,7 +1067,16 @@
     "pay_at_door": "Paiement à l’entrée",
     "door_paid": "Payé {{amount}} à l’entrée",
     "door_owes": "Doit {{amount}} à l’entrée",
-    "with": "avec"
+    "with": "avec",
+    "refund_requests": "Demandes de remboursement",
+    "refund_request_reason": "Raison",
+    "refund_request_no_reason": "Aucune raison fournie",
+    "refund_request_approve": "Approuver",
+    "refund_request_deny": "Refuser",
+    "refund_request_approve_body": "Cela initiera un remboursement au client. Continuer ?",
+    "refund_request_deny_body": "Êtes-vous sûr de vouloir refuser cette demande de remboursement ?",
+    "refund_request_approved": "Remboursement approuvé et traité",
+    "refund_request_denied": "Demande de remboursement refusée"
   },
   "event_staff": {
     "actions": "Actions",
@@ -1520,7 +1529,8 @@
     "complete": "Terminé",
     "close_dialog": "Fermer la boîte de dialogue",
     "no_results_found": "Aucun résultat.",
-    "checked_in": "Enregistré"
+    "checked_in": "Enregistré",
+    "refunds": "Remboursements"
   },
   "upgrade_prompt": {
     "brand_name": "Nom de la marque",
@@ -1696,7 +1706,10 @@
     "finance_subtitle": "Suivez les revenus de vos événements et gérez les versements.",
     "organization": "Organisation",
     "org_team_title": "Équipe",
-    "org_team_subtitle": "Invitez des personnes à gérer cette organisation avec vous. Les administrateurs et les gestionnaires travaillent ici, dans l'espace organisateur ; le personnel reçoit l'accès à l'entrée par événement, depuis l'onglet Personnel de chaque événement."
+    "org_team_subtitle": "Invitez des personnes à gérer cette organisation avec vous. Les administrateurs et les gestionnaires travaillent ici, dans l'espace organisateur ; le personnel reçoit l'accès à l'entrée par événement, depuis l'onglet Personnel de chaque événement.",
+    "refunds_title": "Demandes de remboursement",
+    "refunds_subtitle": "Les demandes de remboursement de tous vos événements, au même endroit.",
+    "messages_title": "Messages"
   },
   "verification_page": {
     "error_loading": "Erreur de chargement de la vérification",
@@ -1934,5 +1947,21 @@
     "move_down": "Descendre",
     "move_last": "Mettre en dernier",
     "remove_photo": "Retirer"
+  },
+  "refunds_inbox": {
+    "filter_pending": "En attente",
+    "filter_processed": "Traitées",
+    "filter_all": "Toutes",
+    "status_pending": "En attente",
+    "status_under_review": "Chez Tikèm",
+    "status_approved": "Approuvée",
+    "status_denied": "Refusée",
+    "empty_pending": "Aucune demande de remboursement en attente",
+    "empty_all": "Aucune demande de remboursement pour l’instant",
+    "load_failed": "Impossible de charger les demandes de remboursement.",
+    "load_more": "Voir plus",
+    "refunded": "Remboursé {{amount}}",
+    "unknown_attendee": "Participant",
+    "unknown_event": "Événement"
   }
 }

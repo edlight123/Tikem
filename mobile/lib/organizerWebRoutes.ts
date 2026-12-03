@@ -20,6 +20,7 @@ const TABLE: Array<[RegExp, (m: RegExpMatchArray) => NativeOrganizerRoute]> = [
   [/^\/organizer\/verify$/, () => ({ screen: 'OrganizerVerification' })],
   [/^\/organizer\/analytics$/, () => ({ screen: 'OrganizerAnalytics' })],
   [/^\/organizer\/(team|settings\/team)$/, () => ({ screen: 'OrganizerTeamHub' })],
+  [/^\/organizer\/settings\/(defaults|security)$/, () => ({ screen: 'OrganizerSettings' })],
   [/^\/organizer\/settings\/notifications$/, () => ({ screen: 'NotificationSettings', params: { organizer: true } })],
   [/^\/organizer\/events\/new$/, () => ({ screen: 'CreateEvent' })],
   [new RegExp(`^/organizer/events/${EVENT_ID}/earnings$`), (m) => ({ screen: 'OrganizerEventEarnings', params: { eventId: m[1] } })],

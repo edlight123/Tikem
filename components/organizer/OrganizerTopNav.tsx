@@ -9,6 +9,7 @@ import { TikemWordmark } from '@/components/ui/TikemLogo'
 import { orgCan } from '@/lib/organizer/teamRoles'
 import { useOrgRole } from './OrgRoleProvider'
 import { OrgSwitcher, type SwitchableOrg } from './OrgSwitcher'
+import { useUnreadMessages } from './useUnreadMessages'
 
 interface OrganizerTopNavProps {
   draftEvents?: number
@@ -50,12 +51,18 @@ export function OrganizerTopNav({
   const showFinance = org ? org.financeView : true
   const showTeam = orgCan(role, 'manage_team')
   const showSettings = orgCan(role, 'manage_settings')
+  // Unread attendee messages, every event: fetched after load, cached a minute.
+  const unreadMessages = useUnreadMessages(org?.orgId || '', orgCan(role, 'view'))
 
   const tabs: Tab[] = [
     { label: 'Home', href: '/organizer' },
     { label: 'Events', href: '/organizer/events', badge: draftEvents },
     { label: 'Marketing', href: '/organizer/marketing' },
     { label: 'Orders', href: '/organizer/orders' },
+    // Every event's attendee questions in one inbox (the app's Messages tab).
+    { label: t('actions.messages'), href: '/organizer/messages', badge: unreadMessages },
+    // Every event's refund requests in one list (the app's Refund requests screen).
+    { label: t('actions.refunds'), href: '/organizer/refunds' },
     ...(showTeam ? [{ label: 'Team', href: '/organizer/team' }] : []),
   ]
 
