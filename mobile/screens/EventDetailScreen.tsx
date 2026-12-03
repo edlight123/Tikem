@@ -40,7 +40,7 @@ import { db } from '../config/firebase';
 import { backendJson } from '../lib/api/backend';
 import { getPromoterRef, setPromoterRef } from '../lib/promoterRef';
 import { Attribution, attributionFromParams, sendClickOnce } from '../lib/attribution';
-import { pingEventView } from '../lib/eventViews';
+import { pingEventView, previousScreenName, viewSourceForScreen } from '../lib/eventViews';
 import { requireAuth, takePendingAuthIntent } from '../lib/authGate';
 import { goBackOrHome } from '../lib/goBackOrHome';
 import { useAuth } from '../contexts/AuthContext';
@@ -190,10 +190,23 @@ export default function EventDetailScreen({ route, navigation }: any) {
     sendClickOnce(eventId, fromLink).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, rp.t, rp.ref, rp.utm_source, rp.utm_medium, rp.utm_campaign]);
-  // One page view for the organizer's count (lib/eventViews.ts). The server
-  // dedupes per viewer per day and skips the organizer's own team.
+  // One page-view ping per open (the server dedupes per viewer per day), with
+  // where it came from: tracking params, a link that opened the app (React
+  // Navigation sets route.path), or the screen beneath this one.
   useEffect(() => {
-    pingEventView(eventId);
+    if (!eventId) return;
+    let previous: string | null = null;
+    try {
+      previous = previousScreenName(navigation?.getState?.(), route?.key);
+    } catch {
+      previous = null;
+    }
+    const src = viewSourceForScreen(previous, {
+      hasTracking: Boolean(attributionFromParams(rp)),
+      fromLink: typeof route?.path === 'string' && route.path.length > 0,
+    });
+    pingEventView(String(eventId), src);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
   const { user, userProfile } = useAuth();
   const { t, language } = useI18n();

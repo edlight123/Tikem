@@ -10,3 +10,10 @@
  * useless sitemap.
  */
 export const CANONICAL_SITE_URL = 'https://www.tikem.co'
+
+/**
+ * Host names we recognise as our own in links and referrers (the served
+ * apex and www). Never use this list to decide where a token or cookie may be
+ * sent.
+ */
+export const ACCEPTED_LINK_HOSTS: readonly string[] = ['www.tikem.co', 'tikem.co']

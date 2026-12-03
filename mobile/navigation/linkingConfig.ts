@@ -53,6 +53,8 @@ export const LINKING_CONFIG = {
     // Morning-after pushes (lib/postEvent): "how was it?" and the recap.
     EventFeedback: 'events/:eventId/feedback',
     OrganizerEventRecap: 'organizer/events/:eventId/recap',
+    // The daily views summary push (url /organizer/events/<id>/analytics).
+    EventAnalytics: 'organizer/events/:eventId/analytics',
     Messages: 'messages',
     // New approval-list request pushes (lib/notifications/attend-requests).
     EventRequests: 'organizer/events/:eventId/requests',

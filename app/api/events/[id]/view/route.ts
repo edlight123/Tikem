@@ -3,20 +3,27 @@
  *
  * Fire-and-forget from the web event page and the app's event screen: always
  * answers 204 (counted, deduped, own view, throttled or junk alike) with the
- * reason in `x-tikem-view`. Body (app): { deviceId }: an opaque random id
- * kept in AsyncStorage. The web has no body id; it gets an HttpOnly `tk_vid`
- * cookie (random, no personal data) issued here on first view.
+ * reason in `x-tikem-view`. Body (app): { deviceId, src } — an opaque random
+ * id kept in AsyncStorage, and the bucket for the screen the viewer came from.
+ * Body (web): { referrer, search, src? } — document.referrer and the page's
+ * query string, classified here (lib/events/view-source.ts). The web has no
+ * body id; it gets an HttpOnly `tk_vid` cookie (random, no personal data)
+ * issued here on first view.
  *
- * Hygiene: obvious bots ignored; per-IP in-memory throttle (the IP is never
- * stored); one count per viewer per event per day; the organizer and their
- * team never count; published events only.
+ * Hygiene: obvious bots and prefetches ignored (isBotViewRequest); a per-IP
+ * in-memory throttle, plus the shared Firestore limiter (consumeRateLimit,
+ * hashed key) for signed-out callers, who are the ones able to cycle ids; the
+ * IP is never stored. Unique viewers count once per event per day; the
+ * organizer and their team never count; published events only.
  */
 import { randomBytes } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { createIpRateLimiter, isLikelyBot } from '@/lib/attribution'
-import { clientIp } from '@/lib/rate-limit'
+import { createIpRateLimiter } from '@/lib/attribution'
+import { clientIp, consumeRateLimit } from '@/lib/rate-limit'
 import { getServerSession } from '@/lib/firebase/server'
-import { VIEWER_COOKIE, normalizeDeviceId, recordEventView } from '@/lib/events/views'
+import { VIEWER_COOKIE, isBotViewRequest, normalizeDeviceId, recordEventView } from '@/lib/events/views'
+import { classifyViewSource } from '@/lib/events/view-source'
+import { ACCEPTED_LINK_HOSTS } from '@/lib/site-url'
 import { firestoreViewDeps } from '@/lib/events/views-server'
 
 export const runtime = 'nodejs'
@@ -45,11 +52,24 @@ function done(reason: string, setCookie?: string) {
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    if (isLikelyBot(request.headers.get('user-agent'))) return done('bot')
-    if (limiter.hit(clientIp(request))) return done('throttled')
+    if (isBotViewRequest(request.headers)) return done('bot')
+    const ip = clientIp(request)
+    if (limiter.hit(ip)) return done('throttled')
 
     const body = await request.json().catch(() => null)
     const deviceId = normalizeDeviceId(body?.deviceId)
+    let ownHost = ''
+    try {
+      ownHost = new URL(request.url).hostname
+    } catch {
+      ownHost = ''
+    }
+    const source = classifyViewSource({
+      src: body?.src,
+      referrer: body?.referrer,
+      search: typeof body?.search === 'string' ? body.search.slice(0, 1024) : null,
+      selfHosts: [...ACCEPTED_LINK_HOSTS, ...(ownHost ? [ownHost] : [])],
+    })
 
     let uid: string | null = null
     try {
@@ -57,6 +77,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       uid = user?.id || null
     } catch {
       uid = null
+    }
+
+    // Signed-out callers share one cross-instance budget per IP (hashed by
+    // consumeRateLimit). Fails open: a limiter outage must not stop counting.
+    if (!uid) {
+      const { limited } = await consumeRateLimit({ key: `event-view:${ip}`, limit: 120, windowMs: 10 * 60_000, failOpen: true })
+      if (limited) return done('throttled')
     }
 
     let cookieId = normalizeDeviceId(readCookie(request, VIEWER_COOKIE))
@@ -67,7 +94,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       setCookie = `${VIEWER_COOKIE}=${cookieId}; Max-Age=${COOKIE_MAX_AGE}; Path=/api/events; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
     }
 
-    const outcome = await recordEventView({ eventId: id, uid, deviceId, cookieId }, firestoreViewDeps)
+    const outcome = await recordEventView({ eventId: id, uid, deviceId, cookieId, source }, firestoreViewDeps)
     return done(outcome, setCookie)
   } catch (err: any) {
     console.warn('[events/view] failed', err?.message)

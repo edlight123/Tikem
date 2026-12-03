@@ -78,6 +78,10 @@
       "schedule": "0 15 * * *"
     },
     {
+      "path": "/api/cron/organizer-daily-views",
+      "schedule": "0 6,17 * * *"
+    },
+    {
       "path": "/api/cron/connect-health-sweep",
       "schedule": "0 6 * * *"
     },

@@ -1452,7 +1452,9 @@
     "saved_title": "Preferences saved",
     "saved_body": "Your notification preferences have been updated.",
     "save_failed_title": "Not saved",
-    "save_failed_body": "We could not save your preferences. Please try again."
+    "save_failed_body": "We could not save your preferences. Please try again.",
+    "daily_views": "Daily views summary",
+    "daily_views_push": "Yesterday's page views for your upcoming events, at most once a day"
   },
   "profile_form": {
     "enter_full_name": "Enter your full name",
@@ -1963,5 +1965,46 @@
     "refunded": "Refunded {{amount}}",
     "unknown_attendee": "Attendee",
     "unknown_event": "Event"
+  },
+  "view_insights": {
+    "title": "Page views",
+    "views": "Views",
+    "unique": "Unique visitors",
+    "last7": "Last 7 days",
+    "trend": "{{pct}} vs the week before",
+    "conversion": "Visitor to ticket",
+    "conversion_caption": "Tickets {{tickets}} · Visitors {{visitors}}",
+    "not_enough": "Not enough data yet",
+    "today": "Today",
+    "chart_label": "Views per day, last 30 days",
+    "day_title": "{{date}}: {{count}}",
+    "sources_title": "Where visitors came from",
+    "sources_empty": "Sources show up as new visitors arrive.",
+    "source": {
+      "share": "Shared links",
+      "tracking": "Tracking and promoter links",
+      "tikem": "Tikèm home and discover",
+      "search": "Search",
+      "organizer": "Your profile",
+      "direct": "Direct and other"
+    },
+    "source_inline": {
+      "share": "shared links",
+      "tracking": "your tracking and promoter links",
+      "tikem": "Tikèm's home and discover pages",
+      "search": "search",
+      "organizer": "your profile",
+      "direct": "direct visits"
+    },
+    "saves": "Saves",
+    "followers": "New followers (30 days)",
+    "takeaway": {
+      "none": "No page views yet. Share your event link to bring in the first visitors.",
+      "trend_up": "Views are up {{pct}}% on the week before.",
+      "trend_down": "Views are down {{pct}}% on the week before. A fresh share can help.",
+      "source_day": "Most visitors came from {{source}}, and {{day}} was your best day.",
+      "best_day": "Your best day so far: {{day}}."
+    },
+    "note": "Your own visits and your team's are not counted."
   }
 }

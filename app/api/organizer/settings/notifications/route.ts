@@ -6,6 +6,16 @@ import {
   sanitizeOrganizerNotificationPreferences,
   withOrganizerNotificationDefaults,
 } from '@/lib/organizer/notificationPreferences';
+import { readUserNotifyPref } from '@/lib/notifications/userPreferences';
+
+/**
+ * The daily views summary (lib/notifications/daily-views.ts) is a PERSONAL
+ * switch, not an org one: each owner, admin or manager turns their own off.
+ * It rides along here as `daily_views` so the web form saves it with the rest;
+ * it is stored on the caller's users/{uid} (the field the sender reads, and
+ * the one the app's settings screen writes directly).
+ */
+const DAILY_VIEWS_FIELD = 'notify_organizer_daily_views';
 
 /**
  * The acting org's preferences (lib/organizer/context.ts), with the same defaults the web
@@ -23,15 +33,19 @@ export async function GET() {
     const org = await requireOrg('view');
     if (!org.ok) return org.response;
 
-    const prefsDoc = await adminDb
-      .collection('organizers')
-      .doc(org.value.orgId)
-      .collection('notificationPreferences')
-      .doc('main')
-      .get();
+    const [prefsDoc, userDoc] = await Promise.all([
+      adminDb
+        .collection('organizers')
+        .doc(org.value.orgId)
+        .collection('notificationPreferences')
+        .doc('main')
+        .get(),
+      adminDb.collection('users').doc(user.id).get(),
+    ]);
 
     return NextResponse.json({
       preferences: withOrganizerNotificationDefaults(prefsDoc.exists ? prefsDoc.data() : null),
+      daily_views: readUserNotifyPref(userDoc.exists ? userDoc.data() : null, DAILY_VIEWS_FIELD),
     });
   } catch (error) {
     console.error('Error reading notification preferences:', error);
@@ -53,14 +67,23 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Org settings: the owner or a team admin.
-    const org = await requireOrg('manage_settings');
-    if (!org.ok) return org.response;
-
     const body = await request.json().catch(() => null);
     // Known boolean switches only. This used to merge the raw body into the
     // document, so any field a caller sent was stored.
     const updates = sanitizeOrganizerNotificationPreferences(body);
+
+    // Personal switch: the caller's own account, whatever their org role.
+    const dailyViews = body && typeof body.daily_views === 'boolean' ? (body.daily_views as boolean) : null;
+    if (dailyViews !== null) {
+      await adminDb.collection('users').doc(user.id).set({ [DAILY_VIEWS_FIELD]: dailyViews }, { merge: true });
+      if (Object.keys(updates).length === 0) {
+        return NextResponse.json({ success: true });
+      }
+    }
+
+    // Org settings: the owner or a team admin.
+    const org = await requireOrg('manage_settings');
+    if (!org.ok) return org.response;
 
     // Update notification preferences in Firestore
     await adminDb

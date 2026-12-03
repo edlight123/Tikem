@@ -11,6 +11,8 @@ import { readEventViewStats } from '@/lib/events/views-server'
 import { MetricCard } from '@/components/organizer/ui'
 import { OrgEmptyState } from '@/components/organizer/ui'
 import { EMPTY_VALUE } from '@/lib/format'
+import { loadEventViewInsights } from '@/lib/events/views-server'
+import ViewInsightsPanel from './ViewInsightsPanel'
 
 export const revalidate = 0
 
@@ -113,12 +115,21 @@ export default async function EventAnalyticsPage({
     />
   )
 
+  // Page views and where they came from (lib/events/view-insights.ts). Shown
+  // before the first sale too: views are how an organizer sees interest early.
+  const insights = await loadEventViewInsights(eventId, eventData, { ticketsSold }).catch(() => null)
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {insights && (
+        <div className="mb-8">
+          <ViewInsightsPanel insights={insights} />
+        </div>
+      )}
       {ticketsSold === 0 ? (
         <div className="space-y-8">
           {/* Before the first sale, views are the only sign the page is seen. */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{viewsCard}</div>
+          {!insights && <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{viewsCard}</div>}
           <OrgEmptyState variant="quiet" icon={BarChart2} title={<T k="event_analytics.no_sales_data_yet" />} />
         </div>
       ) : (

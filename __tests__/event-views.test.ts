@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import {
   eventViewTimezone,
+  isBotViewRequest,
   isViewableEvent,
   normalizeDeviceId,
   recordEventView,
@@ -17,6 +18,7 @@ const published = { is_published: true, organizer_id: 'org1', timezone: 'America
 function makeDeps(event: Record<string, any> | null = published, opts: { team?: string[] } = {}) {
   const seen = new Set<string>()
   const increments: Array<{ eventId: string; day: string }> = []
+  const all: Array<{ eventId: string; day: string; unique: boolean; source: string; organizerId: string }> = []
   const claims: Array<{ id: string; expiresAt: Date }> = []
   const deps: RecordViewDeps = {
     loadEvent: jest.fn(async () => event),
@@ -27,12 +29,14 @@ function makeDeps(event: Record<string, any> | null = published, opts: { team?: 
       seen.add(id)
       return true
     }),
-    increment: jest.fn(async (eventId: string, day: string) => {
-      increments.push({ eventId, day })
+    increment: jest.fn(async (eventId: string, day: string, inc) => {
+      all.push({ eventId, day, ...inc })
+      // `increments` keeps the unique (first-of-day) counts the older tests check.
+      if (inc.unique) increments.push({ eventId, day })
     }),
     now: () => new Date('2026-11-22T15:00:00Z'),
   }
-  return { deps, increments, claims }
+  return { deps, increments, claims, all }
 }
 
 describe('viewer key', () => {
@@ -135,5 +139,64 @@ describe('recordEventView', () => {
     expect(await recordEventView({ eventId: '../etc', deviceId: DEVICE }, deps)).toBe('invalid')
     expect(await recordEventView({ eventId: 'ev1' }, deps)).toBe('no_viewer')
     expect(deps.loadEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('repeat views and sources', () => {
+  it('counts a repeat open as a view but not a unique viewer', async () => {
+    const { deps, all } = makeDeps()
+    await recordEventView({ eventId: 'ev1', deviceId: DEVICE, source: 'share' }, deps)
+    await recordEventView({ eventId: 'ev1', deviceId: DEVICE, source: 'search' }, deps)
+    expect(all).toEqual([
+      { eventId: 'ev1', day: '2026-11-22', unique: true, source: 'share', organizerId: 'org1' },
+      { eventId: 'ev1', day: '2026-11-22', unique: false, source: 'search', organizerId: 'org1' },
+    ])
+  })
+
+  it('defaults the source to direct', async () => {
+    const { deps, all } = makeDeps()
+    await recordEventView({ eventId: 'ev1', uid: 'fan1' }, deps)
+    expect(all[0].source).toBe('direct')
+  })
+
+  it('never writes anything for the organizer or a draft', async () => {
+    const own = makeDeps(published, { team: ['staff1'] })
+    await recordEventView({ eventId: 'ev1', uid: 'staff1', source: 'tikem' }, own.deps)
+    expect(own.deps.increment).not.toHaveBeenCalled()
+    const draft = makeDeps({ is_published: false, organizer_id: 'org1' })
+    await recordEventView({ eventId: 'ev1', deviceId: DEVICE }, draft.deps)
+    expect(draft.deps.increment).not.toHaveBeenCalled()
+  })
+})
+
+describe('bot filter', () => {
+  const headers = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null })
+  const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+
+  it('lets a normal browser and the app through', () => {
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI }))).toBe(false)
+    expect(isBotViewRequest(headers({ 'user-agent': 'Tikem/1.0.4 CFNetwork/1568 Darwin/24.0.0' }))).toBe(false)
+  })
+
+  it('drops crawlers, link previews, scripts and an empty user agent', () => {
+    for (const ua of [
+      'Googlebot/2.1 (+http://www.google.com/bot.html)',
+      'facebookexternalhit/1.1',
+      'WhatsApp/2.23.20.0',
+      'Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/120.0',
+      'curl/8.4.0',
+      'python-requests/2.31',
+      '',
+    ]) {
+      expect(isBotViewRequest(headers({ 'user-agent': ua }))).toBe(true)
+    }
+  })
+
+  it('drops requests the edge flagged as bots, and prefetches', () => {
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI, 'x-vercel-bot': '1' }))).toBe(true)
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI, 'x-vercel-verified-bot': 'googlebot' }))).toBe(true)
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI, 'x-vercel-bot': 'false' }))).toBe(false)
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI, 'sec-purpose': 'prefetch;prerender' }))).toBe(true)
+    expect(isBotViewRequest(headers({ 'user-agent': SAFARI, purpose: 'prefetch' }))).toBe(true)
   })
 })
