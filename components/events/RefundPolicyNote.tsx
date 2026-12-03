@@ -48,7 +48,8 @@ export default function RefundPolicyNote({ policy, startsAt, timeZone, className
       {line}
       {withFeeNote && refundPolicySnapshot(policy) ? (
         <>
-          {' '}
+          {/* The policy line has no closing stop of its own: two sentences, not one run-on. */}
+          {/[.!?…]$/.test(line.trim()) ? ' ' : '. '}
           {t('refundPolicy.feeNote', {
             defaultValue: "Tikèm's service fee isn't refunded if you cancel.",
           })}

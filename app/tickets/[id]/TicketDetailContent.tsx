@@ -110,7 +110,7 @@ export default function TicketDetailContent({ ticket, event, user, pendingTransf
               </div>
             ) : (
               // A cancelled or refunded ticket is not a pass: no QR, no PDF, no wallet.
-              <div className="mb-6 w-full rounded bg-surface-high p-6 text-center">
+              <div className="mb-6 w-full rounded bg-surface-raised p-6 text-center">
                 <p className="text-sm font-semibold text-fg-muted">
                   {t('detail.not_valid', { defaultValue: 'This ticket is no longer valid.' })}
                 </p>

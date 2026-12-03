@@ -138,6 +138,7 @@ import { normalizeQuestions, questionProblem, type RegistrationQuestion } from '
 import { useOrgRole } from '@/components/organizer/OrgRoleProvider'
 import { POSTER_ALT_MAX, cleanPosterAlt } from '@/lib/posterAlt'
 import RefundCapacityFields from '@/components/organizer/RefundCapacityFields'
+import { composerChipCls } from '@/components/organizer/composerStyles'
 import { draftFromPolicy, normalizeRefundPolicy, policyFromDraft, refundPolicySnapshot, type RefundPolicyDraft } from '@/lib/tickets/refundPolicy'
 import { capacityTotalOf, validateCapacityTotal } from '@/lib/events/capacityTotal'
 import { fromWallClockCarrier, isValidZone, isoToZonedInput, toWallClockCarrier, toZonedParts, zoneLabel, zonedInputToIso, zonedPartsToIso } from '@/lib/events/zonedTime'
@@ -482,40 +483,11 @@ function Toggle({
 }
 
 /**
- * Selected/on chip: a white fill (never teal) — see the house rule above.
- *
- * The off state is a fill too, not a hairline ring: a row of outlined pills
- * inside an already-outlined box was the pattern that made this whole column
- * read as a wireframe. Fill-vs-fill still separates on from off unmistakably,
- * because on is white and off is barely there.
+ * Chips: on is a white fill (never teal), off is a fill too, not a hairline
+ * ring. 30px of ink with a 44px touch target from an ::after; shared with the
+ * composer's sections in their own files (components/organizer/composerStyles).
  */
-const CHIP_ON = 'bg-inverse text-on-inverse'
-const CHIP_OFF = 'bg-surface text-fg-muted hover:bg-surface-high hover:text-fg'
-/**
- * Small, squarish, and tappable — in that order of difficulty.
- *
- * Two owner passes got us here. `min-h-11` met the 44px touch floor by making
- * every chip 44px TALL, which turned eight category chips into three fat rows
- * ("pills way to big"). Padding alone then left them at 34px and fully round,
- * and the answer to that was "make them smaller and maybe less round".
- *
- * So the INK is 30px and `rounded`, and the TOUCH TARGET is separate: an
- * ::after pseudo-element stretched 7px past the top and bottom edges gives 44px
- * of tappable box without adding a pixel of visible height or shifting the
- * layout. `leading-[18px]` is explicit because an arbitrary `text-meta` sets
- * only font-size and would otherwise inherit whatever line-height the parent
- * had, making the height drift between the rows that use this.
- */
-const chipCls = (on: boolean) =>
-  [
-    'relative inline-flex items-center rounded px-2.5 py-1.5',
-    'text-meta leading-[18px] font-medium transition-colors',
-    // Verified emitted: `.after\\:-inset-y-\\[7px\\]:after{top:-7px;bottom:-7px}`
-    // is in the built CSS. Worth checking rather than assuming — a hit area
-    // that silently failed to compile is not visible in a screenshot.
-    "after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-['']",
-    on ? CHIP_ON : CHIP_OFF,
-  ].join(' ')
+const chipCls = composerChipCls
 
 /**
  * A state read-out that is a DOT plus a label — never a filled status pill

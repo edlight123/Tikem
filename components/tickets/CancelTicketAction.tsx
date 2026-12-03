@@ -163,7 +163,7 @@ export default function CancelTicketAction({
           )}
           {needsAck && (
             <label className="mt-3 flex min-h-11 items-center gap-3 text-sm text-fg-soft">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="h-5 w-5" />
+              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="h-5 w-5 accent-brand-500 [color-scheme:dark]" />
               {k('confirmNoRefund', "I understand I won't get a refund")}
             </label>
           )}

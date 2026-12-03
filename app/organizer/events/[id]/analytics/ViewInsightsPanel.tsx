@@ -117,7 +117,7 @@ export default function ViewInsightsPanel({ insights }: { insights: ViewInsights
       </div>
 
       <div className="mt-5">
-        <h3 className="text-eyebrow font-semibold uppercase tracking-[0.1em] text-fg-subtle">{t('view_insights.sources_title')}</h3>
+        <h3 className="!text-eyebrow !leading-normal font-semibold uppercase tracking-[0.1em] text-fg-subtle">{t('view_insights.sources_title')}</h3>
         {sourceTotal === 0 ? (
           <p className="mt-2 text-meta text-fg-subtle">{t('view_insights.sources_empty')}</p>
         ) : (
