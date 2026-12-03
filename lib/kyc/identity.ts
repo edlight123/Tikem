@@ -106,7 +106,14 @@ export async function isStripeVerified(organizerId: string): Promise<boolean> {
   }
 }
 
-/** A Tikèm decision against this person that Stripe verification must not override. */
+/**
+ * A Tikèm decision against this person that Stripe verification must not
+ * override. The authoritative marker is `verification_revoked` on users /
+ * organizers: server-only in firestore.rules and written by every admin
+ * reject, changes-requested and un-verify (cleared only by an approval). The
+ * request's own status/revocation are checked too, but the organizer can reset
+ * or resubmit that request, so they are never the only guard.
+ */
 export function stripeBlocked(
   request: Record<string, any> | null,
   user: Record<string, any> | null,

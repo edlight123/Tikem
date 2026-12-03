@@ -516,3 +516,13 @@ describe('verified through Stripe (owner, 2026-12-03)', () => {
     expect(await getIdentityStatus('sv6')).toBe('verified')
   })
 })
+
+describe('admin rejection survives a reset or resubmission', () => {
+  it('a pending (resubmitted) request still blocks when the server-only marker is set', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { stripeBlocked } = require('@/lib/kyc/identity')
+    expect(stripeBlocked({ status: 'pending' }, { verification_revoked: true }, null)).toBe(true)
+    expect(stripeBlocked({ status: 'pending' }, null, { verification_revoked: true })).toBe(true)
+    expect(stripeBlocked({ status: 'pending' }, { is_verified: false }, null)).toBe(false)
+  })
+})
