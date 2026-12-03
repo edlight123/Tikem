@@ -43,8 +43,14 @@ export function freeTierCap(tier: any, event: any): number {
 }
 
 /** A free line above its type's per-person limit, or null. */
-export function freeTierLimitRefusal(tier: any, quantity: number, event: any): { error: string; code: string; status: number } | null {
-  if (!tier || !isFreeTier(tier)) return null
+export function freeTierLimitRefusal(
+  tier: any,
+  quantity: number,
+  event: any,
+  /** True on the free-claim path, where every line is already priced at 0 (a promo can zero a paid type). */
+  everyLineIsFree = false
+): { error: string; code: string; status: number } | null {
+  if (!tier || (!everyLineIsFree && !isFreeTier(tier))) return null
   const cap = freeTierCap(tier, event)
   if (quantity <= cap) return null
   const name = String(tier?.name || 'this ticket')

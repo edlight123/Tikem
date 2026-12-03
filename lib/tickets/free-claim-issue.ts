@@ -21,7 +21,6 @@ import { adminDb } from '@/lib/firebase/admin'
 import { notifyTicketPurchase, notifyOrganizerTicketSale } from '@/lib/notifications/helpers'
 import { FieldValue } from 'firebase-admin/firestore'
 import { freeClaimCapFor } from '@/lib/events/family'
-import { isFreeTier } from '@/lib/ticketPricing'
 import {
   buildTierSoldIncrements,
   releaseInventoryReservation,
@@ -320,7 +319,7 @@ export async function issueFreeClaim(
   // rather than refusing it; it now clamps to the type's own per-person limit.
   if (!useSelections && !isDoorClaim && claims.length === 1 && claims[0].tierId) {
     const only = tierDocs.find((t: any) => String(t.id) === claims[0].tierId)
-    const cap = only && isFreeTier(only) ? freeTierCap(only, event) : null
+    const cap = only ? freeTierCap(only, event) : null
     if (cap !== null && claims[0].quantity > cap) {
       claims[0].quantity = cap
       ticketQuantity = cap
@@ -351,7 +350,7 @@ export async function issueFreeClaim(
     if (limitRefusal) return fail(limitRefusal.error, limitRefusal.code, limitRefusal.status)
     // The default per-person limit of a free type with no limit of its own.
     if (!isDoorClaim) {
-      const defaultRefusal = freeTierLimitRefusal(tier, claim.quantity, event)
+      const defaultRefusal = freeTierLimitRefusal(tier, claim.quantity, event, true)
       if (defaultRefusal) return fail(defaultRefusal.error, defaultRefusal.code, defaultRefusal.status)
     }
   }

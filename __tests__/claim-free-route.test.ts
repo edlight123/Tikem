@@ -586,6 +586,13 @@ describe('NEW shape {eventId, selections}', () => {
 describe('PROMO-ZEROED claims {…, promoCode}', () => {
   beforeEach(reset)
 
+  it('a promo-zeroed PAID tier is held to the per-person default too (no 10-ticket loophole)', async () => {
+    const res = await POST(req({ eventId: 'evt1', selections: [{ tierId: 'paidA', quantity: 3 }], promoCode: 'FREE100' }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('tier_order_limit')
+    expect(state.added).toHaveLength(0)
+  })
+
   it('issues free tickets for a PAID tier when a 100%-off promo zeroes it (legacy shape)', async () => {
     const res = await POST(req({ eventId: 'evt1', tierId: 'paidA', quantity: 2, promoCode: 'FREE100' }))
     const body = await res.json()
