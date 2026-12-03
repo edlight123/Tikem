@@ -3,10 +3,10 @@
  *
  * Order creation on the MonCash and SogePay rails holds the FREE lines of a paid
  * cart to the free-claim limits, exactly as create-payment-intent does
- * (lib/tickets/free-claim-policy): more than the free-ticket cap → 400
- * free_limit_exceeded; a buyer whose free claim is used → 409 already_claimed
+ * (lib/tickets/free-claim-policy): a free type above its per-person limit, or
+ * more than the free order ceiling → 400 free_limit_exceeded; a buyer whose free claim is used → 409 already_claimed
  * (a guest gets the neutral message). The MonCash quote applies only the pure
- * cap and takes no lock.
+ * limits and takes no lock.
  */
 import { FakeFirestore } from './helpers/fakeFirestore'
 
@@ -191,6 +191,47 @@ describe.each(rails)('$name initiate: free lines in a paid cart', ({ post }) => 
     expect(mockState.inserted).toHaveLength(0)
   })
 
+  it('a free type above its default per-person limit (2): 400 free_limit_exceeded, no order', async () => {
+    const res = await post(req(cart(3)))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.code).toBe('free_limit_exceeded')
+    expect(body.error).toBe('Limit of 2 tickets per person for free.')
+    expect(mockState.inserted).toHaveLength(0)
+  })
+
+  it("the organizer's Max per person replaces the default and is stamped on the order", async () => {
+    mockState.tiers.free = { ...tier('free', 0), max_per_order: 4 }
+    const res = await post(req(cart(4)))
+    expect(res.status).toBe(200)
+    expect(mockState.inserted[0].tier_selections[0]).toEqual(
+      expect.objectContaining({ tierId: 'free', listUnitPrice: 0, maxPerPerson: 4 })
+    )
+    const over = await post(req(cart(5)))
+    expect(over.status).toBe(400)
+    expect(mockState.inserted).toHaveLength(1)
+  })
+
+  it('the limit is per type: two of one free type and two of another go through', async () => {
+    mockState.tiers.kids = tier('kids', 0)
+    const res = await post(req({
+      eventId: EVENT,
+      tiers: [
+        { tierId: 'free', quantity: 2 },
+        { tierId: 'kids', quantity: 2 },
+        { tierId: 'ga', quantity: 1 },
+      ],
+    }))
+    expect(res.status).toBe(200)
+    expect(mockState.inserted).toHaveLength(1)
+  })
+
+  it('a family-registration event lifts the default per-type limit to the family size', async () => {
+    mockState.event = { ...mockState.event, family_registration: true, family_max: 4 }
+    const res = await post(req(cart(4)))
+    expect(res.status).toBe(200)
+  })
+
   it('an account that already holds a free ticket: 409 already_claimed', async () => {
     mockFake.write('tickets/old', { attendee_id: 'u1', event_id: EVENT, price_paid: 0, status: 'valid' })
     const res = await post(req(cart(1)))
@@ -232,6 +273,11 @@ describe('MonCash quote', () => {
     const over = await moncashQuote(req({ eventId: EVENT, tiers: [{ tierId: 'free', quantity: 11 }, { tierId: 'ga', quantity: 1 }] }))
     expect(over.status).toBe(400)
     expect((await over.json()).code).toBe('free_limit_exceeded')
+
+    // A free type above its own per-person limit (default 2) is refused too.
+    const overType = await moncashQuote(req({ eventId: EVENT, tiers: [{ tierId: 'free', quantity: 3 }, { tierId: 'ga', quantity: 1 }] }))
+    expect(overType.status).toBe(400)
+    expect((await overType.json()).code).toBe('free_limit_exceeded')
 
     // Already claimed is initiate's call; the quote just prices.
     const ok = await moncashQuote(req({ eventId: EVENT, tiers: [{ tierId: 'free', quantity: 2 }, { tierId: 'ga', quantity: 1 }] }))

@@ -1459,8 +1459,8 @@
       "hidden": "Hidden",
       "hide": "Hide this ticket",
       "hideHint": "Hidden tickets never show on the event page and cannot be bought online. Useful for a tier you sell yourself.",
-      "limitQty": "Limit purchase quantity",
-      "limitQtyHint": "The most of this ticket one order can contain. Leave it off for no limit.",
+      "limitQty": "Max per person",
+      "limitQtyHint": "The most of this ticket one person can take. Free tickets default to 2; paid tickets have no limit unless you set one.",
       "makeFree": "Make this a free ticket",
       "makeFreeHint": "This ticket is free. Buyers are never charged for it.",
       "unlimited": "Unlimited",
@@ -1671,7 +1671,8 @@
       "bullets": "Bulleted list",
       "numbers": "Numbered list",
       "toolbar": "Text formatting"
-    }
+    },
+    "salesEndHint": "If empty, sales close when the event ends."
   },
   "promoter": {
     "portal_eyebrow": "Promoter portal",

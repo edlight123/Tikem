@@ -63,9 +63,9 @@ describe('eventHasEnded', () => {
   it('a one-night event two days ago has ended (it used to linger for a week)', () => {
     expect(eventHasEnded({ start_datetime: '2026-10-03T22:00:00.000Z' }, now)).toBe(true)
   })
-  it('an event with no end is live for six hours after it starts', () => {
-    expect(eventHasEnded({ start_datetime: '2026-10-05T08:00:00.000Z' }, now)).toBe(false)
-    expect(eventHasEnded({ start_datetime: '2026-10-05T05:00:00.000Z' }, now)).toBe(true)
+  it('an event with no end is live for three hours after it starts (same as the app)', () => {
+    expect(eventHasEnded({ start_datetime: '2026-10-05T10:00:00.000Z' }, now)).toBe(false)
+    expect(eventHasEnded({ start_datetime: '2026-10-05T08:30:00.000Z' }, now)).toBe(true)
   })
   it('a stored end wins', () => {
     expect(

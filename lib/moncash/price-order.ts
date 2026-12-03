@@ -30,7 +30,8 @@ import {
   doorTierInPaidOrderRefusal,
 } from '@/lib/tickets/purchasable'
 import { priceOrderCents } from '@/lib/checkout/buyer-pricing'
-import { fromCents } from '@/lib/ticketPricing'
+import { fromCents, tierMaxPerOrder } from '@/lib/ticketPricing'
+import type { FreeOrderLine } from '@/lib/tickets/free-claim-policy'
 import { addOnFeeShareCents, type AddOnLine } from '@/lib/addons/addOns'
 
 export type TierSelection = { tierId: string; quantity: number }
@@ -140,6 +141,8 @@ export type FaceLine = {
    * make it free. Stored on the order so fulfillment decides on the same figure.
    */
   listUnitPrice: number
+  /** The type's own "Max per person" (tierMaxPerOrder), null when unset: the free limit checks use it. */
+  maxPerPerson?: number | null
 }
 
 export type FacePricing = {
@@ -208,6 +211,7 @@ export function priceFaceSelections(input: {
         quantity: selection.quantity,
         unitPrice,
         listUnitPrice,
+        maxPerPerson: tierMaxPerOrder(tier),
       })
     }
 
@@ -261,7 +265,9 @@ export function priceFaceSelections(input: {
       promoDiscountTotal += discountAmount * quantity
     }
 
-    normalizedSelections = [{ tierId: resolvedTierId, tierName, quantity, unitPrice, listUnitPrice }]
+    normalizedSelections = [
+      { tierId: resolvedTierId, tierName, quantity, unitPrice, listUnitPrice, maxPerPerson: tier ? tierMaxPerOrder(tier) : null },
+    ]
   }
 
   return {
@@ -277,8 +283,14 @@ export function priceFaceSelections(input: {
 export type ChargeLine = FaceLine & { originalUnitPrice?: number }
 
 /** Free/list view of priced lines, for lib/tickets/free-claim-policy. */
-export function freeClaimLines(lines: FaceLine[]): Array<{ listPrice: number; quantity: number }> {
-  return lines.map((l) => ({ listPrice: l.listUnitPrice, quantity: l.quantity }))
+export function freeClaimLines(lines: FaceLine[]): FreeOrderLine[] {
+  return lines.map((l) => ({
+    listPrice: l.listUnitPrice,
+    quantity: l.quantity,
+    tierId: l.tierId,
+    tierName: l.tierName,
+    maxPerPerson: l.maxPerPerson ?? null,
+  }))
 }
 
 export type ExchangeRateRecord = {

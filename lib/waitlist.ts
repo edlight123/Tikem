@@ -87,6 +87,10 @@ function toMs(raw: unknown): number {
   return Number.isFinite(ms) ? ms : 0
 }
 
+/** People emailed per open seat, and how long an email counts against that quota. */
+export const NOTIFY_PER_SEAT = 5
+const NOTIFY_WINDOW_MS = 24 * 60 * 60 * 1000
+
 /** Should this entry get an email for burst `burst`? Pure: unit-tested. */
 export function shouldNotifyEntry(entry: Record<string, any>, burst: number, now: number): boolean {
   const status = String(entry?.status || 'waiting')
@@ -226,8 +230,21 @@ export async function notifyWaitlistForEvent(eventId: string, nowMs: number = Da
   const ordered = [...entriesSnap.docs].sort(
     (a: any, b: any) => Number(a.data()?.position || 0) - Number(b.data()?.position || 0)
   )
+  // One freed seat must not email the whole list: at most NOTIFY_PER_SEAT people per open seat are
+  // asked at a time. People already emailed in the last 24 h who have not bought count against that;
+  // after a day, a non-responder stops blocking the next person in line. Unlimited events (left == null) are uncapped.
+  let quota = left == null ? Infinity : Math.max(0, left * NOTIFY_PER_SEAT)
+  if (left != null) {
+    const recent = ordered.filter((d: any) => {
+      const e = d.data() || {}
+      const at = toMs(e.notified_at)
+      return Number(e.notified_burst || 0) >= burst && at > 0 && nowMs - at < NOTIFY_WINDOW_MS
+    }).length
+    quota = Math.max(0, quota - recent)
+  }
   let notified = 0
   for (const doc of ordered) {
+    if (notified >= quota) break
     const entry = doc.data() || {}
     if (!shouldNotifyEntry(entry, burst, nowMs)) continue
     if (entry.user_id && (await holdsLiveTicket(eventId, String(entry.user_id)))) {

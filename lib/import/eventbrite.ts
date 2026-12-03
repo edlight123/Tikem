@@ -6,7 +6,9 @@
 import type { DraftInput } from '@/lib/import/draft-input'
 import { ebCategoryHints } from '@/lib/import/eventbrite-sync'
 
-const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+import { decodeEntities } from '@/lib/text/entities'
+
+const clip = (s: unknown, n: number) => decodeEntities(String(s ?? '')).replace(/\s+/g, ' ').trim().slice(0, n)
 
 /** True when Eventbrite says it is free (or gives no usable price). */
 const priceOf = (t: any) => (t?.free ? 0 : Math.max(0, Number(t?.cost?.major_value) || 0))

@@ -1,6 +1,7 @@
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { isUnlisted } from '../eventVisibility';
+import { decodeEventText } from '../entities';
 
 /**
  * The ONE published-events fetch behind every public browsing surface
@@ -208,7 +209,8 @@ export async function fetchNewOnTikemEvents(
     for (const d of s?.docs || []) {
       if (seen.has(d.id)) continue;
       seen.add(d.id);
-      const data = d.data() || {};
+      // Entities an import left behind ("Ladies&#8217;") read as their characters.
+      const data = decodeEventText(d.data() || {});
       out.push({
         id: d.id,
         ...data,
@@ -256,7 +258,8 @@ export function mergeUpcomingEvents(
     for (const docSnap of docs) {
       if (seen.has(docSnap.id)) continue;
       seen.add(docSnap.id);
-      const data = docSnap.data() || {};
+      // Entities an import left behind ("Ladies&#8217;") read as their characters.
+      const data = decodeEventText(docSnap.data() || {});
       // Unlisted events are link-only (lib/eventVisibility): never in a public feed.
       if (isUnlisted(data)) continue;
       const start = toDate(data.start_datetime);

@@ -36,10 +36,14 @@ import { sendTicketConfirmation } from '@/lib/tickets/confirmation'
 import type { CheckoutIdentity } from '@/lib/guest/checkout'
 import { attachTicketsToGuestOrder } from '@/lib/guest/identity'
 import { tierOrderLimitRefusal, type TierLine } from '@/lib/tickets/purchasable'
+import { tierSalesEnd } from '@/lib/tickets/tierSalesEnd'
 import {
   FREE_CLAIM_LOCK_IN_FLIGHT_MS,
   GUEST_ALREADY_CLAIMED_MESSAGE,
   MAX_FREE_TICKETS_PER_CLAIM,
+  freeOrderCeilingFor,
+  freeTierLimitRefusal,
+  freeTierCap,
   doorClaimLockId,
   freeClaimLockId,
   isAlreadyExists,
@@ -102,14 +106,16 @@ export interface FreeClaimOptions {
  */
 function tierIsOnSale(
   tier: any,
-  now: Date
+  now: Date,
+  event?: any
 ): { ok: true } | { ok: false; reason: string; code: string } {
   if (tier?.is_active === false) {
     return { ok: false, reason: 'This ticket tier is not available.', code: 'tier_inactive' }
   }
 
   const salesStart = tier?.sales_start ? new Date(tier.sales_start) : null
-  const salesEnd = tier?.sales_end ? new Date(tier.sales_end) : null
+  // No end of its own: the tier is free to claim until the EVENT ends (lib/tickets/tierSalesEnd).
+  const salesEnd = tierSalesEnd(tier, { start: event?.start_datetime, end: event?.end_datetime })
 
   if (salesStart && !Number.isNaN(salesStart.getTime()) && salesStart > now) {
     return {
@@ -118,7 +124,7 @@ function tierIsOnSale(
       code: 'tier_not_started',
     }
   }
-  if (salesEnd && !Number.isNaN(salesEnd.getTime()) && salesEnd < now) {
+  if (salesEnd && salesEnd < now) {
     return { ok: false, reason: 'Ticket sales for this tier have ended.', code: 'tier_sales_ended' }
   }
 
@@ -155,7 +161,8 @@ export async function issueFreeClaim(
   req: FreeClaimRequest,
   options: FreeClaimOptions = {}
 ): Promise<FreeClaimOutcome> {
-  const { eventId, event, identity, ticketQuantity } = req
+  const { eventId, event, identity } = req
+  let ticketQuantity = req.ticketQuantity
   const requestedSelections = req.selections || []
   const useSelections = requestedSelections.length > 0
   const tierId = req.tierId || null
@@ -223,7 +230,7 @@ export async function issueFreeClaim(
             )
           : fail('This ticket tier is not free', 'tier_not_free', 400)
       }
-      const onSale = tierIsOnSale(tier, now)
+      const onSale = tierIsOnSale(tier, now, event)
       if (!onSale.ok) {
         return fail(onSale.reason, onSale.code, 400)
       }
@@ -247,7 +254,7 @@ export async function issueFreeClaim(
         ? fail('This promo code does not make these tickets free.', 'promo_not_free', 400)
         : fail('This ticket tier is not free', 'tier_not_free', 400)
     }
-    const onSale = tierIsOnSale(tier, new Date())
+    const onSale = tierIsOnSale(tier, new Date(), event)
     if (!onSale.ok) {
       return fail(onSale.reason, onSale.code, 400)
     }
@@ -274,9 +281,9 @@ export async function issueFreeClaim(
         ? fail('Select a ticket type to use this promo code.', 'promo_requires_tier', 400)
         : fail('This is not a free event', 'event_not_free', 400)
     }
-    const onSaleFree = freeTiers.find((t: any) => tierIsOnSale(t, new Date()).ok)
+    const onSaleFree = freeTiers.find((t: any) => tierIsOnSale(t, new Date(), event).ok)
     if (!onSaleFree) {
-      const reason = tierIsOnSale(freeTiers[0], new Date())
+      const reason = tierIsOnSale(freeTiers[0], new Date(), event)
       return reason.ok
         ? fail('No tickets available', 'no_tickets_available', 400)
         : fail(reason.reason, reason.code, 400)
@@ -311,8 +318,18 @@ export async function issueFreeClaim(
   if (!isDoorClaim && doorFlags.some(Boolean)) {
     return fail('Pay-at-the-door spots are reserved on their own.', 'mixed_door_selection', 400)
   }
+  // The single-type shape (older app builds) has always CLAMPED an oversized quantity
+  // rather than refusing it; it now clamps to the type's own per-person limit.
+  if (!useSelections && !isDoorClaim && claims.length === 1 && claims[0].tierId) {
+    const only = tierDocs.find((t: any) => String(t.id) === claims[0].tierId)
+    const cap = only ? freeTierCap(only, event) : null
+    if (cap !== null && claims[0].quantity > cap) {
+      claims[0].quantity = cap
+      ticketQuantity = cap
+    }
+  }
   // A family-registration event lifts the free cap to the family size (lib/events/family).
-  const claimCap = isDoorClaim ? MAX_DOOR_TICKETS_PER_PERSON : freeClaimCapFor(event)
+  const claimCap = isDoorClaim ? MAX_DOOR_TICKETS_PER_PERSON : freeOrderCeilingFor(event)
   if (ticketQuantity > claimCap) {
     return fail(
       isDoorClaim
@@ -334,6 +351,15 @@ export async function issueFreeClaim(
     const tier = tierDocs.find((t: any) => String(t.id) === claim.tierId)
     const limitRefusal = tierOrderLimitRefusal(tier, claim.quantity)
     if (limitRefusal) return fail(limitRefusal.error, limitRefusal.code, limitRefusal.status)
+    // The default per-person limit of a free type with no limit of its own.
+    if (!isDoorClaim) {
+      const defaultRefusal = freeTierLimitRefusal(tier, claim.quantity, event, true)
+      if (defaultRefusal) return fail(defaultRefusal.error, defaultRefusal.code, defaultRefusal.status)
+    }
+  }
+  // A legacy event with no tier docs: the default limit applies to the whole claim.
+  if (!isDoorClaim && claims.length > 0 && claims.every((c) => !c.tierId) && ticketQuantity > freeClaimCapFor(event)) {
+    return fail(`You can claim at most ${freeClaimCapFor(event)} free tickets per event.`, 'too_many_tickets', 400)
   }
 
   // ── Final price gate ────────────────────────────────────────────────────────

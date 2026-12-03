@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { tierSalesEnded } from '../lib/tierSalesEnd';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -18,7 +19,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { normalizePromoValidationResponse } from '../lib/promoCodes';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatCurrency } from '../lib/currency';
-import { computeSelectionTotal, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '../lib/ticketPricing';
+import { computeSelectionTotal, FREE_ORDER_CEILING, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '../lib/ticketPricing';
 import { MAX_DOOR_TICKETS_PER_PERSON, doorPriceLabel, doorPriceOf, isDoorTier } from '../lib/payAtDoor';
 import { priceOrder } from '../lib/buyerPricing';
 import WhitePillCTA from './WhitePillCTA';
@@ -288,7 +289,8 @@ export default function TieredTicketSelector({
     if (tier.sales_start && new Date(tier.sales_start) > now) {
       return false;
     }
-    if (tier.sales_end && new Date(tier.sales_end) < now) {
+    // No end of its own: on sale until the event ends (lib/tierSalesEnd).
+    if (tierSalesEnded(tier, { start: eventStart as any, end: eventEnd as any }, now)) {
       return false;
     }
     
@@ -404,26 +406,32 @@ export default function TieredTicketSelector({
     
     const currentQty = tierQuantities[tierId] || 0;
     const available = getAvailableQuantity(tier);
-    // Pay at the door (lib/payAtDoor) reserves up to 6; family registration
-    // (lib/family) lifts the free limit to the family size.
-    const kindCap = isDoorTier(tier as any) ? MAX_DOOR_TICKETS_PER_PERSON : isFreeTier(tier) ? freeCap : 10;
-    const cap = Math.min(kindCap, tierMaxPerOrder(tier as any) ?? Infinity);
+    // Pay at the door (lib/payAtDoor) reserves up to 6. Free tickets are limited
+    // PER TYPE (the organizer's "Max per person", else the default of 2 or the
+    // family size), with a higher ceiling across all free types.
+    const door = isDoorTier(tier as any);
+    const freeElsewhere = !door && isFreeTier(tier)
+      ? tiers.reduce((sum, other) => (other.id !== tierId && isFreeTier(other) && !isDoorTier(other as any) ? sum + (tierQuantities[other.id] || 0) : sum), 0)
+      : 0;
+    const cap = door
+      ? Math.min(MAX_DOOR_TICKETS_PER_PERSON, tierMaxPerOrder(tier as any) ?? Infinity)
+      : isFreeTier(tier)
+        ? Math.min(tierMaxPerOrder(tier as any) ?? freeCap, Math.max(0, Math.max(FREE_ORDER_CEILING, freeCap) - freeElsewhere))
+        : Math.min(10, tierMaxPerOrder(tier as any) ?? Infinity);
     const newQty = Math.max(0, Math.min(currentQty + delta, available, cap));
 
-    // Buyers can mix paid ticket types (2 VIP + 1 General Admission): every
-    // checkout rail takes the whole cart as `tiers[]`. This used to wipe the
-    // other tiers on every "+", so tapping VIP reset GA and back, which a tester
-    // reported as the two rows swapping. Free tiers stay exclusive, because a
-    // free claim issues one tier, once per buyer: picking a free tier clears the
-    // rest of the cart, and picking a paid tier clears any free one.
-    const tierIsFree = isFreeTier(tier);
+    // Buyers can mix several types: free with free (each held to its own limit
+    // above) and paid with paid. Free, paid and pay-at-the-door spots stay apart:
+    // they are separate orders, so picking one kind clears the others.
+    const kindOf = (t: typeof tier) => (isDoorTier(t as any) ? 'door' : isFreeTier(t) ? 'free' : 'paid');
+    const tierKind = kindOf(tier);
     setCartNotice(null);
     setTierQuantities(prev => {
       const next: TierQuantity = { ...prev };
       if (delta > 0) {
         for (const other of tiers) {
           if (other.id === tierId) continue;
-          if (tierIsFree || isFreeTier(other)) delete next[other.id];
+          if (kindOf(other) !== tierKind) delete next[other.id];
         }
       }
       next[tierId] = newQty;
@@ -451,10 +459,9 @@ export default function TieredTicketSelector({
     // The fixed part of the service fee is per PAID ticket.
     const paidQuantity = lines.reduce((sum, l) => sum + (l.tier.price > 0 ? l.quantity : 0), 0);
 
-    // A free claim issues a single tier, so a mixed cart that a 100%-off code
-    // takes to zero can't go down that path. Free tiers are already exclusive
-    // (see updateTierQuantity); this only catches the promo case.
-    if (finalPrice <= 0 && lines.length > 1) {
+    // Several FREE types go down the free-claim path together. A mixed cart that a
+    // 100%-off code takes to zero can't: only the promo case is refused here.
+    if (finalPrice <= 0 && lines.length > 1 && grossPrice > 0) {
       setCartNotice(t('ticketSelector.mixedFreeBody'));
       return;
     }
@@ -575,7 +582,7 @@ export default function TieredTicketSelector({
                 // label explains why instead of the generic sold-out copy.
                 const now = new Date();
                 const notYetOnSale = !!tier.sales_start && new Date(tier.sales_start) > now;
-                const salesEnded = !!tier.sales_end && new Date(tier.sales_end) < now;
+                const salesEnded = tierSalesEnded(tier, { start: eventStart as any, end: eventEnd as any }, now);
                 const isSoldOut = !freeClaimClosed && !notYetOnSale && !salesEnded && !tier.unlimited && !isAvailable;
                 // One quiet note per row, same precedence as before, except a
                 // plentiful tier (unlimited, or stock above the per-order cap)

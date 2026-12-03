@@ -919,6 +919,7 @@ export default {
       salePeriod: 'Set a sale period',
       salesStart: 'Sales start',
       salesEnd: 'Sales end',
+      salesEndHint: "If empty, sales close when the event ends.",
       saleEndBeforeStart: 'Sale end must be after sale start',
       // Per-tier entry-validity window (distinct from the sale window above).
       validityPeriod: 'Set a validity period',
@@ -962,8 +963,8 @@ export default {
       tierOptions: {
         show: 'Ticket options',
         hide: 'Hide options',
-        limitQty: 'Limit purchase quantity',
-        limitQtyHint: 'The most of this ticket one order can contain.',
+        limitQty: 'Max per person',
+        limitQtyHint: 'The most of this ticket one person can take. Free tickets default to 2.',
         maxPerOrder: 'Max per order',
         hideTier: 'Hide this ticket',
         hideTierHint: 'Never shows on the event page and cannot be bought online. Useful for a tier you sell yourself.',

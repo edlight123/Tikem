@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allSelectionsFree, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '@/lib/ticketPricing'
+import { allSelectionsFree, isFreeTier, FREE_ORDER_CEILING, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '@/lib/ticketPricing'
 import { priceCart } from '@/lib/checkout/buyer-pricing'
 import { formatMoney } from '@/lib/money'
 import { MAX_DOOR_TICKETS_PER_PERSON, doorMoney, doorPriceLabel, doorPriceOf, isDoorTier } from '@/lib/tickets/pay-at-door'
@@ -10,6 +10,7 @@ import { ticketScarcity, scarcityCopy, isUrgent } from '@/lib/ticketScarcity'
 import QtyStepper from '@/components/QtyStepper'
 import AddOnsPicker, { selectedAddOnsFrom, type SelectedAddOn } from '@/components/AddOnsPicker'
 import { addOnAvailability, eventAddOns } from '@/lib/addons/addOns'
+import { tierSalesEnd, tierSalesEnded } from '@/lib/tickets/tierSalesEnd'
 
 interface TicketTier {
   id: string
@@ -161,7 +162,8 @@ export default function EventbriteStyleTicketSelector({
       return false
     }
     
-    if (tier.sales_end && new Date(tier.sales_end) < now) {
+    // No end of its own: on sale until the event ends (lib/tickets/tierSalesEnd).
+    if (tierSalesEnded(tier, { start: eventStartsAt, end: eventEndsAt }, now)) {
       return false
     }
     
@@ -191,12 +193,15 @@ export default function EventbriteStyleTicketSelector({
     // pay-at-the-door spots have their own, larger cap (families).
     const door = isDoorTier(tier)
     const sameKind = (t: TicketTier) => (door ? isDoorTier(t) : isFreeTier(t) && !isDoorTier(t))
-    const kindCap = door ? MAX_DOOR_TICKETS_PER_PERSON : freeCap
     const otherSameKind = door || isFreeTier(tier)
       ? tiers.reduce((sum, t) => (t.id !== tierId && sameKind(t) ? sum + (quantities[t.id] || 0) : sum), 0)
       : 0
+    // Pay-at-the-door spots share one cap. Free tickets are limited PER TYPE (the
+    // organizer's "Max per person", else the default), with a high ceiling across types.
+    const sharedCap = door ? MAX_DOOR_TICKETS_PER_PERSON : Math.max(FREE_ORDER_CEILING, freeCap)
+    const typeCap = door || !isFreeTier(tier) ? Infinity : tierMaxPerOrder(tier as any) ?? freeCap
     const stockOrFreeCap = door || isFreeTier(tier)
-      ? Math.min(getAvailableQuantity(tier), Math.max(0, kindCap - otherSameKind))
+      ? Math.min(getAvailableQuantity(tier), Math.max(0, sharedCap - otherSameKind), typeCap)
       : getAvailableQuantity(tier)
     // The organizer's per-order limit on this tier, when set.
     const maxAvailable = Math.min(stockOrFreeCap, tierMaxPerOrder(tier as any) ?? Infinity)
@@ -374,7 +379,7 @@ export default function EventbriteStyleTicketSelector({
                 text:
                   tier.sales_start && new Date(tier.sales_start) > new Date()
                     ? `${t('events.sales_start')} ${new Date(tier.sales_start).toLocaleDateString()}`
-                    : `${t('events.sales_ended')} ${new Date(tier.sales_end!).toLocaleDateString()}`,
+                    : `${t('events.sales_ended')} ${(tierSalesEnd(tier, { start: eventStartsAt, end: eventEndsAt }) ?? new Date()).toLocaleDateString()}`,
                 tone: 'warn',
               })
             } else {

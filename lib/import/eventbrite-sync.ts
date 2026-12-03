@@ -26,6 +26,7 @@ import { isPublicHttpsUrl } from '@/lib/import/url'
 import { resolveImportMarket, type ImportFlag } from '@/lib/import/market'
 import { firstPublishStamp } from '@/lib/events/publishedAt'
 import { importCategoryFields } from '@/lib/events/categoryInfer'
+import { decodeEntities } from '@/lib/text/entities'
 
 export const EB_SOURCE = 'eventbrite'
 
@@ -37,10 +38,10 @@ export interface EbStats {
   tickets_sold: number | null
 }
 
-const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const clip = (s: unknown, n: number) => decodeEntities(String(s ?? '')).replace(/\s+/g, ' ').trim().slice(0, n)
 /** Plain text with paragraph breaks kept (Eventbrite's description.text). */
 const plain = (s: unknown, n: number) =>
-  String(s ?? '')
+  decodeEntities(String(s ?? ''))
     .replace(/<[^>]*>/g, ' ')
     .replace(/[ \t\f\v]+/g, ' ')
     .replace(/\s*\n\s*\n\s*/g, '\n\n')

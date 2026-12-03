@@ -254,7 +254,7 @@ export function addDays(key: string, n: number): string {
 const startMs = (e: HomeEvent) => new Date(e.start_datetime).getTime()
 
 /** How long an event with no stored end is assumed to run. */
-const DEFAULT_RUN_MS = 6 * 3_600_000
+const DEFAULT_RUN_MS = 3 * 3_600_000 // owner, 2026-11-28: same 3 h as the app
 
 export function isLiveNow(e: HomeEvent, now: number): boolean {
   const start = startMs(e)

@@ -35,7 +35,7 @@ function normalizeCity(s: any): string {
  * fallback AddToCalendarButton already uses, so a pass, a calendar entry and
  * the feeds all agree on when something is over.
  */
-export const ASSUMED_EVENT_DURATION_MS = 2 * 60 * 60 * 1000;
+export const ASSUMED_EVENT_DURATION_MS = 3 * 60 * 60 * 1000; // owner, 2026-11-28: same 3 h as the web
 
 /**
  * Has this event finished?

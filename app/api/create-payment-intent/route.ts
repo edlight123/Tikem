@@ -32,6 +32,8 @@ import { MIN_PAID_PRICE_ERROR_CODE, isBelowMinPaidPrice, minPaidPriceFor } from 
 import {
   GUEST_ALREADY_CLAIMED_MESSAGE,
   MAX_FREE_TICKETS_PER_CLAIM,
+  freeOrderCeilingFor,
+  freeTierLimitRefusal,
   freeClaimAlreadyUsed,
 } from '@/lib/tickets/free-claim-policy'
 import { approvalFreeLinesRefusal } from '@/lib/events/approval'
@@ -74,6 +76,8 @@ import {
   // Pay-at-the-door tiers never ride in a card cart.
   doorTierInPaidOrderRefusal,
 } from '@/lib/tickets/purchasable'
+import { tierSalesEnd } from '@/lib/tickets/tierSalesEnd'
+import { isDoorTier } from '@/lib/tickets/pay-at-door'
 import {
   ADD_ON_LINES_METADATA_KEY,
   addOnFaceCents as addOnLinesFaceCents,
@@ -360,14 +364,17 @@ export async function POST(request: Request) {
     /** The same on-sale + inventory rules for every line, single-tier or not. */
     const tierSaleRefusal = (tier: any, lineQuantity: number, named: boolean): string | null => {
       const salesStart = tier.sales_start ? new Date(tier.sales_start) : null
-      const salesEnd = tier.sales_end ? new Date(tier.sales_end) : null
+      // No end of its own: the tier sells until the EVENT ends (lib/tickets/tierSalesEnd).
+      const salesEnd = tierSalesEnd(tier, { start: event.start_datetime, end: event.end_datetime })
       if (tier.is_active === false) return 'This ticket tier is not available.'
       const limitRefusal = tierOrderLimitRefusal(tier, lineQuantity)
       if (limitRefusal) return limitRefusal.error
+      const freeLimit = freeTierLimitRefusal(tier, lineQuantity, event)
+      if (freeLimit) return freeLimit.error
       if (salesStart && !Number.isNaN(salesStart.getTime()) && salesStart > now) {
         return 'Ticket sales for this tier have not started yet.'
       }
-      if (salesEnd && !Number.isNaN(salesEnd.getTime()) && salesEnd < now) {
+      if (salesEnd && salesEnd < now) {
         return 'Ticket sales for this tier have ended.'
       }
       const sold = Number(tier.sold_quantity || 0)
@@ -486,9 +493,9 @@ export async function POST(request: Request) {
       return refuse({ error: approvalRefusal.error, code: approvalRefusal.code }, approvalRefusal.status)
     }
     if (freeQuantity > 0) {
-      if (freeQuantity > MAX_FREE_TICKETS_PER_CLAIM) {
+      if (freeQuantity > freeOrderCeilingFor(event)) {
         return refuse(
-          { error: `You can add at most ${MAX_FREE_TICKETS_PER_CLAIM} free tickets to an order.`, code: 'free_limit_exceeded' },
+          { error: `You can add at most ${freeOrderCeilingFor(event)} free tickets to an order.`, code: 'free_limit_exceeded' },
           400
         )
       }

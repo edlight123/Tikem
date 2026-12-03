@@ -28,7 +28,7 @@ import {
 } from '@/lib/tickets/purchasable'
 import { priceOrderCents } from '@/lib/checkout/buyer-pricing'
 import { getPlatformSettings } from '@/lib/admin/platform-settings'
-import { fromCents } from '@/lib/ticketPricing'
+import { fromCents, tierMaxPerOrder } from '@/lib/ticketPricing'
 import { requestLanguage, sumMoney } from '@/lib/fx/usd-htg'
 import { buildTierSoldIncrements } from '@/lib/tickets/inventory'
 import {
@@ -185,6 +185,8 @@ export async function POST(request: Request) {
       unitPrice: number
       /** The LIST price before promo; 0 marks a free line (see fulfillment). */
       listUnitPrice?: number
+      /** The type's own "Max per person", null when unset (free limit checks). */
+      maxPerPerson?: number | null
     }[] = []
 
     if (multiTier) {
@@ -241,6 +243,7 @@ export async function POST(request: Request) {
           tierName: String(tierRow.name || 'Ticket'),
           quantity: qty,
           unitPrice: Number(tierRow.price || 0),
+          maxPerPerson: tierMaxPerOrder(tierRow),
         })
       }
     } else {
@@ -297,6 +300,7 @@ export async function POST(request: Request) {
             tierName: String(tierRow.name || 'Ticket'),
             quantity: qty,
             unitPrice: Number(tierRow.price || 0),
+            maxPerPerson: tierMaxPerOrder(tierRow),
           },
         ]
       }
@@ -331,7 +335,14 @@ export async function POST(request: Request) {
     const freeRefusal = await freeLinesRefusal(
       String(eventId),
       identity,
-      selections.map((s) => ({ listPrice: s.unitPrice, quantity: s.quantity }))
+      selections.map((s) => ({
+        listPrice: s.unitPrice,
+        quantity: s.quantity,
+        tierId: s.tierId,
+        tierName: s.tierName,
+        maxPerPerson: s.maxPerPerson ?? null,
+      })),
+      event
     )
     if (freeRefusal) {
       return NextResponse.json({ error: freeRefusal.error, code: freeRefusal.code }, { status: freeRefusal.status })

@@ -1,3 +1,4 @@
+import { decodeEntities } from '../lib/entities';
 import React from 'react';
 import {
   View,
@@ -161,7 +162,7 @@ export default function PosterEventCard({
               // Fallback poster: the wrapped event title becomes the artwork.
               <View style={styles.fallbackWrap}>
                 <Text style={styles.fallbackTitle} numberOfLines={4}>
-                  {event.title || '?'}
+                  {decodeEntities(event.title || '') || '?'}
                 </Text>
               </View>
             )}

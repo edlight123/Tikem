@@ -2916,6 +2916,7 @@ export default {
       salePeriod: 'Définir une période de vente',
       salesStart: 'Début des ventes',
       salesEnd: 'Fin des ventes',
+      salesEndHint: "Si vide, la vente se termine à la fin de l’événement.",
       saleEndBeforeStart: 'La fin des ventes doit être après le début',
       // Période de validité du billet (distincte de la période de vente).
       validityPeriod: 'Définir une période de validité',
@@ -2957,8 +2958,8 @@ export default {
       tierOptions: {
         show: 'Options du billet',
         hide: 'Masquer les options',
-        limitQty: 'Limiter la quantité par commande',
-        limitQtyHint: 'Le nombre maximum de ce billet dans une seule commande.',
+        limitQty: 'Maximum par personne',
+        limitQtyHint: "Le nombre maximum de ce billet qu'une personne peut prendre. Les billets gratuits sont limités à 2 par défaut.",
         maxPerOrder: 'Maximum par commande',
         hideTier: 'Masquer ce billet',
         hideTierHint: 'N’apparaît jamais sur la page de l’événement et ne peut pas être acheté en ligne. Pratique pour un billet que vous vendez vous-même.',

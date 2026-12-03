@@ -1459,8 +1459,8 @@
       "hidden": "Kache",
       "hide": "Kache tikè sa a",
       "hideHint": "Tikè kache pa janm parèt sou paj evènman an epi moun pa ka achte l sou entènèt. Bon pou yon tikè w ap vann ou menm.",
-      "limitQty": "Limite kantite pa kòmand",
-      "limitQtyHint": "Kantite maksimòm nan tikè sa a yon sèl kòmand ka genyen. Kite l fèmen si w pa vle limite.",
+      "limitQty": "Maksimòm pa moun",
+      "limitQtyHint": "Kantite maksimòm nan tikè sa a yon moun ka pran. Tikè gratis yo limite a 2 pa defo; tikè peye yo pa gen limit sòf si w mete youn.",
       "makeFree": "Fè tikè sa a gratis",
       "makeFreeHint": "Tikè sa a gratis. Nou pa janm chaje moun ki achte l.",
       "unlimited": "San limit",
@@ -1671,7 +1671,8 @@
       "bullets": "Lis ak pwen",
       "numbers": "Lis nimewote",
       "toolbar": "Fòma tèks la"
-    }
+    },
+    "salesEndHint": "Si w kite l vid, vant lan fini lè evènman an fini."
   },
   "promoter": {
     "portal_eyebrow": "Pòtay pwomotè",

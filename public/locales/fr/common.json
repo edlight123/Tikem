@@ -1459,8 +1459,8 @@
       "hidden": "Masqué",
       "hide": "Masquer ce billet",
       "hideHint": "Les billets masqués n’apparaissent jamais sur la page de l’événement et ne peuvent pas être achetés en ligne. Pratique pour un billet que vous vendez vous-même.",
-      "limitQty": "Limiter la quantité par commande",
-      "limitQtyHint": "Le nombre maximum de ce billet dans une seule commande. Laissez désactivé pour ne pas limiter.",
+      "limitQty": "Maximum par personne",
+      "limitQtyHint": "Le nombre maximum de ce billet qu'une personne peut prendre. Les billets gratuits sont limités à 2 par défaut ; les billets payants sont illimités sauf si vous fixez une limite.",
       "makeFree": "Faire de ce billet un billet gratuit",
       "makeFreeHint": "Ce billet est gratuit. Les acheteurs ne sont jamais débités.",
       "unlimited": "Illimité",
@@ -1671,7 +1671,8 @@
       "bullets": "Liste à puces",
       "numbers": "Liste numérotée",
       "toolbar": "Mise en forme du texte"
-    }
+    },
+    "salesEndHint": "Si vide, la vente se termine à la fin de l’événement."
   },
   "promoter": {
     "portal_eyebrow": "Portail promoteur",

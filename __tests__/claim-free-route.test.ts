@@ -528,14 +528,23 @@ describe('NEW shape {eventId, selections}', () => {
     expect(state.added).toHaveLength(0)
   })
 
-  it('refuses (does not truncate) a cart over the 2-ticket per-person cap, across tiers', async () => {
+  it('refuses (does not truncate) a line over its own type\'s per-person limit', async () => {
     const res = await POST(req({
       eventId: 'evt1',
-      selections: [{ tierId: 'freeA', quantity: 2 }, { tierId: 'freeB', quantity: 1 }],
+      selections: [{ tierId: 'freeA', quantity: 3 }, { tierId: 'freeB', quantity: 1 }],
     }))
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toBe('You can claim at most 2 free tickets per event.')
+    expect((await res.json()).code).toBe('tier_order_limit')
     expect(state.added).toHaveLength(0)
+  })
+
+  it('the limit is per ticket type: two of one type AND two of another is allowed', async () => {
+    const res = await POST(req({
+      eventId: 'evt1',
+      selections: [{ tierId: 'freeA', quantity: 2 }, { tierId: 'freeB', quantity: 2 }],
+    }))
+    expect(res.status).toBe(200)
+    expect(state.added).toHaveLength(4)
   })
 
   it('rejects a selections array with no usable line', async () => {
@@ -576,6 +585,13 @@ describe('NEW shape {eventId, selections}', () => {
  */
 describe('PROMO-ZEROED claims {…, promoCode}', () => {
   beforeEach(reset)
+
+  it('a promo-zeroed PAID tier is held to the per-person default too (no 10-ticket loophole)', async () => {
+    const res = await POST(req({ eventId: 'evt1', selections: [{ tierId: 'paidA', quantity: 3 }], promoCode: 'FREE100' }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('tier_order_limit')
+    expect(state.added).toHaveLength(0)
+  })
 
   it('issues free tickets for a PAID tier when a 100%-off promo zeroes it (legacy shape)', async () => {
     const res = await POST(req({ eventId: 'evt1', tierId: 'paidA', quantity: 2, promoCode: 'FREE100' }))
@@ -1241,7 +1257,7 @@ describe('PAY AT THE DOOR reservations', () => {
   it('still caps a plain free tier at two on a door event', async () => {
     const res = await POST(req({ eventId: 'evt1', selections: [{ tierId: 'freeKids', quantity: 3 }] }))
     expect(res.status).toBe(400)
-    expect((await res.json()).code).toBe('too_many_tickets')
+    expect((await res.json()).code).toBe('tier_order_limit')
   })
 
   it('a free ticket does not block a door reservation', async () => {
