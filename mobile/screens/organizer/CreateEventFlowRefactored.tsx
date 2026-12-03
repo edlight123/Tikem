@@ -44,6 +44,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import DateTimeField from '../../components/organizer/DateTimeField';
 import { defaultEndFor, endNotAfterStart, nextEndOnStartChange } from '../../lib/dateTimeDefaults';
+import { startMovedIntoPast } from '../../lib/startInPast';
 import { newDraftTierKey } from '../../lib/addOnDraft';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -574,6 +575,10 @@ export default function CreateEventFlowRefactored() {
   const [showEndDate, setShowEndDate] = useState(false);
   const [showEndTime, setShowEndTime] = useState(false);
   const [scheduleErrorKey, setScheduleErrorKey] = useState<string | null>(null);
+  // The start the edited event was saved with (epoch ms): an event that already
+  // happened can still be edited (its poster, its words) as long as its start
+  // stays put; only a NEW or MOVED start may not be in the past.
+  const savedStartRef = useRef<number | null>(null);
 
   // Per-tier sale-window AND validity-window pickers. One shared DateTimePicker
   // modal is driven by this object (which tier, which bound, date vs time) so any
@@ -708,6 +713,7 @@ export default function CreateEventFlowRefactored() {
         // used to throw on toISOString() and crash edit mode.
         const endDate = event.end_datetime ? new Date(event.end_datetime) : null;
         const hasStart = !isNaN(startDate.getTime());
+        savedStartRef.current = hasStart ? startDate.getTime() : null;
         const loadedZone = isValidZone((event as any).timezone)
           ? (event as any).timezone
           : zoneForPlace((event as any).country || 'HT', (event as any).is_online ? '' : (event as any).city);
@@ -1588,8 +1594,9 @@ export default function CreateEventFlowRefactored() {
     }
     const start = combineDateAndTime(eventDraft.start_date, eventDraft.start_time);
     const end = combineDateAndTime(eventDraft.end_date, eventDraft.end_time);
-    const now = new Date();
-    if (start < now) {
+    // Only a new or moved start (lib/startInPast): editing a past event's
+    // poster used to show this and look like it blocked the save.
+    if (startMovedIntoPast(start.getTime(), Date.now(), isEditMode ? savedStartRef.current : null)) {
       setScheduleErrorKey('organizerCreateEvent.schedule.errors.startInPast');
       return false;
     }
