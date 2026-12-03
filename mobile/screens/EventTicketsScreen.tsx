@@ -27,6 +27,7 @@ import QRCodeModal from '../components/QRCodeModal';
 import TransferTicketModal from '../components/TransferTicketModal';
 import { TicketPassSkeleton } from '../components/Skeleton';
 import { ticketQrValue } from '../lib/ticket';
+import { countsTowardAttendance } from '../lib/profileStats';
 import { useMaxBrightnessWhileFocused } from '../lib/useMaxBrightness';
 import { colors as T, font } from '../theme/tokens';
 import { useAppAlert } from '../components/AppAlert';
@@ -96,7 +97,8 @@ export default function EventTicketsScreen({ route, navigation }: any) {
           end_datetime: c.event.end_datetime ? new Date(c.event.end_datetime) : null,
         });
       }
-      if (Array.isArray(c?.tickets)) setTickets(c.tickets);
+      // A cancelled or refunded ticket is not a pass, even from an older saved copy.
+      if (Array.isArray(c?.tickets)) setTickets(c.tickets.filter((tk: any) => countsTowardAttendance(tk?.status)));
       return true;
     } catch {
       return false;
@@ -150,10 +152,14 @@ export default function EventTicketsScreen({ route, navigation }: any) {
       [...byUserId.docs, ...byAttendeeId.docs].forEach(doc => {
         if (!ticketDocsById.has(doc.id)) ticketDocsById.set(doc.id, doc);
       });
-      const ticketsData = Array.from(ticketDocsById.values()).map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
+      // Only passes that still work: valid, or already scanned. A cancelled or
+      // refunded ticket (a given-back RSVP) must not show a live QR.
+      const ticketsData = Array.from(ticketDocsById.values())
+        .map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+        }))
+        .filter((tk: any) => countsTowardAttendance(tk.status));
 
       if (fromCache) {
         // Offline: prefer the saved copy so the passes still open at the door,
