@@ -35,6 +35,7 @@ import { guestRecipientFromOrder } from '@/lib/guest/checkout'
 import { attachTicketsToGuestOrder, isGuestId } from '@/lib/guest/identity'
 import { validateStoredOrderLines } from '@/lib/tickets/purchasable'
 import {
+  freeLinesLimitRefusal,
   recordFreeClaimTickets,
   releaseUnusedFreeClaimForOrder,
   takeFreeClaimForOrder,
@@ -231,6 +232,36 @@ interface TierSelection {
   originalUnitPrice?: number
   /** LIST price before promo, event currency (stamped by initiate since the free-claim rules). */
   listUnitPrice?: number
+  /** The type's own "Max per person" at initiate, null when unset (free limit re-check). */
+  maxPerPerson?: number | null
+}
+
+/**
+ * Do this order's FREE lines break the per-type free limits (each free type held
+ * to its own "Max per person", else the default of 2 or the family size; at most
+ * 10 free tickets in the order)? Initiate refuses such an order; this is the
+ * re-check fulfillment runs before issuing, so no stored order (an older one, or
+ * one from any future path) can issue more free tickets than the rules allow.
+ */
+export function freeOrderLinesOverLimit(
+  selections: TierSelection[],
+  order: { promo_code_id?: unknown },
+  event: any
+): boolean {
+  const free = selections.filter((sel) => isFreeOrderLine(sel, order))
+  if (free.length === 0) return false
+  return (
+    freeLinesLimitRefusal(
+      free.map((sel) => ({
+        listPrice: 0,
+        quantity: Number(sel.quantity) || 0,
+        tierId: sel.tierId ?? null,
+        tierName: sel.tierName ?? null,
+        maxPerPerson: sel.maxPerPerson ?? null,
+      })),
+      event || {}
+    ) !== null
+  )
 }
 
 /**
@@ -398,6 +429,20 @@ export async function fulfillPaidOrder(params: {
   const isFreeSelection = (sel: TierSelection) => isFreeOrderLine(sel, pendingTx)
   const hasFreeLines = tierSelections.some(isFreeSelection)
   let freeClaimDecision: string | null = hasFreeLines ? pendingTx.free_claim_decision || null : null
+  // Free lines above their type's per-person limit are never issued (they cost
+  // nothing, so nothing is owed for them); the free claim lock is not taken.
+  if (hasFreeLines && !freeClaimDecision && freeOrderLinesOverLimit(tierSelections, pendingTx, eventDetails)) {
+    console.warn(`${logPrefix} free lines not issued: they exceed the per-type free limit`, { orderId })
+    freeClaimDecision = 'dropped'
+    await supabase
+      .from('pending_transactions')
+      .update({
+        free_claim_decision: freeClaimDecision,
+        free_lines_dropped: tierSelections.filter(isFreeSelection),
+        free_lines_dropped_reason: 'over_limit',
+      })
+      .eq('order_id', orderId)
+  }
   if (hasFreeLines && !freeClaimDecision) {
     let held: boolean
     try {

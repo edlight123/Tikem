@@ -333,7 +333,7 @@ export async function POST(request: Request) {
     if (approvalRefusal) {
       return NextResponse.json({ error: approvalRefusal.error, code: approvalRefusal.code }, { status: approvalRefusal.status })
     }
-    const freeRefusal = await freeLinesRefusal(String(eventId), identity, freeClaimLines(normalizedSelections))
+    const freeRefusal = await freeLinesRefusal(String(eventId), identity, freeClaimLines(normalizedSelections), event)
     if (freeRefusal) {
       return NextResponse.json({ error: freeRefusal.error, code: freeRefusal.code }, { status: freeRefusal.status })
     }

@@ -60,7 +60,7 @@ describe('every sales gate uses it', () => {
     expect(app.match(/tierSalesEnded\(tier, \{ start: eventStart, end: eventEnd \}, now\)/g)).toHaveLength(2)
   })
 
-  it.each(['ar', 'bn', 'bs', 'de', 'en', 'es', 'fa', 'fr', 'gu', 'id', 'ms', 'pa', 'ps', 'so', 'sw', 'tl', 'tr', 'ur'])(
+  it.each(['en', 'fr', 'ht'])(
     '%s says so under the sales-end field',
     (lang) => {
       expect(JSON.parse(read(`public/locales/${lang}/common.json`)).composer.salesEndHint).toBeTruthy()

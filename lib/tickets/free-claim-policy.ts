@@ -198,7 +198,7 @@ export function freeQuantityOf(lines: Array<{ listPrice: number; quantity: numbe
   return lines.reduce((sum, l) => sum + (Number(l.listPrice) > 0 ? 0 : Number(l.quantity) || 0), 0)
 }
 
-/** The pure half of the order-time check: more than MAX_FREE_TICKETS_PER_CLAIM free tickets. */
+/** The pure half of the order-time check: more than the free order ceiling (10) in one order. */
 export function freeLimitRefusal(freeQuantity: number, ceiling: number = FREE_ORDER_CEILING): FreeLinesRefusal | null {
   if (freeQuantity <= ceiling) return null
   return {
@@ -209,9 +209,58 @@ export function freeLimitRefusal(freeQuantity: number, ceiling: number = FREE_OR
 }
 
 /**
+ * A free line of an order, as the paid rails see it. `tierId` groups lines of
+ * the same type; `maxPerPerson` is the type's own "Max per person"
+ * (tierMaxPerOrder), null or absent when the organizer set none.
+ */
+export type FreeOrderLine = {
+  listPrice: number
+  quantity: number
+  tierId?: string | null
+  tierName?: string | null
+  maxPerPerson?: number | null
+}
+
+/**
+ * The pure order-time limits on the FREE lines of a cart: each free type is held
+ * to its own per-person limit (the organizer's "Max per person", else the default
+ * of 2 or the family size), and all free types together to the order ceiling (10).
+ * Lines with no tier (a legacy event) count as one type. Null when within limits.
+ */
+export function freeLinesLimitRefusal(lines: FreeOrderLine[], event: any): FreeLinesRefusal | null {
+  const free = lines.filter((l) => !(Number(l.listPrice) > 0) && (Number(l.quantity) || 0) > 0)
+  if (free.length === 0) return null
+  const ceiling = freeLimitRefusal(freeQuantityOf(free), freeOrderCeilingFor(event))
+  if (ceiling) return ceiling
+  const byType = new Map<string, { quantity: number; cap: number; name: string }>()
+  for (const l of free) {
+    const key = l.tierId ? String(l.tierId) : ''
+    const own = Number(l.maxPerPerson)
+    const cap = Number.isFinite(own) && own >= 1 ? Math.floor(own) : freeClaimCapFor(event)
+    const prev = byType.get(key)
+    byType.set(key, {
+      quantity: (prev?.quantity || 0) + (Number(l.quantity) || 0),
+      cap: prev ? Math.min(prev.cap, cap) : cap,
+      name: String(l.tierName || prev?.name || 'this ticket'),
+    })
+  }
+  for (const { quantity, cap, name } of byType.values()) {
+    if (quantity > cap) {
+      return {
+        status: 400,
+        code: 'free_limit_exceeded',
+        error: cap === 1 ? `Limit of 1 ticket per person for ${name}.` : `Limit of ${cap} tickets per person for ${name}.`,
+      }
+    }
+  }
+  return null
+}
+
+/**
  * The order-time check every paid rail (card, MonCash, SogePay) runs on the free
- * lines of a cart, before any money moves. READ-ONLY: refuses more than
- * MAX_FREE_TICKETS_PER_CLAIM free tickets (400 free_limit_exceeded) and a buyer
+ * lines of a cart, before any money moves. READ-ONLY: refuses a free type above
+ * its per-person limit or more than the order ceiling of free tickets
+ * (400 free_limit_exceeded; see freeLinesLimitRefusal) and a buyer
  * whose free claim for the event is already used (409 already_claimed; a guest
  * gets the neutral GUEST_ALREADY_CLAIMED_MESSAGE). Null when the order may proceed.
  * Fulfillment re-takes the claim lock atomically before issuing.
@@ -219,11 +268,13 @@ export function freeLimitRefusal(freeQuantity: number, ceiling: number = FREE_OR
 export async function freeLinesRefusal(
   eventId: string,
   identity: FreeClaimant,
-  lines: Array<{ listPrice: number; quantity: number }>
+  lines: FreeOrderLine[],
+  /** The event doc: its family size sets the default per-type limit. */
+  event: any
 ): Promise<FreeLinesRefusal | null> {
   const freeQuantity = freeQuantityOf(lines)
   if (freeQuantity <= 0) return null
-  const overLimit = freeLimitRefusal(freeQuantity)
+  const overLimit = freeLinesLimitRefusal(lines, event)
   if (overLimit) return overLimit
   if (await freeClaimAlreadyUsed(String(eventId), identity)) {
     return {

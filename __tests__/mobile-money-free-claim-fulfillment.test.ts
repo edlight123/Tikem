@@ -232,6 +232,37 @@ describe('free lines in a paid MonCash/SogePay order', () => {
     expect(mockFake.store.get(lockPath())).toBeUndefined()
   })
 
+  it('free lines above their type limit are re-checked and not issued; the paid lines are', async () => {
+    seedOrder('o8', {
+      quantity: 5,
+      tier_selections: [
+        { tierId: 'free', tierName: 'RSVP', quantity: 3, unitPrice: 0, listUnitPrice: 0 },
+        { tierId: 'ga', tierName: 'GA', quantity: 2, unitPrice: 1000, listUnitPrice: 1000 },
+      ],
+    })
+    const res = await fulfillPaidOrder({ orderId: 'o8', paymentMethod: 'moncash' })
+    expect(res.outcome).toBe('fulfilled')
+    expect(ticketsFor('o8').every((t: any) => t.tier_id === 'ga')).toBe(true)
+    expect(ticketsFor('o8')).toHaveLength(2)
+    expect(order('o8')).toMatchObject({ free_claim_decision: 'dropped', free_lines_dropped_reason: 'over_limit' })
+    // The over-limit order never takes the buyer's free claim.
+    expect(mockFake.store.get(lockPath())).toBeUndefined()
+  })
+
+  it("a stamped Max per person lets the type's own limit through at fulfillment", async () => {
+    seedOrder('o9', {
+      quantity: 5,
+      tier_selections: [
+        { tierId: 'free', tierName: 'RSVP', quantity: 3, unitPrice: 0, listUnitPrice: 0, maxPerPerson: 3 },
+        { tierId: 'ga', tierName: 'GA', quantity: 2, unitPrice: 1000, listUnitPrice: 1000 },
+      ],
+    })
+    const res = await fulfillPaidOrder({ orderId: 'o9', paymentMethod: 'moncash' })
+    expect(res.outcome).toBe('fulfilled')
+    expect(ticketsFor('o9')).toHaveLength(5)
+    expect(order('o9').free_claim_decision).toBe('kept')
+  })
+
   it('an order with no free line never touches the claim lock', async () => {
     seedOrder('o7', {
       quantity: 2,
