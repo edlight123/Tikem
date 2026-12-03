@@ -166,6 +166,21 @@ describe('quoteSelfCancel', () => {
     seedTicket('t1', { refund_policy: null, payment_method: 'free', price_paid: 0, charged_amount: 0 })
     expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 2 * H })).toMatchObject({ ok: true, kind: 'free' })
   })
+  it.each([
+    ['the unset marker', 'unset'],
+    ['null', null],
+  ])('sold with no policy (%s) is final: a policy added to the event later never applies', (_l, stamp) => {
+    seedTicket('t1', { refund_policy: stamp })
+    const week = { ...event, refund_policy: { v: 1, kind: 'standard', full_until_hours: 168, partial: [] } }
+    expect(quoteSelfCancel(ticket('t1'), week, { nowMs: START - 200 * H })).toEqual({ ok: false, code: 'not_cancellable' })
+  })
+  it('legacy: a ticket with NO refund_policy field at all falls back to the event current policy', () => {
+    seedTicket('t1')
+    const legacy = { ...ticket('t1') }
+    delete legacy.refund_policy
+    const week = { ...event, refund_policy: { v: 1, kind: 'standard', full_until_hours: 168, partial: [] } }
+    expect(quoteSelfCancel(legacy, week, { nowMs: START - 200 * H })).toMatchObject({ ok: true, terms: { percent: 100 } })
+  })
   it('a ticket with no snapshot falls back to the event CURRENT policy when the organizer set one', () => {
     seedTicket('t1', { refund_policy: undefined })
     const strict = { ...event, refund_policy: { v: 1, kind: 'none', full_until_hours: 0, partial: [] } }

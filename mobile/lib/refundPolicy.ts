@@ -129,6 +129,39 @@ export function refundPolicySnapshot(raw: unknown): RefundPolicy | null {
   return res.ok ? res.policy : null
 }
 
+/**
+ * The marker a ticket / order carries when it was sold with NO policy set.
+ * Final: a policy the organizer adds later never applies to it. Only a ticket
+ * with no refund_policy field at all (sold before snapshots existed) may fall
+ * back to the event's current policy.
+ */
+export const UNSET_REFUND_POLICY = 'unset' as const
+export type RefundPolicyStamp = RefundPolicy | typeof UNSET_REFUND_POLICY
+
+/** What a ticket issuer writes as refund_policy: the organizer's policy, or the 'unset' marker. */
+export function refundPolicyStamp(eventPolicy: unknown): RefundPolicyStamp {
+  return refundPolicySnapshot(eventPolicy) ?? UNSET_REFUND_POLICY
+}
+
+/** PaymentIntent metadata value for "sold with no policy" (decodeRefundPolicyStamp reads it). */
+export const UNSET_REFUND_POLICY_CODE = 'none'
+
+/** Encode a stamp for Stripe metadata: 'none' = sold with no policy, else encodeRefundPolicy. */
+export function encodeRefundPolicyStamp(stamp: RefundPolicyStamp): string {
+  return stamp === UNSET_REFUND_POLICY ? UNSET_REFUND_POLICY_CODE : encodeRefundPolicy(stamp)
+}
+
+/**
+ * Read a PaymentIntent's stamp back: 'none' is final ('unset'), a policy code
+ * decodes, and anything else (absent: a PaymentIntent made before stamps) is
+ * undefined, so the caller may fall back to the event.
+ */
+export function decodeRefundPolicyStamp(raw: unknown): RefundPolicyStamp | undefined {
+  const s = String(raw ?? '').trim()
+  if (s === UNSET_REFUND_POLICY_CODE) return UNSET_REFUND_POLICY
+  return decodeRefundPolicy(s) ?? undefined
+}
+
 /** The share of the ticket price (0..100) a cancellation at `nowMs` gets back. */
 export function refundPercentAt(policy: RefundPolicy, startMs: number | null, nowMs: number): number {
   if (policy.kind === 'none') return 0

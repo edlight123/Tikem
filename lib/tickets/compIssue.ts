@@ -1,5 +1,5 @@
 import { adminDb, adminAuth } from '@/lib/firebase/admin'
-import { refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
+import { refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import { FieldValue } from 'firebase-admin/firestore'
 import { hhmmTo12, isHaitiEvent } from '@/lib/datetime/eventClock'
 import { sendEmail, getTicketConfirmationEmail, emailSubjects, TICKET_QR_CID } from '@/lib/email'
@@ -191,7 +191,7 @@ export async function issueCompTickets(params: IssueCompParams): Promise<IssueCo
         funds_rail: 'free',
         // Every issued ticket carries the refund terms it was issued under
         // (lib/tickets/refundPolicy.ts); self-cancellation reads only this.
-        refund_policy: refundPolicySnapshot(event?.refund_policy),
+        refund_policy: refundPolicyStamp(event?.refund_policy),
         tier_id: tier.id,
         tier_name: tierName,
         ticket_type: tierName,

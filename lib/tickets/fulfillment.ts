@@ -33,7 +33,7 @@ import { recordAttributedSale } from '@/lib/tracking-links'
 import { recordInvitePurchase } from '@/lib/invites/server'
 import { guestRecipientFromOrder } from '@/lib/guest/checkout'
 import { attachTicketsToGuestOrder, isGuestId } from '@/lib/guest/identity'
-import { refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
+import { refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import { validateStoredOrderLines } from '@/lib/tickets/purchasable'
 import {
   freeLinesLimitRefusal,
@@ -717,7 +717,7 @@ export async function fulfillPaidOrder(params: {
         funds_rail: fundsRail,
         // The refund terms this ticket was sold under (lib/tickets/refundPolicy.ts):
         // self-cancellation reads this, never the event's live policy.
-        refund_policy: refundPolicySnapshot(eventDetails?.refund_policy),
+        refund_policy: refundPolicyStamp(eventDetails?.refund_policy),
         payment_id: transactionId || orderId,
         // The inventory reservation this seat is counted under, so a refund can
         // give the seat back (lib/tickets/seatReturn).

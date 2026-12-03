@@ -115,6 +115,10 @@ export function eventStartMs(event: Record<string, any> | null, ticket: Record<s
 export function ticketRefundPolicy(ticket: Record<string, any>, event?: Record<string, any> | null): RefundPolicy | null {
   const own = validateRefundPolicy(ticket?.refund_policy)
   if (own.ok) return own.policy
+  // Sold with no policy ('unset' marker, or null / anything else stored): final.
+  // A policy the organizer adds later never applies to an old sale.
+  if (ticket && ticket.refund_policy !== undefined) return null
+  // Legacy: no refund_policy field at all (sold before snapshots existed).
   const current = validateRefundPolicy(event?.refund_policy)
   return current.ok ? current.policy : null
 }

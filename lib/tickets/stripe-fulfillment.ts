@@ -67,7 +67,7 @@ import { returnSeatForRefundedTicket } from '@/lib/tickets/seatReturn'
 import { isDestinationCharge, processStripeRefund } from '@/lib/refunds'
 import { reversePromoterCommission } from '@/lib/tickets/refundExecution'
 import { refundFaceAmount } from '@/lib/tickets/refundPlan'
-import { decodeRefundPolicy, refundPolicySnapshot as organizerRefundPolicy } from '@/lib/tickets/refundPolicy'
+import { decodeRefundPolicyStamp, refundPolicyStamp } from '@/lib/tickets/refundPolicy'
 import { NO_END_TIME_SALES_GRACE_MS, parseTicketQuantity } from '@/lib/tickets/purchasable'
 import { decodeCardOrderLines, type CardOrderLine } from '@/lib/checkout/card-order-lines'
 import { recordFreeClaimTickets, releaseUnusedFreeClaimForOrder, takeFreeClaimForOrder } from '@/lib/tickets/free-claim-policy'
@@ -908,7 +908,9 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
           }
         : { add_ons_ticket_id: ticketIds[0] }
 
-  const refundPolicySnapshot = decodeRefundPolicy(m.refundPolicy) ?? organizerRefundPolicy(eventDetails?.refund_policy)
+  // The PaymentIntent's stamp is final ('none' = sold with no policy). Only a
+  // PaymentIntent with no stamp at all reads the event now.
+  const refundPolicySnapshot = decodeRefundPolicyStamp(m.refundPolicy) ?? refundPolicyStamp(eventDetails?.refund_policy)
   const buildTicket = (id: string, plan: TicketPlan) => ({
     id,
     event_id: eventId,
