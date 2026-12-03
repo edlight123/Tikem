@@ -366,8 +366,8 @@ export default {
       noAccount: "Don't have an account?",
       signUp: 'Sign Up',
       eyebrow: 'HAITI & THE DIASPORA',
-      headlineLead: 'Where Haiti goes ',
-      headlineAccent: 'out.',
+      headlineLead: 'The culture, ',
+      headlineAccent: 'everywhere.',
     },
     // Phone sign-in with a WhatsApp code (behind the phone-auth flag).
     phone: {
