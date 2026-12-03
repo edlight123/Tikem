@@ -162,6 +162,10 @@ describe('quoteSelfCancel', () => {
     seedTicket('t1', { refund_policy: { v: 1, kind: 'standard', full_until_hours: -5, partial: [] } })
     expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })).toEqual({ ok: false, code: 'not_cancellable' })
   })
+  it('an event with no policy: a free ticket can still be given back to free the seat', () => {
+    seedTicket('t1', { refund_policy: null, payment_method: 'free', price_paid: 0, charged_amount: 0 })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 2 * H })).toMatchObject({ ok: true, kind: 'free' })
+  })
   it('a ticket with no snapshot falls back to the event CURRENT policy when the organizer set one', () => {
     seedTicket('t1', { refund_policy: undefined })
     const strict = { ...event, refund_policy: { v: 1, kind: 'none', full_until_hours: 0, partial: [] } }

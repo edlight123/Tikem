@@ -818,7 +818,8 @@ function PaymentForm({
         {/* The refund terms this order is bought under (snapshotted on the tickets). */}
         {refundPolicyText ? (
           <Text style={[styles.feeNonRefundable, { marginTop: 8 }]}>
-            {refundPolicyText} {t('refundPolicy.feeNote')}
+            {refundPolicyText}
+            {refundPolicyText !== t('refundPolicy.unset') ? ` ${t('refundPolicy.feeNote')}` : ''}
           </Text>
         ) : null}
         {/* Security Badge */}

@@ -11,7 +11,7 @@ import { cleanEventLanguages } from '@/lib/event-languages'
 import { venueDetailsForReader } from '@/lib/events/venue-details'
 import { decodeEntities, decodeEventText } from '@/lib/text/entities'
 import { capacityTotalOf, displayTotalTickets } from '@/lib/events/capacityTotal'
-import { normalizeRefundPolicy } from '@/lib/tickets/refundPolicy'
+import { refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
 import { cache } from 'react'
 import { adminDb } from '@/lib/firebase/admin'
 import { normalizeCountryCode } from '@/lib/payment-provider'
@@ -271,7 +271,7 @@ async function getEventByIdUncached(eventId: string): Promise<Event | null> {
         capacity_total: capacityTotalOf(data),
         // The organizer refund policy (lib/tickets/refundPolicy.ts): the page and
         // checkout print it. Normalized here, so an invalid stored one reads as the default.
-        refund_policy: normalizeRefundPolicy(data?.refund_policy),
+        refund_policy: refundPolicySnapshot(data?.refund_policy),
         tickets_sold: data?.tickets_sold || 0,
         tickets_available: data?.tickets_available,
         is_published: data?.is_published,

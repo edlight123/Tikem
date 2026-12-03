@@ -106,7 +106,7 @@ import { useAppMode } from '../../contexts/AppModeContext';
 import StatusChip from '../../components/StatusChip';
 import FeeIncidenceCard from '../../components/organizer/FeeIncidenceCard';
 import RefundCapacityCard from '../../components/organizer/RefundCapacityCard';
-import { DEFAULT_REFUND_POLICY, draftFromPolicy, normalizeRefundPolicy, policyFromDraft, type RefundPolicyDraft } from '../../lib/refundPolicy';
+import { DEFAULT_REFUND_POLICY, draftFromPolicy, normalizeRefundPolicy, policyFromDraft, refundPolicySnapshot, type RefundPolicyDraft } from '../../lib/refundPolicy';
 import { capacityTotalOf, validateCapacityTotal } from '../../lib/capacityTotal';
 import LineupEditor from '../../components/organizer/LineupEditor';
 import MirrorBallDropzone from '../../components/organizer/MirrorBallDropzone';
@@ -618,6 +618,10 @@ export default function CreateEventFlowRefactored() {
   const storedPlaceRef = useRef<{ timezone: unknown; country: unknown; city: unknown } | null>(null);
   // What the event has sold (edit mode): the floor for its event-wide capacity.
   const ticketsSoldRef = useRef(0);
+  // The policy the event already had (edit mode), and whether the organizer
+  // touched the picker. An event without a policy only gets one when they do.
+  const storedRefundPolicyRef = useRef<ReturnType<typeof refundPolicySnapshot>>(null);
+  const refundTouchedRef = useRef(false);
   // Edit mode: whether the stored event was already password-protected (so a
   // code hash exists and a blank code field may keep it).
   const storedProtectedRef = useRef(false);
@@ -897,6 +901,7 @@ export default function CreateEventFlowRefactored() {
           capacity_total: capacityTotalOf(event as any) ? String(capacityTotalOf(event as any)) : '',
         });
         ticketsSoldRef.current = Math.max(0, Number((event as any).tickets_sold) || 0);
+        storedRefundPolicyRef.current = refundPolicySnapshot((event as any).refund_policy);
         // Capture the series membership so edit mode can offer "apply to series".
         setSeriesId((event as any).series_id || null);
         storedProtectedRef.current = Boolean((event as any).is_password_protected);
@@ -1944,7 +1949,11 @@ export default function CreateEventFlowRefactored() {
       }),
       fee_incidence: incidenceForEvent({ country: draft.country, fee_incidence }),
       // Validated before save (validate); the rules check both again.
-      ...(refundPolicy.ok ? { refund_policy: refundPolicy.policy } : {}),
+      ...(refundTouchedRef.current && refundPolicy.ok
+        ? { refund_policy: refundPolicy.policy }
+        : storedRefundPolicyRef.current
+          ? { refund_policy: storedRefundPolicyRef.current }
+          : {}),
       ...(capacityTotal.ok ? { capacity_total: capacityTotal.value } : {}),
       guestlist: lineup.filter((g) => g.name.trim()).map(lineupEntryToRecord),
       // Kept only while the date still sits near that same day.
@@ -3545,7 +3554,10 @@ export default function CreateEventFlowRefactored() {
                   <RefundCapacityCard
                     showPolicy={hasPaidTier && !eventDraft.pay_at_door}
                     draft={eventDraft.refund_draft}
-                    onDraftChange={(refund_draft) => updateDraft({ refund_draft })}
+                    onDraftChange={(refund_draft) => {
+                      refundTouchedRef.current = true;
+                      updateDraft({ refund_draft });
+                    }}
                     capacity={eventDraft.capacity_total}
                     onCapacityChange={(capacity_total) => updateDraft({ capacity_total })}
                     ticketsSold={ticketsSoldRef.current}

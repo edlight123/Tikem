@@ -6,7 +6,7 @@
  * on the ticket. Paid tickets only: a free ticket is simply cancelled.
  */
 import { useTranslation } from 'react-i18next'
-import { describeRefundPolicy, normalizeRefundPolicy } from '@/lib/tickets/refundPolicy'
+import { describeRefundPolicy, refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
 
 type Props = {
   policy: unknown
@@ -19,9 +19,12 @@ type Props = {
 
 export function useRefundPolicyLine(policy: unknown, startsAt: string | null | undefined, timeZone: string | null | undefined) {
   const { t, i18n } = useTranslation('tickets')
+  const set = refundPolicySnapshot(policy)
+  // No policy set by the organizer: no refunds through Tikèm (ask the organizer).
+  if (!set) return t('refundPolicy.unset', { defaultValue: 'Refunds: none through Tikèm. You can ask the organizer.' }) as string
   const startMs = startsAt ? new Date(startsAt).getTime() : NaN
   return describeRefundPolicy(
-    normalizeRefundPolicy(policy),
+    set,
     Number.isFinite(startMs) ? startMs : null,
     i18n.language || 'en',
     timeZone,
@@ -43,7 +46,7 @@ export default function RefundPolicyNote({ policy, startsAt, timeZone, className
   return (
     <p className={className ?? 'text-xs text-fg-subtle'}>
       {line}
-      {withFeeNote ? (
+      {withFeeNote && refundPolicySnapshot(policy) ? (
         <>
           {' '}
           {t('refundPolicy.feeNote', {

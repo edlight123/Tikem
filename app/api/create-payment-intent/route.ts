@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { encodeRefundPolicy, normalizeRefundPolicy } from '@/lib/tickets/refundPolicy'
+import { encodeRefundPolicy, refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
 import { createClient } from '@/lib/firebase-db/server'
 import { getCurrentUser } from '@/lib/auth'
 import { resolvePromoCode, promoBuyerKey, promoCanCoverOrder } from '@/lib/promo-codes'
@@ -874,7 +874,11 @@ export async function POST(request: Request) {
           // The refund policy the buyer was shown (lib/tickets/refundPolicy.ts),
           // snapshotted onto every ticket at fulfillment: a later edit never
           // changes the terms of a ticket already sold.
-          refundPolicy: encodeRefundPolicy(normalizeRefundPolicy((event as any)?.refund_policy)),
+          // '' when the organizer set no policy: the tickets carry none.
+          refundPolicy: (() => {
+            const snap = refundPolicySnapshot((event as any)?.refund_policy)
+            return snap ? encodeRefundPolicy(snap) : ''
+          })(),
           faceValueCents: String(faceValueCents),
           buyerFeeCents: String(buyerPricing.buyerFee),
           chargeAmountCents: String(amountCents),

@@ -55,9 +55,14 @@ describe('validateRefundPolicy', () => {
   })
 
   it('normalizes anything invalid or missing to the default (full until 24h)', () => {
+    // Tikèm: no policy means no refunds through Tikèm, never a silent opt-in.
     expect(policy.normalizeRefundPolicy(undefined)).toEqual(policy.DEFAULT_REFUND_POLICY)
     expect(policy.normalizeRefundPolicy({ kind: 'weird' })).toEqual(policy.DEFAULT_REFUND_POLICY)
-    expect(policy.DEFAULT_REFUND_POLICY).toEqual(std(24))
+    expect(policy.DEFAULT_REFUND_POLICY).toEqual({ v: 1, kind: 'none', full_until_hours: 0, partial: [] })
+    expect(policy.refundPolicySnapshot(undefined)).toBeNull()
+    expect(policy.refundPolicySnapshot({ kind: 'weird' })).toBeNull()
+    expect(policy.refundPolicySnapshot(std(24))).toEqual(std(24))
+    expect(policy.STANDARD_24H_POLICY).toEqual(std(24))
   })
 })
 
@@ -124,11 +129,11 @@ describe('printing the policy in the event time zone', () => {
   }
 
   it('prints the owner example in Vancouver time', () => {
-    const line = policy.describeRefundPolicy(policy.DEFAULT_REFUND_POLICY, START, 'en-US', 'America/Vancouver', t)
+    const line = policy.describeRefundPolicy(policy.STANDARD_24H_POLICY, START, 'en-US', 'America/Vancouver', t)
     expect(line).toBe('Refunds: full until Dec 11, 11:00 AM PST; none after')
   })
   it('the same instant prints in Montréal as 2:00 PM EST', () => {
-    const line = policy.describeRefundPolicy(policy.DEFAULT_REFUND_POLICY, START, 'en-US', 'America/Toronto', t)
+    const line = policy.describeRefundPolicy(policy.STANDARD_24H_POLICY, START, 'en-US', 'America/Toronto', t)
     expect(line).toBe('Refunds: full until Dec 11, 2:00 PM EST; none after')
   })
   it('prints the partial window', () => {

@@ -134,7 +134,7 @@ import type { FlyerRead } from '@/lib/flyer/parse'
 import { useOrgRole } from '@/components/organizer/OrgRoleProvider'
 import { POSTER_ALT_MAX, cleanPosterAlt } from '@/lib/posterAlt'
 import RefundCapacityFields from '@/components/organizer/RefundCapacityFields'
-import { draftFromPolicy, normalizeRefundPolicy, policyFromDraft, type RefundPolicyDraft } from '@/lib/tickets/refundPolicy'
+import { draftFromPolicy, normalizeRefundPolicy, policyFromDraft, refundPolicySnapshot, type RefundPolicyDraft } from '@/lib/tickets/refundPolicy'
 import { capacityTotalOf, validateCapacityTotal } from '@/lib/events/capacityTotal'
 import { fromWallClockCarrier, isValidZone, isoToZonedInput, toWallClockCarrier, toZonedParts, zoneLabel, zonedInputToIso, zonedPartsToIso } from '@/lib/events/zonedTime'
 import {
@@ -1038,9 +1038,17 @@ export default function EventComposer({
   )
   // The refund policy (lib/tickets/refundPolicy.ts; default: full until 24h
   // before) and the event-wide capacity across ticket types.
-  const [refundDraft, setRefundDraft] = useState<RefundPolicyDraft>(() =>
+  // An event without a policy starts on "No refunds" and is only given one when
+  // the organizer touches the picker: nobody is silently opted into refunds.
+  const storedRefundPolicy = refundPolicySnapshot((event as any)?.refund_policy)
+  const [refundDraft, setRefundDraftState] = useState<RefundPolicyDraft>(() =>
     draftFromPolicy(normalizeRefundPolicy((event as any)?.refund_policy))
   )
+  const [refundTouched, setRefundTouched] = useState(false)
+  const setRefundDraft = (d: RefundPolicyDraft) => {
+    setRefundTouched(true)
+    setRefundDraftState(d)
+  }
   const [capacityTotalInput, setCapacityTotalInput] = useState<string>(() => {
     const n = capacityTotalOf(event as any)
     return n ? String(n) : ''
@@ -1748,7 +1756,8 @@ export default function EventComposer({
       fee_incidence: passFeesToBuyer ? 'buyer' : 'organizer',
       // Refund terms for tickets sold from now on (each ticket keeps the policy
       // it was sold under) and the event-wide cap; firestore.rules check both.
-      refund_policy: refundPolicyCheck.ok ? refundPolicyCheck.policy : normalizeRefundPolicy((event as any)?.refund_policy),
+      refund_policy:
+        refundTouched && refundPolicyCheck.ok ? refundPolicyCheck.policy : storedRefundPolicy,
       capacity_total: capacityTotalCheck.ok ? capacityTotalCheck.value : capacityTotalOf(event as any),
       // Add-ons ride on the event doc; firestore.rules require the flag with them.
       add_ons: savedAddOns,

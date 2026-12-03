@@ -2,7 +2,7 @@
  * "Refunds: full until Dec 11, 11:00 AM EST; none after" in the app's language
  * and the EVENT's time zone (web parity: components/events/RefundPolicyNote).
  */
-import { describeRefundPolicy, normalizeRefundPolicy } from './refundPolicy';
+import { describeRefundPolicy, refundPolicySnapshot } from './refundPolicy';
 import { eventTimeZone } from './dates';
 import { isHaitiEvent, HAITI_ZONE } from './eventClock';
 
@@ -21,9 +21,12 @@ export function refundPolicyText(
   t: Translate
 ): string {
   // A Haiti event without a stored zone still prints on Haiti's clock.
+  const set = refundPolicySnapshot(policy);
+  // No policy set by the organizer: no refunds through Tikèm (ask the organizer).
+  if (!set) return t('refundPolicy.unset');
   const zone = eventTimeZone(event as any) ?? (isHaitiEvent(event as any) ? HAITI_ZONE : undefined);
   return describeRefundPolicy(
-    normalizeRefundPolicy(policy),
+    set,
     startMsOf(event?.start_datetime),
     language,
     zone,

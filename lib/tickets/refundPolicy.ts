@@ -25,9 +25,11 @@
  * a holder's own cancellation (Tikèm's service fee is kept; Tikèm absorbs the
  * card processing), lib/tickets/selfCancelTerms.ts.
  *
- * DEFAULT (owner decision, 2026-11-27): full refund until 24 hours before the
- * start, none after. An event without a policy, or with one that fails
- * validation, reads as the default.
+ * DEFAULT (Tikèm, 2026-12-03): an event without a policy keeps today's
+ * behaviour: no refunds through Tikèm (holders may still ask the organizer
+ * through the refund-request flow). Only a policy the organizer picked is
+ * snapshotted (refundPolicySnapshot) and lets holders self-cancel for money.
+ * normalizeRefundPolicy reads anything missing or invalid as "no refunds".
  */
 
 export type RefundPolicyWindow = { until_hours: number; percent: number }
@@ -48,7 +50,8 @@ export const MAX_PARTIAL_WINDOWS = 2
 /** The composer's presets: 24 hours, 48 hours, 7 days. Anything else is "custom". */
 export const REFUND_CUTOFF_PRESETS = [24, 48, 168] as const
 
-export const DEFAULT_REFUND_POLICY: RefundPolicy = {
+/** The composer's first preset: a full refund until 24 hours before the start. */
+export const STANDARD_24H_POLICY: RefundPolicy = {
   v: 1,
   kind: 'standard',
   full_until_hours: DEFAULT_REFUND_CUTOFF_HOURS,
@@ -56,6 +59,9 @@ export const DEFAULT_REFUND_POLICY: RefundPolicy = {
 }
 
 export const NO_REFUNDS_POLICY: RefundPolicy = { v: 1, kind: 'none', full_until_hours: 0, partial: [] }
+
+/** What an event with no policy (or an invalid one) reads as: no refunds through Tikèm. */
+export const DEFAULT_REFUND_POLICY: RefundPolicy = NO_REFUNDS_POLICY
 
 export type RefundPolicyError =
   | 'shape'
@@ -107,10 +113,20 @@ export function validateRefundPolicy(
   return { ok: true, policy: { v: 1, kind: 'standard', full_until_hours: r.full_until_hours, partial } }
 }
 
-/** The policy to apply: a valid stored one, else the default. */
+/** The policy to apply: a valid stored one, else the default (no refunds). */
 export function normalizeRefundPolicy(raw: unknown): RefundPolicy {
   const res = validateRefundPolicy(raw)
   return res.ok ? res.policy : { ...DEFAULT_REFUND_POLICY, partial: [] }
+}
+
+/**
+ * The policy the ORGANIZER set, or null when they set none (or it is invalid).
+ * What every ticket issuer snapshots: an event without a policy issues tickets
+ * with refund_policy null, which never self-cancel for money.
+ */
+export function refundPolicySnapshot(raw: unknown): RefundPolicy | null {
+  const res = validateRefundPolicy(raw)
+  return res.ok ? res.policy : null
 }
 
 /** The share of the ticket price (0..100) a cancellation at `nowMs` gets back. */
