@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { doc, getDoc, collection, addDoc, Timestamp, query, where, getDocs, deleteDoc } from 'firebase/firestore';
+import { getEventDoc } from '../lib/privateEvent';
 import { db } from '../config/firebase';
 import { backendJson } from '../lib/api/backend';
 import { getPromoterRef, setPromoterRef } from '../lib/promoterRef';
@@ -446,7 +447,8 @@ export default function EventDetailScreen({ route, navigation }: any) {
             return null;
           });
       const [eventDoc, earlyProfile] = await Promise.all([
-        getDoc(doc(db, 'events', eventId)),
+        // A private event: the holder's pass, asked for when missing (lib/privateEvent).
+        getEventDoc(eventId),
         knownOrganizer ? readProfile(knownOrganizer) : Promise.resolve(undefined),
       ]);
       if (eventDoc.exists()) {

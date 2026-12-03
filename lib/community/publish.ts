@@ -12,6 +12,7 @@
 import { adminAuth, adminDb } from '@/lib/firebase/admin'
 import { timezoneForEvent } from '@/lib/events/composer-country'
 import { firstPublishStamp } from '@/lib/events/publishedAt'
+import { privateFlag } from '@/lib/events/private-access'
 import { fieldsFromSubmission, parseSubmissionFields, parseSubmitterDetails, submissionToEvent } from '@/lib/community/submissions'
 import { ensureCommunityOrg } from '@/lib/community/org'
 import { holdReasons, RATE_WINDOW_MS, type HoldReason } from '@/lib/community/trust'
@@ -109,7 +110,7 @@ export async function decideShare(p: {
     if (event) {
       const eventRef = adminDb.collection('events').doc()
       const batch = adminDb.batch()
-      batch.set(eventRef, { ...event, ...firstPublishStamp(null, nowIso), created_by: p.uid, community_auto: true })
+      batch.set(eventRef, { ...event, ...privateFlag(event), ...firstPublishStamp(null, nowIso), created_by: p.uid, community_auto: true })
       batch.set(subRef, { ...p.submission, status: 'approved', auto_published: true, event_id: eventRef.id, decided_at: nowIso })
       await batch.commit()
       return { status: 'published', eventId: eventRef.id, submissionId: subRef.id }

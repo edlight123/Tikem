@@ -319,7 +319,7 @@ export async function POST(request: NextRequest) {
 
     for (const e of eventsToCreate) {
       const ref = adminDb.collection('events').doc()
-      batch.set(ref, { ...e, id: ref.id })
+      batch.set(ref, { ...e, is_private: false, id: ref.id })
 
       // Create a default tier so tier-based purchase flows work out of the box.
       // Use a deterministic ID so reruns won't create duplicate tiers.

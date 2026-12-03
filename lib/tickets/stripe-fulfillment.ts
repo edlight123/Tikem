@@ -43,6 +43,7 @@
  * headed for a refund it stays headed for one).
  */
 
+import { grantTicketHolderRead } from '@/lib/events/private-access'
 import { createHmac } from 'node:crypto'
 import { adminDb } from '@/lib/firebase/admin'
 import { addTicketToEarnings } from '@/lib/earnings'
@@ -1142,6 +1143,8 @@ export async function fulfillStripeOrder(input: StripeOrderInput): Promise<Strip
         out.confirmation_error = String(err?.message || err)
       }
     }
+    // A private event's buyer may read its page (lib/events/private-access).
+    if (!guest) await grantTicketHolderRead(eventDetails, eventId, input.buyerId ? String(input.buyerId) : null)
     try {
       if (!guest && !String(input.buyerId || '').startsWith('guest_')) {
         await notifyTicketPurchase(input.buyerId, eventId, eventDetails?.title || 'Event', quantity)

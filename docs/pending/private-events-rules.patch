@@ -1,0 +1,87 @@
+diff --git a/firestore.rules b/firestore.rules
+index a7c4b85f7..09f565703 100644
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -113,6 +113,41 @@ service cloud.firestore {
+       return isSignedIn() && (orgId == request.auth.uid || isOrgTeam(orgId, ['admin', 'manager']));
+     }
+ 
++    // Private events (audit 2026-11-26): `is_private == true` or the legacy
++    // `visibility == 'private'`. Their docs are readable only by the org's
++    // team, the event's staff, a platform admin, and people holding access:
++    // an access-code grant (events/{id}/access_grants/{uid}) or a ticket
++    // (event_access/{eventId}_{uid}, server-written when a ticket is issued or
++    // checked by /api/events/[id]/private-view). Every public LIST query must
++    // say `where('is_private', '==', false)` (scripts/backfill-is-private.mjs
++    // stamps the field on every event), or Firestore rejects it.
++    function isPrivateEventData(data) {
++      return data.get('is_private', false) == true || data.get('visibility', '') == 'private';
++    }
++
++    function isPlatformAdmin() {
++      return isSignedIn() &&
++        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
++        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin'];
++    }
++
++    function canReadPrivateEvent(eventId, data) {
++      return isSignedIn() && (
++        managesOrg(data.get('organizer_id', '')) ||
++        data.get('organizerId', '') == request.auth.uid ||
++        exists(/databases/$(database)/documents/events/$(eventId)/members/$(request.auth.uid)) ||
++        exists(/databases/$(database)/documents/events/$(eventId)/access_grants/$(request.auth.uid)) ||
++        exists(/databases/$(database)/documents/event_access/$(eventId + '_' + request.auth.uid)) ||
++        isPlatformAdmin()
++      );
++    }
++
++    // A client write may not leave a legacy visibility 'private' without the
++    // is_private flag the list rule reads.
++    function privateFlagConsistent(data) {
++      return data.get('visibility', '') != 'private' || data.get('is_private', false) == true;
++    }
++
+     function isEventOrganizer(eventId) {
+       return isSignedIn() && (
+         eventDoc(eventId).data.organizer_id == request.auth.uid ||
+@@ -364,7 +399,12 @@ service cloud.firestore {
+     
+     // Events collection - public read, authenticated write for organizers
+     match /events/{eventId} {
+-      allow read: if true; // Public events are readable by everyone
++      // Public events are readable by everyone; private ones only by the
++      // people canReadPrivateEvent names. A list query is allowed when it
++      // filters is_private == false, or when every result is provably the
++      // caller's own (organizer_id == their uid).
++      allow get: if !isPrivateEventData(resource.data) || canReadPrivateEvent(eventId, resource.data);
++      allow list: if resource.data.is_private == false || isPlatformAdmin() || canReadPrivateEvent(eventId, resource.data);
+ 
+       // Currency rules:
+       // - CA => CAD only
+@@ -453,9 +493,10 @@ service cloud.firestore {
+         && validVenueDetails(request.resource.data)
+         && validOccasion(request.resource.data)
+         && validEventLanguages(request.resource.data)
++        && privateFlagConsistent(request.resource.data)
+         && isCurrencyAllowedForCountry(request.resource.data.country, request.resource.data.currency);
+ 
+-      allow update: if isSignedIn() && (
++      allow update: if isSignedIn() && privateFlagConsistent(request.resource.data) && (
+         (
+           managesOrg(resource.data.organizer_id) &&
+           // Ownership is fixed at create. Re-pointing organizer_id (or the
+@@ -648,6 +689,14 @@ service cloud.firestore {
+     }
+     
+     // Tickets collection - users can access their own tickets, organizers can access all tickets
++    // Private-event read passes for ticket holders: {eventId}_{uid}, written
++    // by the server only (lib/events/private-access). Its existence lets that
++    // user read the private event doc (canReadPrivateEvent).
++    match /event_access/{accessId} {
++      allow get: if isSignedIn() && accessId.matches('.*_' + request.auth.uid + '$');
++      allow list, write: if false;
++    }
++
+     match /tickets/{ticketId} {
+       allow read: if isSignedIn() && (
+         isTicketOwner() ||

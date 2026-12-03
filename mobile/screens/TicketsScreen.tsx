@@ -10,7 +10,8 @@ import {
 import { useTabBarSpace } from '../hooks/useTabBarSpace';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ticket, Heart } from 'lucide-react-native';
-import { collection, query, where, getDocs, documentId } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { getEventDocsByIds } from '../lib/privateEvent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../config/firebase';
 import { Skeleton, ShimmerImage } from '../components/Skeleton';
@@ -236,16 +237,13 @@ export default function TicketsScreen({ navigation }: any) {
       const eventIds = Array.from(ticketsByEvent.keys());
       const eventsData: any[] = [];
 
-      for (let i = 0; i < eventIds.length; i += 30) {
-        const chunk = eventIds.slice(i, i + 30);
-        const eventsQuery = query(
-          collection(db, 'events'),
-          where(documentId(), 'in', chunk)
-        );
-        const eventsSnapshot = await getDocs(eventsQuery);
-        if (eventsSnapshot.metadata.fromCache) fromCache = true;
+      // Chunks of 30; a private event is read with its holder pass
+      // (lib/privateEvent getEventDocsByIds).
+      {
+        const eventsSnapshot = await getEventDocsByIds(eventIds);
+        if (eventsSnapshot.fromCache) fromCache = true;
         eventsSnapshot.docs.forEach(eventDoc => {
-          const eventData = eventDoc.data();
+          const eventData: any = eventDoc.data();
           const eventTickets = ticketsByEvent.get(eventDoc.id) || [];
           eventsData.push({
             id: eventDoc.id,
@@ -328,13 +326,10 @@ export default function TicketsScreen({ navigation }: any) {
       }
       const ids = favSnap.docs.map((d) => d.data().event_id).filter(Boolean);
       const events: any[] = [];
-      for (let i = 0; i < ids.length; i += 30) {
-        const chunk = ids.slice(i, i + 30);
-        const snap = await getDocs(
-          query(collection(db, 'events'), where(documentId(), 'in', chunk)),
-        );
+      {
+        const snap = await getEventDocsByIds(ids);
         snap.docs.forEach((d) => {
-          const data = d.data();
+          const data: any = d.data();
           events.push({
             id: d.id,
             ...data,

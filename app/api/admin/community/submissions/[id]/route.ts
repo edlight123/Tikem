@@ -15,6 +15,7 @@ import { adminDb } from '@/lib/firebase/admin'
 import { parseSubmissionFields, submissionToEvent } from '@/lib/community/submissions'
 import { ensureCommunityOrg } from '@/lib/community/org'
 import { notifyCommunityMember } from '@/lib/community/notify'
+import { privateFlag } from '@/lib/events/private-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -80,7 +81,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const eventRef = adminDb.collection('events').doc()
   const batch = adminDb.batch()
-  batch.set(eventRef, { ...event, created_by: user.id })
+  batch.set(eventRef, { ...event, ...privateFlag(event), created_by: user.id })
   batch.update(ref, { status: 'approved', event_id: eventRef.id, ...decided })
   await batch.commit()
   await notifyCommunityMember({ userId: sub.submitted_by, outcome: 'published', eventId: eventRef.id, eventTitle: event.title })

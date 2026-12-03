@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { collection, query, where, getDocs } from 'firebase/firestore';
+import { getEventDocsByIds } from '../lib/privateEvent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../config/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -110,19 +111,16 @@ export default function EventTicketsScreen({ route, navigation }: any) {
 
     try {
       // Fetch event details
-      const eventQuery = query(
-        collection(db, 'events'),
-        where('__name__', '==', eventId)
-      );
-      const eventSnapshot = await getDocs(eventQuery);
+      // A private event is read with the holder's pass (lib/privateEvent).
+      const eventSnapshot = await getEventDocsByIds([eventId]);
 
       let resolvedEvent: any = null;
       // Firestore runs on a memory-only cache here: offline, getDocs resolves
       // from the (often empty) session cache instead of throwing.
-      let fromCache = eventSnapshot.metadata.fromCache;
-      if (!eventSnapshot.empty) {
+      let fromCache = eventSnapshot.fromCache;
+      if (eventSnapshot.docs.length) {
         const eventDoc = eventSnapshot.docs[0];
-        const eventData = eventDoc.data();
+        const eventData: any = eventDoc.data();
         resolvedEvent = {
           id: eventDoc.id,
           ...eventData,

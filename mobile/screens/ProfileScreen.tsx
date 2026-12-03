@@ -43,6 +43,7 @@ import {
 } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import { collection, getDocs, query, where } from 'firebase/firestore';
+import { getEventDocsByIds } from '../lib/privateEvent';
 
 import { useAuth } from '../contexts/AuthContext';
 import { useAppMode } from '../contexts/AppModeContext';
@@ -229,15 +230,14 @@ export default function ProfileScreen() {
       let attended = 0;
       let posterEvents: any[] = [];
       if (eventIds.length) {
-        const eventSnaps = await Promise.all(
-          eventIds.map((eventId) => getDocs(query(collection(db, 'events'), where('__name__', '==', eventId))))
-        );
+        // A private event is read with the holder's pass (lib/privateEvent).
+        const eventSnaps = (await getEventDocsByIds(eventIds)).docs;
 
         // Normalize dates once so downstream cards get real Date objects (guarded).
         const events = eventSnaps
           .map((s) => {
-            if (s.empty) return null;
-            const raw = { id: s.docs[0].id, ...s.docs[0].data() } as any;
+            if (!s.exists()) return null;
+            const raw = { id: s.id, ...s.data() } as any;
             // Deleted events drop out, as on the web.
             if (raw.deleted || raw.deleted_at) return null;
             return {

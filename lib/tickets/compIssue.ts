@@ -8,6 +8,7 @@ import { generateTicketQRCodeBuffer } from '@/lib/qrcode'
 import { releaseInventoryReservation, reserveInventoryAtomic } from '@/lib/tickets/inventory'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { createGuestOrder, attachTicketsToGuestOrder, guestTicketUrl, guestTokenFor } from '@/lib/guest/identity'
+import { grantTicketHolderRead } from '@/lib/events/private-access'
 
 /**
  * Organizer-issued free tickets: comps (events/[id]/comps) and guest-list
@@ -299,6 +300,9 @@ export async function issueCompTickets(params: IssueCompParams): Promise<IssueCo
       console.warn(`[${source}] ticket issued but email failed`, { message: (mailErr as any)?.message })
     }
   }
+
+  // A private event's holder may read its page (lib/events/private-access).
+  await grantTicketHolderRead(event, eventId, recipientUid)
 
   return {
     ok: true,

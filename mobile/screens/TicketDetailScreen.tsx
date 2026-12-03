@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking } from 'react-native';
 import { ChevronLeft, ChevronRight, Calendar, MapPin, User as UserIcon, Send, Star, RotateCcw, CalendarPlus, Navigation, Receipt } from 'lucide-react-native';
 import { doc, getDoc } from 'firebase/firestore';
+import { getEventDoc } from '../lib/privateEvent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth, db } from '../config/firebase';
 import { backendJson } from '../lib/api/backend';
@@ -138,7 +139,7 @@ export default function TicketDetailScreen({ route }: any) {
         '';
       if (!eventId) return;
 
-      const eventDoc = await getDoc(doc(db, 'events', eventId));
+      const eventDoc = await getEventDoc(eventId);
       if (!eventDoc.exists()) return;
       const ev = eventDoc.data() as any;
       setEventPlace({
