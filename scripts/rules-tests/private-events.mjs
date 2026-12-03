@@ -3,7 +3,7 @@
  *
  * Run from the repo root (needs Java 21+ and, once, the test SDK):
  *   npm i --no-save @firebase/rules-unit-testing
- *   firebase emulators:exec --only firestore --project demo-tikra \
+ *   firebase emulators:exec --only firestore --project demo-tikem \
  *     "node scripts/rules-tests/private-events.mjs firestore.rules"
  *
  * Covers: a stranger is denied a private event; the ticket holder, access-code
@@ -19,7 +19,7 @@ import { doc, getDoc, setDoc, getDocs, collection, query, where, documentId, lim
 
 const rulesPath = process.argv[2]
 const env = await initializeTestEnvironment({
-  projectId: 'demo-tikra',
+  projectId: 'demo-tikem',
   firestore: { rules: readFileSync(rulesPath, 'utf8'), host: '127.0.0.1', port: 8080 },
 })
 
