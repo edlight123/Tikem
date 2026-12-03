@@ -2,9 +2,11 @@
  * @jest-environment node
  *
  * A ticket holder cancels their own ticket (lib/tickets/selfCancel.ts):
- *  - the fee table: price less processing before the deadline (service fee
- *    kept), the partial percentage, nothing after; the organizer gives back
- *    exactly the policy's share of the face value
+ *  - the fee table (owner decision 2026-11-27, revised): the ticket price
+ *    before the deadline (Tikèm's service fee kept, NO processing deduction),
+ *    the partial percentage, nothing after; the organizer gives back exactly
+ *    the policy's share of the face value, reversed exactly (no reverse_transfer:
+ *    transfer-reversal.test.ts pins the Stripe calls)
  *  - the policy is the one SNAPSHOTTED on the ticket, not the event's current one
  *  - idempotent: a double tap or retry moves money once (claim + Stripe key)
  *  - the quote the holder confirmed is binding ('quote_changed' otherwise)
@@ -23,9 +25,12 @@ jest.mock('@/lib/firebase/admin', () => ({
 }))
 
 const processStripeRefund = jest.fn()
+const reverseTransferShare = jest.fn()
 jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => true,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
+  reverseTransferShare: (...args: any[]) => reverseTransferShare(...args),
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikra-ticket-reversal-',
 }))
 jest.mock('@/lib/promoters', () => ({ reversePromoterSaleForTicket: async () => false }))
 jest.mock('@/lib/payouts/organizer-debt', () => ({ syncEventDeficitAfterRefund: async () => undefined }))
@@ -43,7 +48,7 @@ jest.mock('@/lib/tickets/refundApprovalPolicy', () => ({
 }))
 
 import { quoteSelfCancel, selfCancelTicket } from '@/lib/tickets/selfCancel'
-import { selfCancelTerms, processingFeeShare } from '@/lib/tickets/selfCancelTerms'
+import { selfCancelTerms } from '@/lib/tickets/selfCancelTerms'
 import { refundTicket } from '@/lib/tickets/refundExecution'
 
 const H = 3_600_000
@@ -81,6 +86,14 @@ beforeEach(() => {
   requiresApproval.mockResolvedValue(false)
   processStripeRefund.mockReset()
   processStripeRefund.mockResolvedValue({ success: true, refundId: 're_1' })
+  reverseTransferShare.mockReset()
+  reverseTransferShare.mockImplementation(async (i: any) => ({
+    success: true,
+    transferId: 'tr_1',
+    reversalId: 'trr_1',
+    amountMinor: i.amountMinor,
+    alreadyReversed: false,
+  }))
   releaseSeats.mockClear()
   notifyWaitlistForEvent.mockClear()
   sendSelfCancelEmails.mockClear()
@@ -91,43 +104,37 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks())
 
 describe('the fee table (selfCancelTerms)', () => {
+  // $100 ticket + $10 Tikèm service fee: base (charge less the service fee) = 100.
   const t = { payment_method: 'stripe_connect', price_paid: 100, charged_amount: 110 }
-  it('processing = 2.9% of the ticket charge + its share of the 30¢', () => {
-    expect(processingFeeShare(t, 1)).toBe(3.49) // 3.19 + 0.30
-    expect(processingFeeShare(t, 2)).toBe(3.34) // 3.19 + 0.15
-    expect(processingFeeShare({ ...t, payment_method: 'moncash' }, 1)).toBe(0)
-  })
-  it('before the deadline: price less processing; the service fee is not refunded', () => {
-    // base = charge − service fee = 100
-    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 100, orderSize: 1 })).toEqual({
+  it('before the deadline: the ticket price; the service fee is kept, card processing is NOT deducted', () => {
+    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 100 })).toEqual({
       percent: 100,
-      amount: 96.51,
+      amount: 100,
       currency: 'CAD',
-      processing_fee: 3.49,
       face_amount: 100,
       add_ons_face_amount: 0,
     })
   })
-  it('a partial window: the percentage of the price, less processing', () => {
-    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 50, orderSize: 1 })).toMatchObject({
-      amount: 46.51,
+  it('a partial window: the percentage of the price, nothing else taken', () => {
+    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 50 })).toMatchObject({
+      amount: 50,
       face_amount: 50,
     })
   })
   it('after the deadline: nothing, and the organizer keeps the whole face', () => {
-    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 0, orderSize: 1 })).toMatchObject({
+    expect(selfCancelTerms({ ticket: t, base: 100, currency: 'CAD', percent: 0 })).toMatchObject({
       amount: 0,
       face_amount: 0,
-      processing_fee: 0,
     })
   })
-  it('a share smaller than the processing fee refunds 0, never a negative', () => {
+  it('a small ticket still gets its share back (no processing fee to eat it)', () => {
     const cheap = { payment_method: 'stripe', price_paid: 2, charged_amount: 2 }
-    expect(selfCancelTerms({ ticket: cheap, base: 2, currency: 'CAD', percent: 10, orderSize: 1 })).toMatchObject({ amount: 0 })
+    expect(selfCancelTerms({ ticket: cheap, base: 2, currency: 'CAD', percent: 10 })).toMatchObject({ amount: 0.2, face_amount: 0.2 })
   })
   it('the first ticket of an order returns its add-ons by the same share', () => {
     const first = { ...t, add_ons_face_total: 20, charged_amount: 132, buyer_fee_charged_amount: 12 }
-    expect(selfCancelTerms({ ticket: first, base: 120, currency: 'CAD', percent: 50, orderSize: 1 })).toMatchObject({
+    expect(selfCancelTerms({ ticket: first, base: 120, currency: 'CAD', percent: 50 })).toMatchObject({
+      amount: 60,
       face_amount: 50,
       add_ons_face_amount: 10,
     })
@@ -139,13 +146,13 @@ describe('quoteSelfCancel', () => {
     seedTicket('t1')
     const now = START - 48 * H // inside the 50% window of the SNAPSHOT
     const ev = { ...event, refund_policy: { v: 1, kind: 'none', full_until_hours: 0, partial: [] } }
-    const q = quoteSelfCancel(ticket('t1'), ev, { nowMs: now, orderSize: 2 })
-    expect(q).toMatchObject({ ok: true, kind: 'paid', terms: { percent: 50, amount: 46.66 } })
+    const q = quoteSelfCancel(ticket('t1'), ev, { nowMs: now })
+    expect(q).toMatchObject({ ok: true, kind: 'paid', terms: { percent: 50, amount: 50 } })
   })
   it('a ticket sold before policies existed reads as the default (full until 24h)', () => {
     seedTicket('t1', { refund_policy: undefined })
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 24 * H, orderSize: 1 })).toMatchObject({ terms: { percent: 100 } })
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 23 * H, orderSize: 1 })).toMatchObject({ terms: { percent: 0, amount: 0 } })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 24 * H })).toMatchObject({ terms: { percent: 100 } })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 23 * H })).toMatchObject({ terms: { percent: 0, amount: 0 } })
   })
   it.each([
     ['checked in', { checked_in: true }, 'checked_in'],
@@ -156,12 +163,12 @@ describe('quoteSelfCancel', () => {
     ['pay at the door', { payment_method: 'pay_at_door' }, 'not_cancellable'],
   ])('refuses %s', (_l, extra, code) => {
     seedTicket('t1', extra)
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H, orderSize: 1 })).toEqual({ ok: false, code })
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START - 200 * H })).toEqual({ ok: false, code })
   })
   it('refuses once the event has started, and for a cancelled event', () => {
     seedTicket('t1')
-    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START, orderSize: 1 })).toEqual({ ok: false, code: 'event_started' })
-    expect(quoteSelfCancel(ticket('t1'), { ...event, status: 'cancelled' }, { nowMs: START - 200 * H, orderSize: 1 })).toEqual({
+    expect(quoteSelfCancel(ticket('t1'), event, { nowMs: START })).toEqual({ ok: false, code: 'event_started' })
+    expect(quoteSelfCancel(ticket('t1'), { ...event, status: 'cancelled' }, { nowMs: START - 200 * H })).toEqual({
       ok: false,
       code: 'event_cancelled',
     })
@@ -169,26 +176,36 @@ describe('quoteSelfCancel', () => {
 })
 
 describe('selfCancelTicket: paid, money back', () => {
-  it('refunds the confirmed amount with reverse_transfer, keeps the fee, records the organizer share, frees the seat', async () => {
+  it('refunds the ticket price, reverses exactly the organizer share, keeps the fee, frees the seat', async () => {
     seedTicket('t1')
     const now = START - 200 * H
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 96.66, nowMs: now })
-    expect(res).toMatchObject({ ok: true, outcome: 'refunded', amount: 96.66, currency: 'CAD' })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: now })
+    expect(res).toMatchObject({ ok: true, outcome: 'refunded', amount: 100, currency: 'CAD' })
     expect(processStripeRefund).toHaveBeenCalledTimes(1)
-    expect(processStripeRefund).toHaveBeenCalledWith('pi_1', 96.66, {
-      reverseTransfer: true,
+    // No proportional reverse_transfer: the exact share is reversed separately.
+    expect(processStripeRefund).toHaveBeenCalledWith('pi_1', 100, {
+      reverseTransfer: false,
       refundApplicationFee: false,
       idempotencyKey: 'tikem-ticket-refund-t1',
     })
+    expect(reverseTransferShare).toHaveBeenCalledTimes(1)
+    expect(reverseTransferShare).toHaveBeenCalledWith(
+      expect.objectContaining({ paymentIntentId: 'pi_1', amountMinor: 10_000, currency: 'CAD', ticketId: 't1' })
+    )
     expect(ticket('t1')).toMatchObject({
       status: 'refunded',
       refund_status: 'approved',
-      refund_amount: 96.66,
+      refund_amount: 100,
       refund_face_amount: 100,
       refund_addons_face_amount: 0,
       refund_fee_policy: 'retained',
       refund_source: 'attendee_cancel',
-      self_cancel_terms: { percent: 100, amount: 96.66, processing_fee: 3.34 },
+      self_cancel_terms: { percent: 100, amount: 100, face_amount: 100 },
+      refund_id: 're_1',
+      refund_reversal_status: 'reversed',
+      refund_transfer_id: 'tr_1',
+      refund_reversal_id: 'trr_1',
+      refund_reversal_amount_minor: 10_000,
     })
     expect(ticket('t1').seat_returned_at).toBeTruthy()
     expect(releaseSeats).toHaveBeenCalledWith(expect.objectContaining({ reservationId: 'stripe_pi_1', quantity: 1 }))
@@ -198,16 +215,17 @@ describe('selfCancelTicket: paid, money back', () => {
 
   it('a partial window refunds the percentage and the organizer gives back only that share', async () => {
     seedTicket('t1')
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 46.66, nowMs: START - 48 * H })
-    expect(res).toMatchObject({ ok: true, outcome: 'refunded', amount: 46.66 })
-    expect(ticket('t1')).toMatchObject({ refund_amount: 46.66, refund_face_amount: 50 })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 50, nowMs: START - 48 * H })
+    expect(res).toMatchObject({ ok: true, outcome: 'refunded', amount: 50 })
+    expect(ticket('t1')).toMatchObject({ refund_amount: 50, refund_face_amount: 50, refund_reversal_amount_minor: 5_000 })
+    expect(reverseTransferShare).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 5_000 }))
   })
 
   it('is idempotent: a second tap moves no money (true races: self-cancel-race.test.ts)', async () => {
     seedTicket('t1')
     const now = START - 200 * H
-    const a = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 96.66, nowMs: now })
-    const again = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 96.66, nowMs: now })
+    const a = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: now })
+    const again = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: now })
     expect(a.ok).toBe(true)
     expect(again).toMatchObject({ ok: false, code: 'refund_in_progress' })
     expect(processStripeRefund).toHaveBeenCalledTimes(1)
@@ -217,7 +235,7 @@ describe('selfCancelTicket: paid, money back', () => {
   it('a quote that no longer holds moves nothing and returns the new quote', async () => {
     seedTicket('t1')
     // The holder confirmed the full refund, but the 7-day deadline has passed.
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 96.66, nowMs: START - 100 * H })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: START - 100 * H })
     expect(res).toMatchObject({ ok: false, code: 'quote_changed', quote: { ok: true, terms: { percent: 50 } } })
     expect(processStripeRefund).not.toHaveBeenCalled()
     expect(ticket('t1').status).toBe('valid')
@@ -227,7 +245,7 @@ describe('selfCancelTicket: paid, money back', () => {
   it('Stripe refusing releases the claim: the ticket stays live and can be retried', async () => {
     seedTicket('t1')
     processStripeRefund.mockResolvedValue({ success: false, error: 'insufficient_funds' })
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 96.66, nowMs: START - 200 * H })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 100, nowMs: START - 200 * H })
     expect(res).toMatchObject({ ok: false, code: 'failed' })
     expect(ticket('t1').status).toBe('valid')
     expect(ticket('t1').refund_status ?? null).toBeNull()
@@ -273,7 +291,7 @@ describe('selfCancelTicket: nothing back', () => {
 
   it('a holder who confirmed a refund is never cancelled for nothing', async () => {
     seedTicket('t1')
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 46.66, nowMs: START - 2 * H })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 50, nowMs: START - 2 * H })
     expect(res).toMatchObject({ ok: false, code: 'quote_changed' })
     expect(ticket('t1').status).toBe('valid')
   })
@@ -298,14 +316,14 @@ describe('selfCancelTicket: free / RSVP', () => {
   })
 })
 
-describe('a self-cancellation held for Tikra review', () => {
+describe('a self-cancellation held for Tikèm review', () => {
   it('waits without moving money, then the approval executes exactly the confirmed terms', async () => {
     seedTicket('t1')
     requiresApproval.mockResolvedValue(true)
-    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 46.66, nowMs: START - 48 * H })
-    expect(res).toMatchObject({ ok: true, outcome: 'review', amount: 46.66 })
+    const res = await selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 50, nowMs: START - 48 * H })
+    expect(res).toMatchObject({ ok: true, outcome: 'review', amount: 50 })
     expect(processStripeRefund).not.toHaveBeenCalled()
-    expect(ticket('t1')).toMatchObject({ refund_status: 'admin_review', self_cancel_terms: { percent: 50, amount: 46.66 } })
+    expect(ticket('t1')).toMatchObject({ refund_status: 'admin_review', self_cancel_terms: { percent: 50, amount: 50 } })
     // No seat back while held, so no waitlist offer yet.
     expect(notifyWaitlistForEvent).not.toHaveBeenCalled()
 
@@ -318,8 +336,9 @@ describe('a self-cancellation held for Tikra review', () => {
       keepRefundReason: true,
       adminApprovedShortfall: { adminId: 'admin_1' },
     })
-    expect(approved).toMatchObject({ outcome: 'refunded', amount: 46.66 })
-    expect(processStripeRefund).toHaveBeenCalledWith('pi_1', 46.66, expect.objectContaining({ reverseTransfer: true }))
+    expect(approved).toMatchObject({ outcome: 'refunded', amount: 50 })
+    expect(processStripeRefund).toHaveBeenCalledWith('pi_1', 50, expect.objectContaining({ reverseTransfer: false }))
+    expect(reverseTransferShare).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 5_000 }))
     expect(ticket('t1')).toMatchObject({ status: 'refunded', refund_face_amount: 50 })
   })
 })
@@ -330,7 +349,7 @@ describe('the payout engines read what actually left the organizer', () => {
   it('a 0 refund takes nothing out of gross; a 50% one takes half', () => {
     const base = { price_paid: 100, currency: 'CAD', status: 'refunded', refund_status: 'approved' }
     expect(ticketRefundedFaceMinor({ ...base, refund_face_amount: 0, refund_amount: 0 }, 'CAD')).toBe(0)
-    expect(ticketRefundedFaceMinor({ ...base, refund_face_amount: 50, refund_amount: 46.66 }, 'CAD')).toBe(5000)
+    expect(ticketRefundedFaceMinor({ ...base, refund_face_amount: 50, refund_amount: 50 }, 'CAD')).toBe(5000)
     expect(ticketFactsFromDocs([{ ...base, refund_face_amount: 0 }]).refundedMinor).toBe(0)
   })
 })

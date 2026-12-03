@@ -42,6 +42,7 @@ import {
   type ReconcileSummary,
   reviewApprovalCovers,
 } from '@/lib/stripe-payout-releases'
+import { resumePendingTransferReversals } from '@/lib/tickets/transferReversal'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -497,6 +498,17 @@ export async function GET(request: Request) {
       reconciliation = await reconcileStuckPayoutReleases(stripe, now)
     } catch (error: any) {
       console.error('release-payouts: reconciliation failed:', error?.message || error)
+    }
+
+    // Retry the exact transfer reversals a fee-kept refund could not finish
+    // (lib/tickets/transferReversal.ts). A reversal still pending never frees
+    // money: its ticket is already 'refunded' with refund_face_amount, so
+    // loadTicketFacts subtracts that face share from what is owed either way.
+    let reversals: { attempted: number; reversed: number; stillPending: number } | null = null
+    try {
+      reversals = await resumePendingTransferReversals({ limit: 50 })
+    } catch (error: any) {
+      console.error('release-payouts: transfer reversal retry failed:', error?.message || error)
     }
 
     const { scanned, candidates } = await findCandidateEvents(now)
@@ -1021,6 +1033,7 @@ export async function GET(request: Request) {
       reconciliation: reconciliation
         ? { ...reconciliation, details: reconciliation.details.slice(0, 50) }
         : null,
+      transferReversals: reversals,
       counts,
       totalReleasedMinor,
       releasedByCurrency,

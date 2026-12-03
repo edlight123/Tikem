@@ -18,6 +18,7 @@ import {
 import { reversePromoterSaleForTicket } from '@/lib/promoters'
 import { syncEventDeficitAfterRefund } from '@/lib/payouts/organizer-debt'
 import { returnSeatForRefundedTicket } from '@/lib/tickets/seatReturn'
+import { organizerShareChargedMinor, reversalTicketFields, reverseOrganizerShare } from '@/lib/tickets/transferReversal'
 import { selfCancelTerms, storedSelfCancelTerms, type SelfCancelTerms } from '@/lib/tickets/selfCancelTerms'
 import {
   notifyAdminsOfQueuedRefunds,
@@ -45,11 +46,14 @@ import {
  *      is refunded, refund_pending, or already processing/approved/manual, so a
  *      second caller (double tap, a re-run of cancellation) gets `skipped`.
  *   2. MOVE MONEY:
- *      - card: Stripe refund in the CHARGED currency, with reverse_transfer +
- *        refund_application_fee for a destination charge, and an idempotency key
- *        per ticket so a retry can't issue a second refund
- *      - mobile money: the ticket is voided and the payout is queued in
- *        manual_refund_queue, in the same batch so neither can exist alone
+ *      - card: Stripe refund in the CHARGED currency, with an idempotency key
+ *        per ticket so a retry can't issue a second refund. On a destination
+ *        charge, a refund of the whole charge (fee included) sends
+ *        reverse_transfer + refund_application_fee; a refund that keeps
+ *        Tikèm's fee sends neither and then reverses the organizer's EXACT
+ *        share (lib/tickets/transferReversal.ts)
+ *      - manual (no refund API): the ticket is voided and the payout is queued
+ *        in manual_refund_queue, in the same batch so neither can exist alone
  *   3. On failure, either release the claim (the organizer can retry) or hold
  *      the ticket void with `refund_status: 'failed'` (cancellation — a ticket
  *      for a dead event must not scan while its money is being chased).
@@ -100,7 +104,7 @@ import {
  * - event_cancelled   event cancellation: the whole charge goes back
  * - attendee_cancel   the holder cancelled their own ticket under the refund
  *                     policy they bought under (lib/tickets/selfCancel.ts):
- *                     the policy's share, less the processing fee
+ *                     the policy's share of the ticket price (Tikèm's fee kept)
  */
 export type RefundReason = 'organizer_refund' | 'event_cancelled' | 'event_changed' | 'attendee_cancel'
 
@@ -234,7 +238,6 @@ export type RefundTicketOptions = {
    */
   selfCancel?: {
     percent: number
-    orderSize: number
     expectedAmount?: number | null
   }
 }
@@ -464,7 +467,6 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         base: decidedPlan.amount,
         currency: decidedPlan.currency,
         percent: options.selfCancel.percent,
-        orderSize: options.selfCancel.orderSize,
       })
       const expected = options.selfCancel.expectedAmount
       if (t.amount <= 0 || (typeof expected === 'number' && Math.abs(t.amount - expected) > 0.005)) {
@@ -683,14 +685,21 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
   // 2. Move the money (or queue it).
   if (p.rail === 'stripe' || p.rail === 'stripe_connect') {
     let refundId: string | null = null
+    const paymentIntentId = String(p.paymentRef)
+    let exactReversal = false
     try {
-      const paymentIntentId = String(p.paymentRef)
       // `payment_method` under-reports destination charges on older tickets, so
       // a plain 'stripe' sale is checked against Stripe itself.
       const destination =
         p.rail === 'stripe_connect' || (knownDestination ?? (await isDestinationCharge(paymentIntentId)) === true)
+      // A refund that KEEPS Tikèm's fee goes out without reverse_transfer (it is
+      // proportional to refund / charge and would pull back less than the
+      // organizer owes); their exact share is reversed right after
+      // (lib/tickets/transferReversal.ts). A refund of the whole charge keeps
+      // reverse_transfer + refund_application_fee: proportional is exact then.
+      exactReversal = destination && feeFields.refund_fee_policy === 'retained'
       const res = await processStripeRefund(paymentIntentId, p.amount, {
-        reverseTransfer: destination,
+        reverseTransfer: destination && !exactReversal,
         // Tikèm's application fee goes back only when the service fee does
         // (cancellation / event changed). A buyer-requested refund keeps it.
         refundApplicationFee: destination && feeFields.refund_fee_policy === 'refunded',
@@ -703,7 +712,37 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
       return failWith(e)
     }
 
-    // Stripe accepted it. From here on the money is gone: never undo the claim.
+    // Stripe accepted it. Pull back exactly the organizer's share. A failure
+    // leaves transfer_reversals/{ticketId} 'needs_reversal' for the release
+    // cron to retry and the admins to see; the ticket is refunded either way
+    // and its face share counts as owed in every payout engine.
+    let reversalFields: Record<string, any> = {}
+    if (exactReversal) {
+      try {
+        const rec = await reverseOrganizerShare({
+          ticketId,
+          paymentIntentId,
+          refundId,
+          amountMinor: organizerShareChargedMinor({
+            ticket,
+            refundAmount: p.amount,
+            refundCurrency: p.currency,
+            faceAmount: faceFields.refund_face_amount,
+            addOnsFaceAmount: terms ? terms.add_ons_face_amount : positive(ticket.add_ons_face_total),
+          }),
+          currency: p.currency,
+          eventId: event.id,
+          organizerId: event.organizer_id || null,
+          reason,
+        })
+        reversalFields = reversalTicketFields(rec)
+      } catch (e: any) {
+        console.error('[refund] transfer reversal step failed', { ticketId, message: e?.message })
+        reversalFields = { refund_reversal_status: 'needs_reversal', refund_reversal_error: String(e?.message || e) }
+      }
+    }
+
+    // From here on the money is gone: never undo the claim.
     const recorded = await recordSettledRefund(
       ref,
       ticketId,
@@ -715,6 +754,7 @@ export async function refundTicket(ticketId: string, options: RefundTicketOption
         ...faceFields,
         ...feeFields,
         refund_id: refundId,
+        ...reversalFields,
         ...reasonFields,
         refund_error: null,
         refunded_by: actorId,

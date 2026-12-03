@@ -20,6 +20,8 @@ const processStripeRefund = jest.fn()
 jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => true,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
+  reverseTransferShare: async (i: any) => ({ success: true, transferId: 'tr_1', reversalId: 'trr_1', amountMinor: i.amountMinor, alreadyReversed: false }),
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikra-ticket-reversal-',
 }))
 jest.mock('@/lib/promoters', () => ({ reversePromoterSaleForTicket: async () => false }))
 jest.mock('@/lib/payouts/organizer-debt', () => ({ syncEventDeficitAfterRefund: async () => undefined }))
@@ -90,14 +92,14 @@ async function sellTwo(paid: boolean) {
 
 it('two simultaneous paid cancels: one refund, one seat back', async () => {
   await sellTwo(true)
-  // 50 − (1.45 + 0.30) = 48.25
+  // The ticket price (organizer absorbs the fee): 50 back, no processing deducted.
   const out = await Promise.all(
-    [1, 2, 3].map(() => selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 48.25, nowMs: START - 48 * H }))
+    [1, 2, 3].map(() => selfCancelTicket({ ticketId: 't1', userId: 'u1', expectedAmount: 50, nowMs: START - 48 * H }))
   )
   expect(out.filter((r: any) => r.ok)).toHaveLength(1)
   expect(processStripeRefund).toHaveBeenCalledTimes(1)
   expect((await shards.availabilityOf('ev1', shards.EVENT_BUCKET)).used).toBe(1)
-  expect(mockFs.get('tickets/t1')).toMatchObject({ status: 'refunded', refund_amount: 48.25 })
+  expect(mockFs.get('tickets/t1')).toMatchObject({ status: 'refunded', refund_amount: 50 })
 })
 
 it('two simultaneous free cancels: one seat back', async () => {

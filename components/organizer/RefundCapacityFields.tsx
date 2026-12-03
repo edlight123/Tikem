@@ -161,7 +161,7 @@ export default function RefundCapacityFields({ showPolicy, draft, onDraftChange,
           <p className="mt-3 text-xs text-fg-subtle">
             {k(
               'feeNote',
-              'Attendees who cancel in time get the ticket price back less the card processing fee; the service fee is not refunded. If you cancel the event, everyone gets a full refund.'
+              "Attendees who cancel in time get the ticket price back; Tikèm's service fee isn't refunded. If you cancel the event, everyone gets a full refund."
             )}
           </p>
         </div>

@@ -21,9 +21,9 @@
  * still "until 24 hours before". The event's start is an instant, so the time
  * zone only changes how a deadline is PRINTED, never when it falls.
  *
- * "Full" is the policy's word for the ticket price: what actually comes back
- * (the processing fee and Tikra's service fee are kept on a holder's own
- * cancellation) is lib/tickets/selfCancel.ts's job.
+ * "Full" is the policy's word for the ticket price: that is what comes back on
+ * a holder's own cancellation (Tikèm's service fee is kept; Tikèm absorbs the
+ * card processing), lib/tickets/selfCancelTerms.ts.
  *
  * DEFAULT (owner decision, 2026-11-27): full refund until 24 hours before the
  * start, none after. An event without a policy, or with one that fails

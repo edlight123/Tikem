@@ -33,7 +33,9 @@ function quoteBody(q: SelfCancelQuote) {
     percent: q.terms.percent,
     amount: q.terms.amount,
     currency: q.terms.currency,
-    processingFee: q.terms.processing_fee,
+    // Always 0 (owner decision 2026-11-27: Tikèm absorbs card processing). Kept
+    // for app builds that still print it.
+    processingFee: 0,
     noRefund: q.terms.amount <= 0,
     policy: q.policy,
     schedule: q.schedule.map((s) => ({ percent: s.percent, until: new Date(s.untilMs).toISOString() })),
@@ -56,7 +58,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!ctx.ticket || !ownsTicket(ctx.ticket, user.id)) {
     return NextResponse.json({ ok: false, code: 'not_found' }, { status: 404 })
   }
-  const quote = quoteSelfCancel(ctx.ticket, ctx.event, { nowMs: Date.now(), orderSize: ctx.orderSize })
+  const quote = quoteSelfCancel(ctx.ticket, ctx.event, { nowMs: Date.now() })
   return NextResponse.json(quoteBody(quote))
 }
 

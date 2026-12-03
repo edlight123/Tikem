@@ -20,10 +20,19 @@ jest.mock('@/lib/firebase/admin', () => ({
 }))
 
 const processStripeRefund = jest.fn()
+const reverseTransferShare = jest.fn(async (i: any) => ({
+  success: true,
+  transferId: 'tr_1',
+  reversalId: 'trr_1',
+  amountMinor: i.amountMinor,
+  alreadyReversed: false,
+}))
 let destinationCharge = false
 jest.mock('@/lib/refunds', () => ({
   isDestinationCharge: async () => destinationCharge,
   processStripeRefund: (...args: any[]) => processStripeRefund(...args),
+  reverseTransferShare: (...args: any[]) => reverseTransferShare(...args),
+  TRANSFER_REVERSAL_KEY_PREFIX: 'tikra-ticket-reversal-',
 }))
 
 jest.mock('@/lib/promoters', () => ({
@@ -243,11 +252,12 @@ describe('coverage gate', () => {
     expect(ticket('t_mc').refund_reason).toBe('cannot attend')
   })
 
-  it('stripe_connect is never gated: reverse_transfer takes it from the organizer', async () => {
+  it('stripe_connect is never gated: the exact transfer reversal takes it from the organizer', async () => {
     withdraw(10_000_000)
     const res = await refundTicket('t_connect', opts)
     expect(res.outcome).toBe('refunded')
-    expect(processStripeRefund).toHaveBeenCalledWith('pi_connect', 11.5, expect.objectContaining({ reverseTransfer: true }))
+    expect(processStripeRefund).toHaveBeenCalledWith('pi_connect', 11.5, expect.objectContaining({ reverseTransfer: false }))
+    expect(reverseTransferShare).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: 'pi_connect', amountMinor: 1150 }))
   })
 
   it('a "stripe" sale that Stripe says is a destination charge is not gated either', async () => {
@@ -255,7 +265,8 @@ describe('coverage gate', () => {
     withdraw(10_000_000)
     const res = await refundTicket('t_card', opts)
     expect(res.outcome).toBe('refunded')
-    expect(processStripeRefund).toHaveBeenCalledWith('pi_card', 11.5, expect.objectContaining({ reverseTransfer: true }))
+    expect(processStripeRefund).toHaveBeenCalledWith('pi_card', 11.5, expect.objectContaining({ reverseTransfer: false }))
+    expect(reverseTransferShare).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: 'pi_card' }))
   })
 
   it('event cancellation is never gated', async () => {

@@ -47,7 +47,7 @@ export default function RefundPolicyNote({ policy, startsAt, timeZone, className
         <>
           {' '}
           {t('refundPolicy.feeNote', {
-            defaultValue: 'If you cancel, the card processing fee and the service fee are not refunded.',
+            defaultValue: "If you cancel, you get the ticket price back; Tikèm's service fee isn't refunded.",
           })}
         </>
       ) : null}

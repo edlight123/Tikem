@@ -12,16 +12,17 @@
  *   selfCancelTicket  does it, once:
  *     - free / RSVP          the ticket is voided ('cancelled') in a transaction,
  *                            its seat goes back to inventory
- *     - paid, nothing back   (past the deadline, "no refunds", or a share smaller
- *                            than the processing fee) voided in a transaction as
+ *     - paid, nothing back   (past the deadline, or "no refunds") voided in a
+ *                            transaction as
  *                            a refund of 0: status 'refunded', refund_amount 0,
  *                            refund_face_amount 0, so every payout engine keeps
  *                            the whole sale with the organizer, and the seat
  *                            goes back on sale
  *     - paid, money back     lib/tickets/refundExecution.refundTicket with reason
  *                            'attendee_cancel': the same claim, coverage gate,
- *                            country gate, Stripe idempotency key
- *                            (reverse_transfer on a destination charge), seat
+ *                            country gate, Stripe idempotency key, exact
+ *                            transfer reversal of the organizer's share on a
+ *                            destination charge (lib/tickets/transferReversal), seat
  *                            return, promoter reversal and organizer-debt sync
  *                            as every other refund. The amount is re-decided
  *                            inside the claim and must equal the quote the
@@ -113,7 +114,7 @@ function isFreeTicket(ticket: Record<string, any>): boolean {
 export function quoteSelfCancel(
   ticket: Record<string, any>,
   event: Record<string, any> | null,
-  opts: { nowMs: number; orderSize: number }
+  opts: { nowMs: number }
 ): SelfCancelQuote {
   if (!ticket) return { ok: false, code: 'not_found' }
   if (String(event?.status || '').toLowerCase() === 'cancelled') return { ok: false, code: 'event_cancelled' }
@@ -138,7 +139,7 @@ export function quoteSelfCancel(
   }
   const policy = ticketRefundPolicy(ticket)
   const percent = refundPercentAt(policy, startMs, opts.nowMs)
-  const terms = selfCancelTerms({ ticket, base: plan.amount, currency: plan.currency, percent, orderSize: opts.orderSize })
+  const terms = selfCancelTerms({ ticket, base: plan.amount, currency: plan.currency, percent })
   return {
     ok: true,
     kind: 'paid',
@@ -150,39 +151,18 @@ export function quoteSelfCancel(
   }
 }
 
-/** How many tickets were bought in this ticket's order (shares the 30¢ card fee). */
-async function orderSizeOf(ticket: Record<string, any>): Promise<number> {
-  const paymentId = String(ticket?.payment_id || '').trim()
-  if (!paymentId) return 1
-  try {
-    const order = await adminDb.collection('stripe_orders').doc(paymentId.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 1400)).get()
-    const q = Number(order.exists ? order.data()?.quantity : 0)
-    if (Number.isInteger(q) && q > 0) return q
-  } catch {
-    // fall through to counting the tickets
-  }
-  try {
-    const snap = await adminDb.collection('tickets').where('payment_id', '==', paymentId).get()
-    return Math.max(1, snap.size || 0)
-  } catch {
-    return 1
-  }
-}
-
 export async function loadSelfCancelContext(ticketId: string): Promise<{
   ticket: Record<string, any> | null
   event: Record<string, any> | null
-  orderSize: number
 }> {
-  if (!ticketId || ticketId.includes('/')) return { ticket: null, event: null, orderSize: 1 }
+  if (!ticketId || ticketId.includes('/')) return { ticket: null, event: null }
   const snap = await adminDb.collection('tickets').doc(ticketId).get()
-  if (!snap.exists) return { ticket: null, event: null, orderSize: 1 }
+  if (!snap.exists) return { ticket: null, event: null }
   const ticket = { id: snap.id, ...((snap.data() as any) ?? {}) }
   const eventId = String(ticket.event_id || ticket.eventId || '')
   const eventSnap = eventId ? await adminDb.collection('events').doc(eventId).get() : null
   const event = eventSnap?.exists ? { id: eventSnap.id, ...((eventSnap.data() as any) ?? {}) } : null
-  const orderSize = isFreeTicket(ticket) ? 1 : await orderSizeOf(ticket)
-  return { ticket, event, orderSize }
+  return { ticket, event }
 }
 
 export type SelfCancelResult =
@@ -200,21 +180,21 @@ export async function selfCancelTicket(input: {
   const ctx = await loadSelfCancelContext(input.ticketId)
   // Same answer for "missing" and "not yours", so ids can't be probed.
   if (!ctx.ticket || !ownsTicket(ctx.ticket, input.userId)) return { ok: false, code: 'not_found' }
-  const quote = quoteSelfCancel(ctx.ticket, ctx.event, { nowMs, orderSize: ctx.orderSize })
+  const quote = quoteSelfCancel(ctx.ticket, ctx.event, { nowMs })
   if (!quote.ok) return { ok: false, code: quote.code, quote }
   const ticketId = String(ctx.ticket.id)
   const eventId = String(ctx.event?.id || ctx.ticket.event_id || '')
 
   let result: SelfCancelResult
   if (quote.kind === 'free') {
-    result = await voidTicket(ticketId, input.userId, ctx.event, nowMs, ctx.orderSize, null)
+    result = await voidTicket(ticketId, input.userId, ctx.event, nowMs, null)
   } else {
     const expected = typeof input.expectedAmount === 'number' && Number.isFinite(input.expectedAmount) ? input.expectedAmount : null
     if (expected !== null && Math.abs(quote.terms.amount - expected) > 0.005) {
       return { ok: false, code: 'quote_changed', quote }
     }
     if (quote.terms.amount <= 0) {
-      result = await voidTicket(ticketId, input.userId, ctx.event, nowMs, ctx.orderSize, expected)
+      result = await voidTicket(ticketId, input.userId, ctx.event, nowMs, expected)
     } else {
       const res = await refundTicket(ticketId, {
         reason: 'attendee_cancel',
@@ -228,7 +208,7 @@ export async function selfCancelTicket(input: {
         onFailure: 'release',
         // The ticket keeps any buyer words; the cause goes in refund_source.
         keepRefundReason: true,
-        selfCancel: { percent: quote.terms.percent, orderSize: ctx.orderSize, expectedAmount: quote.terms.amount },
+        selfCancel: { percent: quote.terms.percent, expectedAmount: quote.terms.amount },
       })
       if (res.outcome === 'refunded') {
         result = { ok: true, outcome: 'refunded', ticketId, amount: res.amount, currency: res.currency }
@@ -246,7 +226,7 @@ export async function selfCancelTicket(input: {
         result = {
           ok: false,
           code: 'quote_changed',
-          quote: fresh.ticket ? quoteSelfCancel(fresh.ticket, fresh.event, { nowMs: Date.now(), orderSize: fresh.orderSize }) : undefined,
+          quote: fresh.ticket ? quoteSelfCancel(fresh.ticket, fresh.event, { nowMs: Date.now() }) : undefined,
         }
       } else {
         result = { ok: false, code: 'failed', error: res.error }
@@ -275,7 +255,6 @@ async function voidTicket(
   userId: string,
   event: Record<string, any> | null,
   nowMs: number,
-  orderSize: number,
   expectedAmount: number | null
 ): Promise<SelfCancelResult> {
   const ref = adminDb.collection('tickets').doc(ticketId)
@@ -286,7 +265,7 @@ async function voidTicket(
       const snap = await tx.get(ref)
       const data = snap.exists ? ((snap.data() as any) ?? {}) : null
       if (!data || !ownsTicket(data, userId)) throw new SelfCancelAbort('not_found')
-      const q = quoteSelfCancel(data, event, { nowMs, orderSize })
+      const q = quoteSelfCancel(data, event, { nowMs })
       if (!q.ok) throw new SelfCancelAbort(q.code)
       if (q.kind === 'free') {
         tx.set(

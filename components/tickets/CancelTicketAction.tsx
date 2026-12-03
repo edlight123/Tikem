@@ -21,7 +21,6 @@ type Quote =
       percent: number
       amount: number
       currency: string
-      processingFee: number
       noRefund: boolean
       policy: unknown
       eventStartsAt: string | null
@@ -89,7 +88,7 @@ export default function CancelTicketAction({ ticketId, timeZone }: { ticketId: s
         const amount = Number(body.amount) || 0
         setDone(
           body.outcome === 'review'
-            ? k('doneReview', 'Your ticket was cancelled. Tikra is reviewing your refund of {{amount}} and will email you.', {
+            ? k('doneReview', 'Your ticket was cancelled. Tikèm is reviewing your refund of {{amount}} and will email you.', {
                 amount: money(amount, body.currency),
               })
             : amount > 0
@@ -151,10 +150,11 @@ export default function CancelTicketAction({ ticketId, timeZone }: { ticketId: s
                 {k('refundAmount', "You'll get {{amount}} back", { amount: money(paid.amount, paid.currency) })}
               </p>
               <p className="mt-1 text-xs text-white/60">
-                {k('breakdown', '{{percent}}% of the ticket price, less {{fee}} card processing. The service fee is not refunded.', {
-                  percent: paid.percent,
-                  fee: money(paid.processingFee, paid.currency),
-                })}
+                {paid.percent >= 100
+                  ? k('priceNote', "(the ticket price; Tikèm's service fee isn't refunded)")
+                  : k('pricePartNote', "({{percent}}% of the ticket price; Tikèm's service fee isn't refunded)", {
+                      percent: paid.percent,
+                    })}
               </p>
             </>
           )}
