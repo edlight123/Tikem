@@ -100,6 +100,9 @@ export function tierPrice(tier: TierPriceLike | null | undefined): number {
  */
 export const MAX_FREE_TICKETS_PER_PERSON = 2
 
+/** Free tickets in ONE order across all ticket types (the per-type limit is the real one). Mirrored in mobile/lib/ticketPricing.ts. */
+export const FREE_ORDER_CEILING = 10
+
 /**
  * The organizer's "Limit purchase quantity" on a tier (`max_per_order`) as a
  * positive whole number, or null when the tier has no limit. Server routes
@@ -112,9 +115,9 @@ export function tierMaxPerOrder(tier: { max_per_order?: unknown; maxPerOrder?: u
 }
 
 /**
- * Most free tickets one person may claim on this event: the global per-person
- * cap, tightened by the claimed tier's limit, or (no tier named, so the server
- * picks the free tier) by the tightest limit among the event's free tiers.
+ * Most free tickets one person may claim of a ticket type: the organizer's "Max
+ * per person" on it, else the default (2 or the family size). With no tier named
+ * the server picks the first free tier, so that one's limit applies.
  * Same as mobile/lib/ticketPricing.ts freeClaimCap.
  */
 export function freeClaimCap(
@@ -127,12 +130,9 @@ export function freeClaimCap(
   const relevant = tierId
     ? list.filter((t) => String(t.id) === String(tierId))
     : list.filter((t) => tierPrice(t as TierPriceLike) === 0)
-  let cap = base
-  for (const t of relevant) {
-    const max = tierMaxPerOrder(t)
-    if (max !== null) cap = Math.min(cap, max)
-  }
-  return cap
+  // The organizer's per-person limit on the type, else the default (2 or the family size).
+  const first = relevant[0]
+  return first ? tierMaxPerOrder(first) ?? base : base
 }
 
 /** A tier is free when its price is exactly zero. */

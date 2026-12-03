@@ -21,6 +21,7 @@ import { adminDb } from '@/lib/firebase/admin'
 import { notifyTicketPurchase, notifyOrganizerTicketSale } from '@/lib/notifications/helpers'
 import { FieldValue } from 'firebase-admin/firestore'
 import { freeClaimCapFor } from '@/lib/events/family'
+import { isFreeTier } from '@/lib/ticketPricing'
 import {
   buildTierSoldIncrements,
   releaseInventoryReservation,
@@ -40,6 +41,9 @@ import {
   FREE_CLAIM_LOCK_IN_FLIGHT_MS,
   GUEST_ALREADY_CLAIMED_MESSAGE,
   MAX_FREE_TICKETS_PER_CLAIM,
+  freeOrderCeilingFor,
+  freeTierLimitRefusal,
+  freeTierCap,
   doorClaimLockId,
   freeClaimLockId,
   isAlreadyExists,
@@ -155,7 +159,8 @@ export async function issueFreeClaim(
   req: FreeClaimRequest,
   options: FreeClaimOptions = {}
 ): Promise<FreeClaimOutcome> {
-  const { eventId, event, identity, ticketQuantity } = req
+  const { eventId, event, identity } = req
+  let ticketQuantity = req.ticketQuantity
   const requestedSelections = req.selections || []
   const useSelections = requestedSelections.length > 0
   const tierId = req.tierId || null
@@ -311,8 +316,18 @@ export async function issueFreeClaim(
   if (!isDoorClaim && doorFlags.some(Boolean)) {
     return fail('Pay-at-the-door spots are reserved on their own.', 'mixed_door_selection', 400)
   }
+  // The single-type shape (older app builds) has always CLAMPED an oversized quantity
+  // rather than refusing it; it now clamps to the type's own per-person limit.
+  if (!useSelections && !isDoorClaim && claims.length === 1 && claims[0].tierId) {
+    const only = tierDocs.find((t: any) => String(t.id) === claims[0].tierId)
+    const cap = only && isFreeTier(only) ? freeTierCap(only, event) : null
+    if (cap !== null && claims[0].quantity > cap) {
+      claims[0].quantity = cap
+      ticketQuantity = cap
+    }
+  }
   // A family-registration event lifts the free cap to the family size (lib/events/family).
-  const claimCap = isDoorClaim ? MAX_DOOR_TICKETS_PER_PERSON : freeClaimCapFor(event)
+  const claimCap = isDoorClaim ? MAX_DOOR_TICKETS_PER_PERSON : freeOrderCeilingFor(event)
   if (ticketQuantity > claimCap) {
     return fail(
       isDoorClaim
@@ -334,6 +349,15 @@ export async function issueFreeClaim(
     const tier = tierDocs.find((t: any) => String(t.id) === claim.tierId)
     const limitRefusal = tierOrderLimitRefusal(tier, claim.quantity)
     if (limitRefusal) return fail(limitRefusal.error, limitRefusal.code, limitRefusal.status)
+    // The default per-person limit of a free type with no limit of its own.
+    if (!isDoorClaim) {
+      const defaultRefusal = freeTierLimitRefusal(tier, claim.quantity, event)
+      if (defaultRefusal) return fail(defaultRefusal.error, defaultRefusal.code, defaultRefusal.status)
+    }
+  }
+  // A legacy event with no tier docs: the default limit applies to the whole claim.
+  if (!isDoorClaim && claims.length > 0 && claims.every((c) => !c.tierId) && ticketQuantity > freeClaimCapFor(event)) {
+    return fail(`You can claim at most ${freeClaimCapFor(event)} free tickets per event.`, 'too_many_tickets', 400)
   }
 
   // ── Final price gate ────────────────────────────────────────────────────────

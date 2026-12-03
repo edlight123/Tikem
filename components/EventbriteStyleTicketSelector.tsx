@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allSelectionsFree, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '@/lib/ticketPricing'
+import { allSelectionsFree, isFreeTier, FREE_ORDER_CEILING, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '@/lib/ticketPricing'
 import { priceCart } from '@/lib/checkout/buyer-pricing'
 import { formatMoney } from '@/lib/money'
 import { MAX_DOOR_TICKETS_PER_PERSON, doorMoney, doorPriceLabel, doorPriceOf, isDoorTier } from '@/lib/tickets/pay-at-door'
@@ -191,12 +191,15 @@ export default function EventbriteStyleTicketSelector({
     // pay-at-the-door spots have their own, larger cap (families).
     const door = isDoorTier(tier)
     const sameKind = (t: TicketTier) => (door ? isDoorTier(t) : isFreeTier(t) && !isDoorTier(t))
-    const kindCap = door ? MAX_DOOR_TICKETS_PER_PERSON : freeCap
     const otherSameKind = door || isFreeTier(tier)
       ? tiers.reduce((sum, t) => (t.id !== tierId && sameKind(t) ? sum + (quantities[t.id] || 0) : sum), 0)
       : 0
+    // Pay-at-the-door spots share one cap. Free tickets are limited PER TYPE (the
+    // organizer's "Max per person", else the default), with a high ceiling across types.
+    const sharedCap = door ? MAX_DOOR_TICKETS_PER_PERSON : Math.max(FREE_ORDER_CEILING, freeCap)
+    const typeCap = door || !isFreeTier(tier) ? Infinity : tierMaxPerOrder(tier as any) ?? freeCap
     const stockOrFreeCap = door || isFreeTier(tier)
-      ? Math.min(getAvailableQuantity(tier), Math.max(0, kindCap - otherSameKind))
+      ? Math.min(getAvailableQuantity(tier), Math.max(0, sharedCap - otherSameKind), typeCap)
       : getAvailableQuantity(tier)
     // The organizer's per-order limit on this tier, when set.
     const maxAvailable = Math.min(stockOrFreeCap, tierMaxPerOrder(tier as any) ?? Infinity)

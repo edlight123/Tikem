@@ -134,7 +134,9 @@ export default function BuyTicketButton({ eventId, userId, isFree, payAtDoor = f
   const [showFreeStep, setShowFreeStep] = useState(false)
   // A family-registration event lifts the free limit to the family size
   // (lib/events/family); the organizer's per-person limit still applies.
-  const freeCap = Math.max(1, Math.min(familyMax || MAX_FREE_TICKETS_PER_PERSON, maxFreePerPerson))
+  // The ticket type's own per-person limit (the organizer's "Max per person", else 2
+  // or the family size), computed by the page with freeClaimCap.
+  const freeCap = Math.max(1, maxFreePerPerson || familyMax || MAX_FREE_TICKETS_PER_PERSON)
   // One ticket per person and no plus-ones: nothing to choose, so RSVP claims
   // straight away instead of opening a step with a stuck "1".
   const freeNeedsStep = freeCap > 1 || plusOnesAllowed > 0

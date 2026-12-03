@@ -32,6 +32,8 @@ import { MIN_PAID_PRICE_ERROR_CODE, isBelowMinPaidPrice, minPaidPriceFor } from 
 import {
   GUEST_ALREADY_CLAIMED_MESSAGE,
   MAX_FREE_TICKETS_PER_CLAIM,
+  freeOrderCeilingFor,
+  freeTierLimitRefusal,
   freeClaimAlreadyUsed,
 } from '@/lib/tickets/free-claim-policy'
 import { approvalFreeLinesRefusal } from '@/lib/events/approval'
@@ -364,6 +366,8 @@ export async function POST(request: Request) {
       if (tier.is_active === false) return 'This ticket tier is not available.'
       const limitRefusal = tierOrderLimitRefusal(tier, lineQuantity)
       if (limitRefusal) return limitRefusal.error
+      const freeLimit = freeTierLimitRefusal(tier, lineQuantity, event)
+      if (freeLimit) return freeLimit.error
       if (salesStart && !Number.isNaN(salesStart.getTime()) && salesStart > now) {
         return 'Ticket sales for this tier have not started yet.'
       }
@@ -486,9 +490,9 @@ export async function POST(request: Request) {
       return refuse({ error: approvalRefusal.error, code: approvalRefusal.code }, approvalRefusal.status)
     }
     if (freeQuantity > 0) {
-      if (freeQuantity > MAX_FREE_TICKETS_PER_CLAIM) {
+      if (freeQuantity > freeOrderCeilingFor(event)) {
         return refuse(
-          { error: `You can add at most ${MAX_FREE_TICKETS_PER_CLAIM} free tickets to an order.`, code: 'free_limit_exceeded' },
+          { error: `You can add at most ${freeOrderCeilingFor(event)} free tickets to an order.`, code: 'free_limit_exceeded' },
           400
         )
       }

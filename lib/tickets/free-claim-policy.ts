@@ -21,10 +21,39 @@
 import crypto from 'crypto'
 import { adminDb } from '@/lib/firebase/admin'
 import { isLiveTicketStatus } from '@/lib/tickets/status'
-import { MAX_FREE_TICKETS_PER_PERSON } from '@/lib/ticketPricing'
+import { FREE_ORDER_CEILING, MAX_FREE_TICKETS_PER_PERSON, isFreeTier, tierMaxPerOrder } from '@/lib/ticketPricing'
+import { freeClaimCapFor } from '@/lib/events/family'
 
-/** Hard cap on how many free tickets one claim (or one order) may issue, across all tiers. */
+/** The default free limit per ticket TYPE (the organizer's "Max per person" overrides it). */
 export const MAX_FREE_TICKETS_PER_CLAIM = MAX_FREE_TICKETS_PER_PERSON
+
+/**
+ * The safety ceiling on free tickets in one order, across all ticket types. The real
+ * limit is per type (freeTierCap); this only stops one person grabbing every type.
+ */
+export { FREE_ORDER_CEILING }
+
+export function freeOrderCeilingFor(event: any): number {
+  return Math.max(FREE_ORDER_CEILING, freeClaimCapFor(event))
+}
+
+/** Free tickets one person may take of THIS type: the organizer's limit, else the default (2, or the family size). */
+export function freeTierCap(tier: any, event: any): number {
+  return tierMaxPerOrder(tier) ?? freeClaimCapFor(event)
+}
+
+/** A free line above its type's per-person limit, or null. */
+export function freeTierLimitRefusal(tier: any, quantity: number, event: any): { error: string; code: string; status: number } | null {
+  if (!tier || !isFreeTier(tier)) return null
+  const cap = freeTierCap(tier, event)
+  if (quantity <= cap) return null
+  const name = String(tier?.name || 'this ticket')
+  return {
+    status: 400,
+    code: 'tier_order_limit',
+    error: cap === 1 ? `Limit of 1 ticket per person for ${name}.` : `Limit of ${cap} tickets per person for ${name}.`,
+  }
+}
 
 export const FREE_CLAIM_LOCKS_COLLECTION = 'free_claim_locks'
 
@@ -164,11 +193,11 @@ export function freeQuantityOf(lines: Array<{ listPrice: number; quantity: numbe
 }
 
 /** The pure half of the order-time check: more than MAX_FREE_TICKETS_PER_CLAIM free tickets. */
-export function freeLimitRefusal(freeQuantity: number): FreeLinesRefusal | null {
-  if (freeQuantity <= MAX_FREE_TICKETS_PER_CLAIM) return null
+export function freeLimitRefusal(freeQuantity: number, ceiling: number = FREE_ORDER_CEILING): FreeLinesRefusal | null {
+  if (freeQuantity <= ceiling) return null
   return {
     status: 400,
-    error: `You can add at most ${MAX_FREE_TICKETS_PER_CLAIM} free tickets to an order.`,
+    error: `You can add at most ${ceiling} free tickets to an order.`,
     code: 'free_limit_exceeded',
   }
 }

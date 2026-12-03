@@ -18,7 +18,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { normalizePromoValidationResponse } from '../lib/promoCodes';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatCurrency } from '../lib/currency';
-import { computeSelectionTotal, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '../lib/ticketPricing';
+import { computeSelectionTotal, FREE_ORDER_CEILING, isFreeTier, MAX_FREE_TICKETS_PER_PERSON, tierMaxPerOrder } from '../lib/ticketPricing';
 import { MAX_DOOR_TICKETS_PER_PERSON, doorPriceLabel, doorPriceOf, isDoorTier } from '../lib/payAtDoor';
 import { priceOrder } from '../lib/buyerPricing';
 import WhitePillCTA from './WhitePillCTA';
@@ -404,10 +404,18 @@ export default function TieredTicketSelector({
     
     const currentQty = tierQuantities[tierId] || 0;
     const available = getAvailableQuantity(tier);
-    // Pay at the door (lib/payAtDoor) reserves up to 6; family registration
-    // (lib/family) lifts the free limit to the family size.
-    const kindCap = isDoorTier(tier as any) ? MAX_DOOR_TICKETS_PER_PERSON : isFreeTier(tier) ? freeCap : 10;
-    const cap = Math.min(kindCap, tierMaxPerOrder(tier as any) ?? Infinity);
+    // Pay at the door (lib/payAtDoor) reserves up to 6. Free tickets are limited
+    // PER TYPE (the organizer's "Max per person", else the default of 2 or the
+    // family size), with a higher ceiling across all free types.
+    const door = isDoorTier(tier as any);
+    const freeElsewhere = !door && isFreeTier(tier)
+      ? tiers.reduce((sum, other) => (other.id !== tierId && isFreeTier(other) && !isDoorTier(other as any) ? sum + (tierQuantities[other.id] || 0) : sum), 0)
+      : 0;
+    const cap = door
+      ? Math.min(MAX_DOOR_TICKETS_PER_PERSON, tierMaxPerOrder(tier as any) ?? Infinity)
+      : isFreeTier(tier)
+        ? Math.min(tierMaxPerOrder(tier as any) ?? freeCap, Math.max(0, Math.max(FREE_ORDER_CEILING, freeCap) - freeElsewhere))
+        : Math.min(10, tierMaxPerOrder(tier as any) ?? Infinity);
     const newQty = Math.max(0, Math.min(currentQty + delta, available, cap));
 
     // Buyers can mix paid ticket types (2 VIP + 1 General Admission): every

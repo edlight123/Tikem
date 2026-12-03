@@ -3501,12 +3501,12 @@ export default function EventComposer({
                           {/* Limit purchase quantity — how many of THIS tier one order may hold. */}
                           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                             <span className="flex items-center gap-2 text-body text-fg-soft">
-                              {t('composer.tier.limitQty', { defaultValue: 'Limit purchase quantity' })}
+                              {t('composer.tier.limitQty', { defaultValue: 'Max per person' })}
                               <InfoPopover
-                                label={t('composer.tier.limitQty', { defaultValue: 'Limit purchase quantity' })}
+                                label={t('composer.tier.limitQty', { defaultValue: 'Max per person' })}
                                 text={t('composer.tier.limitQtyHint', {
                                   defaultValue:
-                                    'The most of this ticket one order can contain. Leave it off for no limit.',
+                                    'The most of this ticket one person can take. Free tickets default to 2; paid tickets have no limit unless you set one.',
                                 })}
                               />
                             </span>
@@ -3527,7 +3527,7 @@ export default function EventComposer({
                               <Toggle
                                 on={!!tier.maxPerOrder}
                                 onChange={(v) => updateTier(tier.id, { maxPerOrder: v ? '4' : '' })}
-                                label={t('composer.tier.limitQty', { defaultValue: 'Limit purchase quantity' })}
+                                label={t('composer.tier.limitQty', { defaultValue: 'Max per person' })}
                               />
                             </span>
                           </div>

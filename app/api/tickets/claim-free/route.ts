@@ -20,7 +20,7 @@ import {
 } from '@/lib/tickets/purchasable'
 // The free-ticket limits are shared with the card route, which can carry free
 // lines in a multi-tier cart (lib/tickets/free-claim-policy).
-import { MAX_FREE_TICKETS_PER_CLAIM } from '@/lib/tickets/free-claim-policy'
+import { MAX_FREE_TICKETS_PER_CLAIM, freeOrderCeilingFor } from '@/lib/tickets/free-claim-policy'
 import { FAMILY_MAX_LIMIT, freeClaimCapFor } from '@/lib/events/family'
 import { MAX_DOOR_TICKETS_PER_PERSON } from '@/lib/tickets/pay-at-door'
 import { issueFreeClaim } from '@/lib/tickets/free-claim-issue'
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
     // contract), a cart over the cap is refused. Pay-at-the-door events allow 6.
     // A family-registration event allows the family size (lib/events/family).
     if (event.pay_at_door !== true) {
-      const freeCap = freeClaimCapFor(event)
+      const freeCap = freeOrderCeilingFor(event)
       if (useSelections && selectionsTotal > freeCap) {
         return fail(`You can claim at most ${freeCap} free tickets per event.`, 'too_many_tickets', 400)
       }
@@ -307,6 +307,8 @@ export async function POST(request: Request) {
     }
     const { tickets: createdTickets, claims, promoApplied } = outcome
     console.log('=== SUCCESS ===')
+    // What was actually issued (a single-type claim above a type's limit is clamped).
+    const issuedCount = createdTickets.length || ticketQuantity
     // `issued` says exactly what was created, per tier — a multi-tier claim's
     // caller must be able to see which tiers it actually got, not just a count.
     // Additive only: `success` / `tickets` / `count` / `message` keep the shape
@@ -314,7 +316,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       tickets: createdTickets,
-      count: ticketQuantity,
+      count: issuedCount,
       issued: claims.map((c) => ({
         tierId: c.tierId || null,
         tierName: c.tierName,
@@ -326,8 +328,8 @@ export async function POST(request: Request) {
       ...(identity.guestToken ? { guestTicketUrl: guestTicketUrl(identity.guestToken) } : {}),
       message:
         event.pay_at_door === true
-          ? `${ticketQuantity} spot${ticketQuantity !== 1 ? 's' : ''} reserved. Pay at the door.`
-          : `${ticketQuantity} free ticket${ticketQuantity !== 1 ? 's' : ''} claimed successfully!`
+          ? `${issuedCount} spot${issuedCount !== 1 ? 's' : ''} reserved. Pay at the door.`
+          : `${issuedCount} free ticket${issuedCount !== 1 ? 's' : ''} claimed successfully!`
     })
   } catch (error: any) {
     console.error('Claim free ticket error:', error)

@@ -2925,8 +2925,8 @@ export default {
       tierOptions: {
         show: 'Opsyon tikè a',
         hide: 'Kache opsyon yo',
-        limitQty: 'Limite kantite pa kòmand',
-        limitQtyHint: 'Kantite maksimòm nan tikè sa a yon sèl kòmand ka genyen.',
+        limitQty: 'Maksimòm pa moun',
+        limitQtyHint: 'Kantite maksimòm nan tikè sa a yon moun ka pran. Tikè gratis yo limite a 2 pa defo.',
         maxPerOrder: 'Maksimòm pa kòmand',
         hideTier: 'Kache tikè sa a',
         hideTierHint: 'Li pa janm parèt sou paj evènman an epi moun pa ka achte l sou entènèt. Bon pou yon tikè w ap vann ou menm.',
