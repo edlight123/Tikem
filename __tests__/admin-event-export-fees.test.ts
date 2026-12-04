@@ -89,7 +89,7 @@ it('Haiti MonCash sale keeps 10%, fixed fee per ticket applies per paid ticket i
     })
   }
   const fr = await summary('evFR')
-  // 2.5% of 20 = 0.50, + 2 × €0.50
-  expect(fr.platformFeeAmount).toBe('1.50')
-  expect(fr.organizerNetAmount).toBe('18.50')
+  // 2% of 20 = 0.40, + 2 × €0.39
+  expect(fr.platformFeeAmount).toBe('1.18')
+  expect(fr.organizerNetAmount).toBe('18.82')
 })

@@ -2,7 +2,7 @@
  * MINIMUM PAID TICKET PRICE (owner decision, 2026-10-12)
  *
  * US, Canada and France charge a fixed platform fee per paid ticket ($0.99,
- * C$0.99, €0.50). An organizer who absorbs the fee on a $0.50 ticket would owe
+ * C$0.99, €0.39). An organizer who absorbs the fee on a $0.50 ticket would owe
  * more than the ticket earns. So a PAID tier there must cost at least:
  *   US / CA: 2.00 in its currency (USD / CAD)
  *   FR:      1.00 EUR

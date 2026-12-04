@@ -40,7 +40,7 @@ describe('the configured rate', () => {
   it('is per market (2026-10-11), and the shipped settings carry no cap', () => {
     expect(feeConfigForCountry('US')).toMatchObject({ platformFeePercentage: 0.06, fixedFeeMinorPerTicket: { USD: 99 } })
     expect(feeConfigForCountry('CA')).toMatchObject({ platformFeePercentage: 0.06, fixedFeeMinorPerTicket: { CAD: 99 } })
-    expect(feeConfigForCountry('FR')).toMatchObject({ platformFeePercentage: 0.025, fixedFeeMinorPerTicket: { EUR: 50 } })
+    expect(feeConfigForCountry('FR')).toMatchObject({ platformFeePercentage: 0.02, fixedFeeMinorPerTicket: { EUR: 39 } })
     expect(feeConfigForCountry('HT').platformFeePercentage).toBe(0.1)
     expect(feeConfigForCountry('HT').fixedFeeMinorPerTicket).toBeUndefined()
     // A country with no market of its own keeps the catch-all rate.
@@ -75,7 +75,7 @@ describe('no per-ticket cap on a new sale', () => {
     const cases = [
       { event: { country: 'US', currency: 'USD' }, faceCents: 200_00, fee: 12_99 }, // was capped at $5
       { event: { country: 'CA', currency: 'CAD' }, faceCents: 200_00, fee: 12_99 }, // was C$7
-      { event: { country: 'FR', currency: 'EUR' }, faceCents: 200_00, fee: 5_50 }, // was EUR 4.50
+      { event: { country: 'FR', currency: 'EUR' }, faceCents: 200_00, fee: 4_39 }, // was EUR 4.50 (capped), then 5.50 (2.5% + €0.50)
       { event: { country: 'HT', currency: 'HTG' }, faceCents: 50_000_00, fee: 5_000_00 }, // was 750 HTG
       { event: { country: 'HT', currency: 'USD' }, faceCents: 200_00, fee: 20_00 }, // was $5
     ]
@@ -106,7 +106,7 @@ describe('no per-ticket cap on a new sale', () => {
     // The options currency (what the card is charged in) wins over the event's.
     expect(
       priceOrderCents(100_00, { country: 'FR', currency: 'USD' }, { quantity: 2, currency: 'EUR' }).platformFee
-    ).toBe(2_50 + 1_00)
+    ).toBe(2_00 + 78)
   })
 
   it('a stored settings doc without markets still prices US/CA/FR at the market terms', () => {
@@ -115,7 +115,7 @@ describe('no per-ticket cap on a new sale', () => {
       usCanada: { platformFeePercentage: 0.1, settlementHoldDays: 7 },
     })
     try {
-      expect(priceOrderCents(20_00, { country: 'FR', currency: 'EUR' }, { quantity: 1 }).platformFee).toBe(1_00)
+      expect(priceOrderCents(20_00, { country: 'FR', currency: 'EUR' }, { quantity: 1 }).platformFee).toBe(79)
       expect(priceOrderCents(20_00, { country: 'CA', currency: 'CAD' }, { quantity: 1 }).platformFee).toBe(2_19)
     } finally {
       resetPlatformFeeConfig()
@@ -148,12 +148,12 @@ describe('no per-ticket cap on a new sale', () => {
     expect(feeFor(200)).toBeCloseTo(12.99, 2)
   })
 
-  it('shows the buyer 2.5% + €0.50 per ticket in France', () => {
+  it('shows the buyer 2% + €0.39 per ticket in France (2026-12-04)', () => {
     const feeFor = (face: number, quantity = 1) =>
       priceOrder(face, { country: 'FR', currency: 'EUR' }, { quantity, currency: 'EUR' }).buyerFee
-    expect(feeFor(10)).toBeCloseTo(0.75, 2)
-    expect(feeFor(20)).toBeCloseTo(1.0, 2)
-    expect(feeFor(40, 2)).toBeCloseTo(2.0, 2)
+    expect(feeFor(10)).toBeCloseTo(0.59, 2)
+    expect(feeFor(20)).toBeCloseTo(0.79, 2)
+    expect(feeFor(40, 2)).toBeCloseTo(1.58, 2)
   })
 })
 
@@ -165,7 +165,7 @@ describe('a high-priced ticket pays exactly its market fee on every surface, and
   const CASES = [
     { label: '$500 USD', face: 500, currency: 'USD', country: 'US', expectedFeeMinor: 30_99 },
     { label: 'C$150 CAD', face: 150, currency: 'CAD', country: 'CA', expectedFeeMinor: 9_99 },
-    { label: '€60 EUR', face: 60, currency: 'EUR', country: 'FR', expectedFeeMinor: 2_00 },
+    { label: '€60 EUR', face: 60, currency: 'EUR', country: 'FR', expectedFeeMinor: 1_59 },
     { label: '50,000 HTG', face: 50_000, currency: 'HTG', country: 'HT', expectedFeeMinor: 5_000_00 },
   ] as const
 

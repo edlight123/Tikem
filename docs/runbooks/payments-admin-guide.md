@@ -19,7 +19,21 @@ Nobody can approve a payout to, or send a prefunded transfer to, their own accou
 ## Buyer payments
 
 ### Card (Stripe)
-- Tikèm is the merchant of record. Tickets are issued by the Stripe webhook
+- **Who is merchant of record (since 2026-12-04):** Canada: Tikèm. United
+  States and France: the ORGANIZER's own Stripe account (`on_behalf_of`, see
+  `lib/checkout/settlement-merchant.ts`). Their sales settle in USD / EUR at
+  US / France Stripe rates (France: ~1.5% + €0.25 on a standard European card),
+  not the Canadian platform's ~5.95%. Stripe refuses money transfers to US
+  accounts from a Canadian platform, so US sales only work this way. The
+  buyer's card statement shows the organizer's descriptor with a TIKEM prefix
+  (and the organizer's address, because they're in another country). Checkout,
+  receipts, emails and tickets stay Tikèm. Refunds and disputes still come out
+  of the platform balance, as before. Only Tikèm's cut is converted to CAD.
+- **Fees per paid ticket** (`DEFAULT_MARKET_FEES`, processing included): Haiti
+  10%, US 6% + $0.99, Canada 6% + C$0.99, France 2% + €0.39 (lowered from
+  2.5% + €0.50 on 2026-12-04; only profitable because France is merchant of
+  record).
+- Tickets are issued by the Stripe webhook
   (`lib/tickets/stripe-fulfillment.ts`), once per payment, with ids derived from it.
 - **Paid after the event was cancelled, or long after it ended** (more than 6 h,
   to allow for late webhooks): the buyer is refunded automatically and no ticket

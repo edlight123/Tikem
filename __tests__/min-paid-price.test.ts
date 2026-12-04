@@ -3,7 +3,7 @@
  *
  * Minimum paid price (owner decision 2026-10-12): a paid tier in the US or
  * Canada costs at least 2.00 (USD/CAD), in France at least 1.00 EUR, so an
- * absorbed fixed fee ($0.99 / C$0.99 / €0.50) can never exceed the price.
+ * absorbed fixed fee ($0.99 / C$0.99 / €0.39) can never exceed the price.
  * Free stays allowed; Haiti is unaffected. And the ledger never books a
  * negative net for an order, whatever slips past.
  */

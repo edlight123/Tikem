@@ -273,7 +273,7 @@
             },
             {
               "question": "What fees does Tikèm charge?",
-              "answer": "Fees depend on payment method and configuration. You’ll always see a transparent breakdown in your dashboard and during setup."
+              "answer": "Tikèm takes a fee only on paid tickets, and card or MonCash processing is included in it: nothing else is added. Haiti: 10% per ticket. United States: 6% + $0.99 per ticket. Canada: 6% + C$0.99 per ticket. France: 2% + €0.39 per ticket. Free tickets and RSVPs cost nothing. For each event you choose whether buyers pay the fee or you include it in your price. Your dashboard shows the exact breakdown for every sale."
             },
             {
               "question": "When can I request a payout?",
