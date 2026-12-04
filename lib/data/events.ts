@@ -286,6 +286,13 @@ async function getEventByIdUncached(eventId: string): Promise<Event | null> {
         // named plus-ones up to the event's allowance.
         requires_approval: data?.requires_approval === true,
         plus_ones_max: Number(data?.plus_ones_max) > 0 ? Number(data.plus_ones_max) : 0,
+        // Draws (docs/specs/draws-and-bonus-entries.md): the list is filled by a
+        // random draw; the page shows "Enter the draw" and the draw states.
+        selection_mode: data?.selection_mode === 'draw' ? 'draw' : undefined,
+        draw_closes_at: data?.draw_closes_at || null,
+        draw_confirm_hours: data?.draw_confirm_hours ?? null,
+        draw_show_count: data?.draw_show_count === false ? false : undefined,
+        draw_closed: data?.draw_closed === true ? true : undefined,
         // The event's song (rendered by SpotifyEmbed on the event page).
         spotify_url: data?.spotify_url || null,
         // The bill — who is performing (rendered by EventLineup). This object is

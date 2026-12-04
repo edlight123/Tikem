@@ -110,6 +110,7 @@ import { withStoredMoneyFields } from '@/lib/events/stored-money-fields'
 import { incidenceForEvent, priceOrder } from '@/lib/checkout/buyer-pricing'
 import { fromCents, MAX_FREE_TICKETS_PER_PERSON } from '@/lib/ticketPricing'
 import { allowedPlusOnes, PLUS_ONES_SETTING_MAX } from '@/lib/events/approval'
+import { BONUS_ENTRIES_MAX, DRAW_CONFIRM_HOURS_DEFAULT, DRAW_CONFIRM_HOURS_OPTIONS, drawConfirmHours } from '@/lib/draws/rules'
 import { nationalDayForEventDate, nationalDayName } from '@/lib/nationalDays'
 import { ideaById, ideaDate, ideaText, parseOccasion, posterOccasion, type OccasionKey } from '@/lib/occasions'
 import OccasionPicker from '@/components/occasions/OccasionPicker'
@@ -1004,6 +1005,18 @@ export default function EventComposer({
   // and the organizer approves. FREE events only in v1, so it is forced off
   // (and the toggle disabled) whenever any tier costs money.
   const [requiresApproval, setRequiresApproval] = useState(!!(event as any)?.requires_approval)
+  // Draws (docs/specs/draws-and-bonus-entries.md): how guests on the list are
+  // chosen. 'draw' = random draw with bonus entries and a confirmation window.
+  const [selectionMode, setSelectionMode] = useState<'host' | 'draw'>(
+    (event as any)?.selection_mode === 'draw' ? 'draw' : 'host'
+  )
+  const [drawClosesAt, setDrawClosesAt] = useState<string>(() =>
+    isoToLocalInput((event as any)?.draw_closes_at || null, initialZone)
+  )
+  const [drawHours, setDrawHours] = useState<number>(() =>
+    (event as any)?.draw_confirm_hours ? drawConfirmHours(event as any) : DRAW_CONFIRM_HOURS_DEFAULT
+  )
+  const [drawShowCount, setDrawShowCount] = useState<boolean>((event as any)?.draw_show_count !== false)
   // Family registration (lib/events/family): one person registers up to N
   // people (themselves included), each with their own ticket. Free events only.
   const [familyOn, setFamilyOn] = useState<boolean>((event as any)?.family_registration === true)
@@ -1213,6 +1226,10 @@ export default function EventComposer({
     // creating a public event the guest believed was protected.
     if (d.is_password_protected) setPasswordProtected(true)
     if (d.requires_approval) setRequiresApproval(true)
+    if (d.selection_mode === 'draw') setSelectionMode('draw')
+    if (d.draw_closes_at) setDrawClosesAt(isoToLocalInput(d.draw_closes_at, storedEventZone(d)))
+    if (d.draw_confirm_hours) setDrawHours(drawConfirmHours(d))
+    if (d.draw_show_count === false) setDrawShowCount(false)
     if (Number(d.plus_ones_max) > 0) setPlusOnesMax(Math.min(Math.floor(Number(d.plus_ones_max)), PLUS_ONES_SETTING_MAX))
     if (d.national_day) setNationalDayOn(true)
     if (parseOccasion(d.occasion)) setOccasion(parseOccasion(d.occasion))
@@ -1740,6 +1757,12 @@ export default function EventComposer({
       requires_approval:
         requiresApproval && !(!isRsvp && cleanTiers.some((t) => Number(t.price || 0) > 0)),
       plus_ones_max: plusOnesMax,
+      // Draws: only meaningful with approval on; written either way so turning
+      // approval off and on again keeps the host's choices.
+      selection_mode: selectionMode,
+      draw_closes_at: selectionMode === 'draw' ? localInputToISO(drawClosesAt, eventTz) : null,
+      draw_confirm_hours: drawHours,
+      draw_show_count: drawShowCount,
       ...venueDetailsFields(venueDetails, isOnline),
       // The language(s) it is held in, cleaned again here and shape-checked in firestore.rules.
       languages: cleanEventLanguages(eventLanguages),
@@ -4154,6 +4177,73 @@ export default function EventComposer({
                     ? t('attend_requests.composer.paid_disabled')
                     : t('attend_requests.composer.require_approval_hint')}
                 </p>
+                {requiresApproval && !isPaid && (
+                  <div className="mt-4 space-y-4">
+                    <div>
+                      <span className="text-xs text-fg-muted">{t('draws.composer.how_chosen')}</span>
+                      <div role="radiogroup" aria-label={t('draws.composer.how_chosen')} className="mt-2 grid grid-cols-2 gap-1.5">
+                        {(['host', 'draw'] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectionMode === m}
+                            onClick={() => setSelectionMode(m)}
+                            className={`min-h-10 rounded px-3 py-2 text-sm font-semibold transition-colors ${
+                              selectionMode === m ? 'bg-inverse text-on-inverse' : 'bg-surface-raised text-fg-muted hover:bg-surface-high'
+                            }`}
+                          >
+                            {t(m === 'host' ? 'draws.composer.mode_host' : 'draws.composer.mode_draw')}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-xs text-fg-subtle">
+                        {selectionMode === 'draw'
+                          ? t('draws.composer.mode_draw_hint', { max: BONUS_ENTRIES_MAX })
+                          : t('draws.composer.mode_host_hint')}
+                      </p>
+                    </div>
+                    {selectionMode === 'draw' && (
+                      <>
+                        <label className="block">
+                          <span className="text-xs text-fg-muted">{t('draws.composer.closes_at')}</span>
+                          <input
+                            type="datetime-local"
+                            value={drawClosesAt}
+                            onChange={(e) => setDrawClosesAt(e.target.value)}
+                            aria-label={t('draws.composer.closes_at')}
+                            className={`${field} mt-1.5`}
+                          />
+                          <span className="mt-1 block text-xs text-fg-subtle">{t('draws.composer.closes_at_hint')}</span>
+                        </label>
+                        <div>
+                          <span className="text-xs text-fg-muted">{t('draws.composer.confirm_window')}</span>
+                          <div role="radiogroup" aria-label={t('draws.composer.confirm_window')} className="mt-2 flex flex-wrap gap-1.5">
+                            {DRAW_CONFIRM_HOURS_OPTIONS.map((h) => (
+                              <button
+                                key={h}
+                                type="button"
+                                role="radio"
+                                aria-checked={drawHours === h}
+                                onClick={() => setDrawHours(h)}
+                                className={`min-h-10 min-w-[56px] rounded px-3 py-1.5 text-sm font-semibold transition-colors ${
+                                  drawHours === h ? 'bg-inverse text-on-inverse' : 'bg-surface-raised text-fg-muted hover:bg-surface-high'
+                                }`}
+                              >
+                                {t('draws.composer.hours', { count: h })}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="mt-1.5 block text-xs text-fg-subtle">{t('draws.composer.confirm_window_hint')}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-sm text-fg-soft">{t('draws.composer.show_count')}</span>
+                          <Toggle on={drawShowCount} onChange={setDrawShowCount} label={t('draws.composer.show_count')} />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="rounded-xl bg-surface-low px-4 py-3.5">
                 <div className="flex items-center justify-between gap-3">

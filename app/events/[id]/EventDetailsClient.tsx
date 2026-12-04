@@ -8,6 +8,7 @@ import BuyTicketButton from './BuyTicketButton'
 import RefundPolicyNote from '@/components/events/RefundPolicyNote'
 import { hasAddOns } from '@/lib/addons/addOns'
 import RequestToJoin from './RequestToJoin'
+import { isDrawEvent } from '@/lib/draws/rules'
 import ExternalTicketsLink, { externalTicketsUrl } from './ExternalTicketsLink'
 import { CommunityCredit, CommunityPrice, CommunityTickets, communityPriceLabel } from './CommunityEvent'
 import { communityTicketsUrl, isCommunityEvent } from '@/lib/community/submissions'
@@ -431,6 +432,9 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                   isPasswordProtected={!!event.is_password_protected}
                   compact
                   family={familySize > 0}
+                  draw={isDrawEvent(event as any)}
+                  eventTitle={event.title}
+                  clockEvent={event as any}
                 />
               ) : (
                 <BuyTicketButton
@@ -860,6 +864,9 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                       userId={user?.id ?? null}
                       isPasswordProtected={!!event.is_password_protected}
                       family={familySize > 0}
+                      draw={isDrawEvent(event as any)}
+                      eventTitle={event.title}
+                      clockEvent={event as any}
                     />
                   ) : (
                     <BuyTicketButton
