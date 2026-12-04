@@ -41,6 +41,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const result = await createAttendRequest(String(id), user, {
       plusOnes: body?.plusOnes,
       note: body?.note,
+      drawRef: body?.drawRef,
     })
     if (!result.ok) return fromRefusal(result)
     return NextResponse.json(result, { status: result.created ? 201 : 200 })

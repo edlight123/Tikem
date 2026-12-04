@@ -20,7 +20,17 @@ export const PLUS_ONE_NAME_MAX = 60
 
 export const ATTEND_REQUESTS_COLLECTION = 'attend_requests'
 
-export type AttendRequestStatus = 'pending' | 'approving' | 'approved' | 'declined' | 'cancelled'
+export type AttendRequestStatus =
+  | 'pending'
+  | 'approving'
+  | 'approved'
+  | 'declined'
+  | 'cancelled'
+  // Draws (docs/specs/draws-and-bonus-entries.md).
+  | 'selected'
+  | 'confirming'
+  | 'expired'
+  | 'not_selected'
 
 export interface PlusOne {
   first_name: string
@@ -124,8 +134,18 @@ export function parseAttendInput(
   return { ok: true, plusOnes, note }
 }
 
-/** Organizer list order: pending first, then approved, declined, cancelled; oldest first inside pending. */
-const STATUS_ORDER: Record<string, number> = { pending: 0, approving: 0, approved: 1, declined: 2, cancelled: 3 }
+/** Organizer list order: pending first, then picks, approved, the draw's outcomes, declined, cancelled; oldest first inside pending. */
+const STATUS_ORDER: Record<string, number> = {
+  pending: 0,
+  approving: 0,
+  // Draws (lib/draws): picks waiting on a confirmation, then the outcomes.
+  selected: 1,
+  approved: 2,
+  expired: 3,
+  not_selected: 4,
+  declined: 5,
+  cancelled: 6,
+}
 
 export function sortAttendRequests<T extends { status?: string | null; created_at?: string | null }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {

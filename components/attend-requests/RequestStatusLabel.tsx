@@ -29,7 +29,8 @@ export default function RequestStatusLabel({ tone, label, className = '' }: { to
 /** Map a stored request status onto the three visible tones. */
 export function toneForStatus(status: string | null | undefined): RequestTone {
   if (status === 'approved') return 'approved'
-  if (status === 'declined') return 'declined'
+  // Draws (lib/draws): a pick that ran out of time, or a closed draw's leftovers.
+  if (status === 'declined' || status === 'expired' || status === 'not_selected') return 'declined'
   return 'pending'
 }
 
@@ -50,6 +51,13 @@ const KNOWN_ERROR_CODES = new Set([
   'not_event_owner',
   'no_tickets_available',
   'busy_try_again',
+  // Draws (docs/specs/draws-and-bonus-entries.md).
+  'draw_closed',
+  'draw_window_passed',
+  'draw_not_picked',
+  'draw_not_enabled',
+  'draw_pool_empty',
+  'draw_count_required',
 ])
 
 export function attendErrorKey(code: string | null | undefined): string {

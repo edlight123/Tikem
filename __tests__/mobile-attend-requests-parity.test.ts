@@ -42,3 +42,38 @@ describe('approval-list rules: app mirrors web', () => {
     }
   })
 })
+
+import * as webDraws from '@/lib/draws/rules'
+import * as appDraws from '@/mobile/lib/draws'
+
+describe('draw rules: app mirrors web', () => {
+  it('shares the constants', () => {
+    expect(appDraws.BONUS_ENTRIES_MAX).toBe(webDraws.BONUS_ENTRIES_MAX)
+    expect(appDraws.DRAW_CONFIRM_HOURS_MIN).toBe(webDraws.DRAW_CONFIRM_HOURS_MIN)
+    expect(appDraws.DRAW_CONFIRM_HOURS_MAX).toBe(webDraws.DRAW_CONFIRM_HOURS_MAX)
+    expect(appDraws.DRAW_CONFIRM_HOURS_DEFAULT).toBe(webDraws.DRAW_CONFIRM_HOURS_DEFAULT)
+    expect([...appDraws.DRAW_CONFIRM_HOURS_OPTIONS]).toEqual([...webDraws.DRAW_CONFIRM_HOURS_OPTIONS])
+    expect(appDraws.DRAW_REF_PARAM).toBe(webDraws.DRAW_REF_PARAM)
+  })
+
+  it('event and code helpers agree', () => {
+    const events: any[] = [
+      null,
+      {},
+      { requires_approval: true },
+      { requires_approval: true, selection_mode: 'draw' },
+      { requires_approval: false, selection_mode: 'draw' },
+      { draw_confirm_hours: 1 },
+      { draw_confirm_hours: 4.5 },
+      { draw_confirm_hours: 99 },
+      { draw_confirm_hours: 'x' },
+    ]
+    for (const e of events) {
+      expect(appDraws.isDrawEvent(e)).toBe(webDraws.isDrawEvent(e))
+      expect(appDraws.drawConfirmHours(e)).toBe(webDraws.drawConfirmHours(e))
+    }
+    for (const c of ['abcdefgh', 'ABCDEFG2', 'ABCDEF0I', ' 23456789 ', '', null, 'ABCDEFGHJ']) {
+      expect(appDraws.normalizeRefCode(c)).toBe(webDraws.normalizeRefCode(c))
+    }
+  })
+})

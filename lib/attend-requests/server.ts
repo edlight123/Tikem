@@ -38,6 +38,18 @@ import {
   notifyRequestApproved,
   notifyRequestDeclined,
 } from '@/lib/notifications/attend-requests'
+import {
+  BONUS_ENTRIES_MAX,
+  drawClosesAtMs,
+  drawConfirmHours,
+  drawEntriesOpen,
+  drawShowsCount,
+  effectiveDrawStatus,
+  entryWeight,
+  isDrawEvent,
+  normalizeRefCode,
+} from '@/lib/draws/rules'
+import { creditReferrer, drawEntrantCount, newUniqueRefCode, bumpDrawStats } from '@/lib/draws/entries'
 
 export type Refusal = { ok: false; status: number; error: string; code: string }
 
@@ -62,26 +74,42 @@ export interface AttendRequestDoc {
   decided_at?: string | null
   decided_by?: string | null
   last_error?: string | null
+  /** Draws (docs/specs/draws-and-bonus-entries.md). */
+  ref_code?: string | null
+  referred_by?: string | null
+  bonus_entries?: number
+  selected_at?: string | null
+  confirm_by?: string | null
+  draw_run_id?: string | null
 }
 
 /** What the guest sees of their own request. */
-export function requesterView(id: string, d: Partial<AttendRequestDoc>) {
+export function requesterView(id: string, d: Partial<AttendRequestDoc>, now: number = Date.now()) {
   return {
     id,
-    status: (d.status === 'approving' ? 'pending' : d.status) || 'pending',
+    status: effectiveDrawStatus(d, now),
     plus_ones: (d.plus_ones || []).map((p) => ({ first_name: p.first_name, phone: p.phone || null })),
     note: d.note || '',
     quantity: Number(d.quantity || 1),
     created_at: d.created_at || null,
     decided_at: d.decided_at || null,
+    // Draw fields: harmless on a plain approval list (1 entry, no code).
+    entries: entryWeight(d),
+    bonus_entries: entryWeight(d) - 1,
+    ref_code: d.ref_code || null,
+    confirm_by: d.confirm_by || null,
+    last_error: d.last_error || null,
   }
 }
 
 /** What the organizer sees of a request. */
-export function organizerView(id: string, d: Partial<AttendRequestDoc>) {
+export function organizerView(id: string, d: Partial<AttendRequestDoc>, now: number = Date.now()) {
+  const raw = d.status || 'pending'
   return {
     id,
-    status: d.status || 'pending',
+    // `approving` stays visible to the host (a decision in flight); a pick
+    // whose window passed reads as expired.
+    status: raw === 'approving' ? 'approving' : effectiveDrawStatus(d, now),
     requester_id: d.requester_id || '',
     name: d.requester_name || '',
     email: d.requester_email || '',
@@ -92,6 +120,9 @@ export function organizerView(id: string, d: Partial<AttendRequestDoc>) {
     created_at: d.created_at || null,
     decided_at: d.decided_at || null,
     last_error: d.last_error || null,
+    entries: entryWeight(d),
+    referred: Math.max(0, entryWeight(d) - 1),
+    confirm_by: d.confirm_by || null,
   }
 }
 
@@ -128,6 +159,20 @@ export async function getOwnRequest(eventId: string, user: RequesterUser) {
     requiresApproval: eventRequiresApproval(event),
     allowedPlusOnes: eventAllowedPlusOnes(event),
     request: snap.exists ? requesterView(snap.id, snap.data() || {}) : null,
+    draw: await drawInfo(eventId, event),
+  }
+}
+
+/** What the event page needs to know about a draw (null on a plain list). */
+export async function drawInfo(eventId: string, event: any, now: number = Date.now()) {
+  if (!isDrawEvent(event)) return null
+  const closes = drawClosesAtMs(event)
+  return {
+    open: drawEntriesOpen(event, now),
+    closesAt: closes != null ? new Date(closes).toISOString() : null,
+    confirmHours: drawConfirmHours(event),
+    bonusMax: BONUS_ENTRIES_MAX,
+    entrants: drawShowsCount(event) ? await drawEntrantCount(eventId) : null,
   }
 }
 
@@ -135,7 +180,7 @@ export async function getOwnRequest(eventId: string, user: RequesterUser) {
 export async function createAttendRequest(
   eventId: string,
   user: RequesterUser,
-  body: { plusOnes?: unknown; note?: unknown }
+  body: { plusOnes?: unknown; note?: unknown; drawRef?: unknown }
 ): Promise<Refusal | { ok: true; created: boolean; request: ReturnType<typeof requesterView> }> {
   const event = await loadEvent(eventId)
   if (!event) return refuse(404, 'event_not_found', 'Event not found')
@@ -154,6 +199,7 @@ export async function createAttendRequest(
   if (!(await hasEventAccess(event, eventId, user.id))) {
     return refuse(403, 'access_code_required', 'access_code_required')
   }
+  const draw = isDrawEvent(event)
 
   const parsed = parseAttendInput(body || {}, eventAllowedPlusOnes(event), (p) => normalizePhone(p))
   if (!parsed.ok) return refuse(400, parsed.code, parsed.error)
@@ -181,14 +227,24 @@ export async function createAttendRequest(
 
   const ref = adminDb.collection(ATTEND_REQUESTS_COLLECTION).doc(attendRequestId(eventId, user.id))
   const now = new Date().toISOString()
+  // A draw entry gets its personal-link code up front (outside the transaction:
+  // the uniqueness check is a query).
+  const freshCode = draw ? await newUniqueRefCode(eventId) : null
+  const drawRef = draw ? normalizeRefCode(body?.drawRef) : null
   const result = await adminDb.runTransaction(async (tx: any) => {
     const snap = await tx.get(ref)
     const existing = snap?.exists ? (snap.data() as AttendRequestDoc) : null
-    if (existing && ['pending', 'approving', 'approved'].includes(existing.status)) {
+    // Already in (or already drawn): hand back their entry as it stands.
+    if (existing && ['pending', 'approving', 'approved', 'selected', 'confirming', 'expired', 'not_selected'].includes(existing.status)) {
       return { kind: 'existing' as const, doc: existing }
     }
     if (existing && existing.status === 'declined') {
       return { kind: 'declined' as const }
+    }
+    // Checked inside the transaction so an existing entry still reads back
+    // after the draw closes.
+    if (draw && !drawEntriesOpen(event, Date.now())) {
+      return { kind: 'closed' as const }
     }
     const doc: AttendRequestDoc = {
       event_id: eventId,
@@ -206,13 +262,41 @@ export async function createAttendRequest(
       decided_at: null,
       decided_by: null,
       last_error: null,
+      ...(draw
+        ? {
+            // A re-opened entry keeps its code, its bonus and who brought it.
+            ref_code: existing?.ref_code || freshCode,
+            referred_by: existing ? existing.referred_by || null : null,
+            bonus_entries: Number(existing?.bonus_entries || 0),
+            selected_at: null,
+            confirm_by: null,
+            draw_run_id: null,
+          }
+        : {}),
     }
     tx.set(ref, doc)
-    return { kind: 'created' as const, doc }
+    return { kind: 'created' as const, doc, fresh: !existing }
   })
 
   if (result.kind === 'declined') {
     return refuse(409, 'request_declined', 'The host already answered this request.')
+  }
+  if (result.kind === 'closed') {
+    return refuse(409, 'draw_closed', 'Entries for this draw are closed.')
+  }
+  if (result.kind === 'created' && draw) {
+    // No organizer push per entry on a draw (2,000 entries = 2,000 pushes);
+    // the host reads the counts on Requests.
+    await bumpDrawStats(eventId, 1)
+    // Bonus entry for whoever's link brought them: their FIRST entry only.
+    if (result.fresh && drawRef) {
+      const referredBy = await creditReferrer({ eventId, event, code: drawRef, newEntrantId: user.id })
+      if (referredBy) {
+        await ref.update({ referred_by: referredBy }).catch(() => undefined)
+        result.doc.referred_by = referredBy
+      }
+    }
+    return { ok: true, created: true, request: requesterView(ref.id, result.doc) }
   }
   if (result.kind === 'created') {
     await notifyOrganizerNewRequest({
@@ -237,10 +321,14 @@ export async function cancelOwnRequest(eventId: string, user: RequesterUser) {
     const d = snap.data() as AttendRequestDoc
     // The id is derived from the caller's uid, but check anyway.
     if (d.requester_id !== user.id) return 'missing'
-    if (d.status !== 'pending') return 'not_pending'
+    // A draw winner may give their spot back while their window is open.
+    const givingBackPick = effectiveDrawStatus(d, Date.now()) === 'selected' && d.status === 'selected'
+    if (d.status !== 'pending' && !givingBackPick) return 'not_pending'
     tx.update(ref, { status: 'cancelled', updated_at: new Date().toISOString() })
-    return 'cancelled'
+    return d.ref_code && d.status === 'pending' ? 'cancelled_entry' : 'cancelled'
   })
+  // A withdrawn draw entry leaves the "N people entered" count.
+  if (outcome === 'cancelled_entry') await bumpDrawStats(eventId, -1)
   if (outcome === 'missing') return refuse(404, 'request_not_found', 'No request to cancel.')
   if (outcome === 'not_pending') return refuse(409, 'request_not_pending', 'This request was already answered.')
   return { ok: true as const }
@@ -253,11 +341,10 @@ export async function listEventRequests(eventId: string) {
     organizerView(d.id, d.data() || {})
   )
   const rows = sortAttendRequests(views).filter((r) => r.status !== 'cancelled')
-  const counts = { pending: 0, approved: 0, declined: 0 }
+  const counts = { pending: 0, approved: 0, declined: 0, selected: 0, expired: 0, not_selected: 0 }
   for (const r of rows) {
     if (r.status === 'pending' || r.status === 'approving') counts.pending += 1
-    else if (r.status === 'approved') counts.approved += 1
-    else if (r.status === 'declined') counts.declined += 1
+    else if (r.status in counts) (counts as any)[r.status] += 1
   }
   return { requests: rows, counts }
 }
@@ -311,23 +398,66 @@ export async function approveRequest(eventId: string, event: any, requestId: str
     return r
   }
 
+  const issued = await issueRequestTickets(eventId, event, requestId, d)
+  if (!issued.ok) return backToPending(issued)
+
+  try {
+    const now = new Date().toISOString()
+    await ref.update({
+      status: 'approved',
+      ticket_ids: issued.ticketIds,
+      decided_at: now,
+      decided_by: actorId,
+      updated_at: now,
+      last_error: null,
+      // They already held free tickets for the event (claimed before the list
+      // was switched on): nothing new was issued.
+      ...(issued.existing ? { already_held: true } : {}),
+    })
+    await notifyRequestApproved({
+      userId: d.requester_id,
+      eventId,
+      eventTitle: String(event?.title || ''),
+      quantity: issued.ticketIds.length || 1 + (d.plus_ones || []).length,
+      requestId,
+    })
+    return {
+      ok: true as const,
+      request: organizerView(requestId, { ...d, status: 'approved', decided_at: now }),
+      ticketCount: issued.ticketIds.length,
+    }
+  } catch (error) {
+    console.error('[attend-requests] approval failed', { requestId, message: (error as any)?.message })
+    return backToPending(refuse(500, 'server_error', 'Could not approve this request. Try again.'))
+  }
+}
+
+/**
+ * Issue a request's free tickets (requester + plus-ones) through
+ * issueFreeClaim. Shared by a host's approval and a draw winner's
+ * confirmation. Never writes the request itself.
+ */
+export async function issueRequestTickets(
+  eventId: string,
+  event: any,
+  requestId: string,
+  d: AttendRequestDoc
+): Promise<Refusal | { ok: true; ticketIds: string[]; existing: boolean }> {
   try {
     const purchasable = checkEventPurchasable(event)
-    if (!purchasable.ok) return backToPending(refuse(purchasable.status, purchasable.code, purchasable.error))
+    if (!purchasable.ok) return refuse(purchasable.status, purchasable.code, purchasable.error)
     if (approvalBlockedByPrice(event, await loadTiers(eventId))) {
-      return backToPending(refuse(409, 'approval_paid_event', 'Requests are only for free events.'))
+      return refuse(409, 'approval_paid_event', 'Requests are only for free events.')
     }
     // The requester passed the access code when they asked; the grant must still hold.
     if (!(await hasEventAccess(event, eventId, d.requester_id))) {
-      return backToPending(refuse(403, 'access_code_required', 'access_code_required'))
+      return refuse(403, 'access_code_required', 'access_code_required')
     }
     const plusOnes = Array.isArray(d.plus_ones) ? d.plus_ones : []
     const quantity = 1 + plusOnes.length
     // The cap may have dropped since the request was made.
     if (quantity > freeClaimCapFor(event)) {
-      return backToPending(
-        refuse(409, 'too_many_plus_ones', `Guests can bring at most ${freeClaimCapFor(event) - 1} plus-one now.`)
-      )
+      return refuse(409, 'too_many_plus_ones', `Guests can bring at most ${freeClaimCapFor(event) - 1} plus-one now.`)
     }
 
     let phone: string | null = null
@@ -349,43 +479,22 @@ export async function approveRequest(eventId: string, event: any, requestId: str
       {
         plusOnes,
         ticketFields: { approval_request_id: requestId },
-        // The approval notification below replaces the generic purchase one,
-        // and the organizer is the one who just approved.
+        // The approval / confirmation notification replaces the generic
+        // purchase one, and the organizer already knows.
         notifyBuyer: false,
         notifyOrganizer: false,
         approved: true,
       }
     )
-    if (!outcome.ok) return backToPending(refuse(outcome.status, outcome.code, outcome.error))
-
-    const now = new Date().toISOString()
-    const ticketIds = outcome.tickets.map((t: any) => String(t.id))
-    await ref.update({
-      status: 'approved',
-      ticket_ids: ticketIds,
-      decided_at: now,
-      decided_by: actorId,
-      updated_at: now,
-      last_error: null,
-      // They already held free tickets for the event (claimed before the list
-      // was switched on): nothing new was issued.
-      ...(outcome.kind === 'existing' ? { already_held: true } : {}),
-    })
-    await notifyRequestApproved({
-      userId: d.requester_id,
-      eventId,
-      eventTitle: String(event?.title || ''),
-      quantity: ticketIds.length || quantity,
-      requestId,
-    })
+    if (!outcome.ok) return refuse(outcome.status, outcome.code, outcome.error)
     return {
-      ok: true as const,
-      request: organizerView(requestId, { ...d, status: 'approved', decided_at: now }),
-      ticketCount: ticketIds.length,
+      ok: true,
+      ticketIds: outcome.tickets.map((t: any) => String(t.id)),
+      existing: outcome.kind === 'existing',
     }
   } catch (error) {
-    console.error('[attend-requests] approval failed', { requestId, message: (error as any)?.message })
-    return backToPending(refuse(500, 'server_error', 'Could not approve this request. Try again.'))
+    console.error('[attend-requests] issuance failed', { requestId, message: (error as any)?.message })
+    return refuse(500, 'server_error', 'Could not approve this request. Try again.')
   }
 }
 

@@ -113,6 +113,8 @@ service cloud.firestore {
         'inventory_shards_n', 'add_ons_sold',
         // First publication.
         'published_at',
+        // A closed draw (lib/draws/server closeDraw) cannot be reopened by a composer.
+        'draw_closed', 'draw_closed_at', 'draw_closed_by',
         // Imported listings (lib/import): the ticket link and public counts.
         'external_url', 'stats',
         // Community-shared credit and claims (lib/community/submissions).

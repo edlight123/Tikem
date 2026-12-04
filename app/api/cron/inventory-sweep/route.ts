@@ -3,6 +3,7 @@ import { sweepInventory } from '@/lib/tickets/inventoryShards'
 import { sweepWaitlists } from '@/lib/waitlist'
 import { expireUnpaidBatches } from '@/lib/physical/payments'
 import { sweepDoorTeam } from '@/lib/doorTeam/payments'
+import { expireDrawSelections } from '@/lib/draws/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,9 @@ export const maxDuration = 120
  *    (after one last gateway check), and confirmed crews past their access
  *    window are marked done with their door access removed.
  *
+ *  - Draws (lib/draws): picks whose confirmation window passed are expired
+ *    and their winners told, so the host can draw again.
+ *
  * Correctness never depends on this job: if it stops, nothing oversells; the
  * display counters just lag until the next sale on that event.
  *
@@ -54,8 +58,10 @@ export async function GET(request: Request) {
       console.error('[inventory_sweep] door team sweep failed', { message: err?.message })
       return null
     })
-    console.info('[inventory_sweep] run complete', { ...result, waitlist, physical, doorTeam })
-    return NextResponse.json({ ok: true, ...result, waitlist, physical, doorTeam })
+    // Never throws.
+    const draws = await expireDrawSelections()
+    console.info('[inventory_sweep] run complete', { ...result, waitlist, physical, doorTeam, draws })
+    return NextResponse.json({ ok: true, ...result, waitlist, physical, doorTeam, draws })
   } catch (error: any) {
     console.error('[inventory_sweep] failed', { message: error?.message })
     return NextResponse.json({ error: 'Sweep failed' }, { status: 500 })

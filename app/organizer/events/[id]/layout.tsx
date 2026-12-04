@@ -40,7 +40,9 @@ export default async function EventLayout({
   // event takes requests (docs/specs/approval-lists-and-plus-ones.md).
   const requiresApproval = data.requires_approval === true
   let pendingRequests = 0
-  if (requiresApproval) {
+  // A draw's entries need no decision one by one, and there can be thousands:
+  // no badge, no full read on every page view (docs/specs/draws-and-bonus-entries.md).
+  if (requiresApproval && data.selection_mode !== 'draw') {
     try {
       const reqSnap = await adminDb.collection('attend_requests').where('event_id', '==', id).get()
       pendingRequests = reqSnap.docs.filter((d: any) => {

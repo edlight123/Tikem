@@ -13,11 +13,23 @@ export const revalidate = 0
 export default async function RequestsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await params
   const { event: __event } = await requireEventPage(eventId, 'manage_events', `/organizer/events/${eventId}/requests`)
-  const data = __event as { organizer_id?: string; requires_approval?: boolean }
+  const data = __event as {
+    organizer_id?: string
+    requires_approval?: boolean
+    selection_mode?: string
+    country?: string
+    timezone?: string
+    city?: string
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <RequestsClient eventId={eventId} requiresApproval={data?.requires_approval === true} />
+      <RequestsClient
+        eventId={eventId}
+        requiresApproval={data?.requires_approval === true}
+        draw={data?.requires_approval === true && data?.selection_mode === 'draw'}
+        clockEvent={{ country: data?.country, timezone: data?.timezone, city: data?.city }}
+      />
     </div>
   )
 }

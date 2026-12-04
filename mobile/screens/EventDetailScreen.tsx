@@ -110,7 +110,8 @@ import {
   getOwnAttendRequest,
   type OwnAttendRequest,
 } from '../lib/attendRequests';
-import { isHaitiEvent } from '../lib/eventClock';
+import { formatEventDateTime, isHaitiEvent } from '../lib/eventClock';
+import { confirmDrawPick, drawShareUrl, isDrawEvent, normalizeRefCode, type DrawInfo } from '../lib/draws';
 const { width } = Dimensions.get('window');
 // Full-bleed poster (posh): the flyer spans the screen width and the same
 // art, blurred and darkened, fills the band behind the header above it and
@@ -265,6 +266,12 @@ export default function EventDetailScreen({ route, navigation }: any) {
   const [attendAllowedPlusOnes, setAttendAllowedPlusOnes] = useState<number | null>(null);
   const [showRequestSheet, setShowRequestSheet] = useState(false);
   const [cancellingRequest, setCancellingRequest] = useState(false);
+  // Draws (mobile/lib/draws.ts): what the server says about the draw, the
+  // friend's code from a shared link (?draw=CODE arrives as route.params.draw),
+  // and a confirmation in flight.
+  const [drawInfo, setDrawInfo] = useState<DrawInfo | null>(null);
+  const drawRef = normalizeRefCode((route.params as any)?.draw);
+  const [confirmingPick, setConfirmingPick] = useState(false);
   // How many LIVE free tickets the signed-in user already holds for this event.
   // The server allows one free claim per buyer per event (lib/tickets/
   // free-claim-issue), so once this is > 0 a free-only event shows "You're
@@ -394,6 +401,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
       const res = await getOwnAttendRequest(eventId);
       setAttendRequest(res.request && res.request.status !== 'cancelled' ? res.request : null);
       setAttendAllowedPlusOnes(res.allowedPlusOnes);
+      setDrawInfo(res.draw || null);
     } catch (err) {
       // Not fatal: the CTA still offers "Request to join", and the server
       // answers a duplicate with the existing request.
@@ -855,17 +863,58 @@ export default function EventDetailScreen({ route, navigation }: any) {
     setSuccessQuantity(ticketQuantity || 1);
   };
 
+  const confirmPick = async () => {
+    if (confirmingPick) return;
+    setConfirmingPick(true);
+    try {
+      await confirmDrawPick(eventId);
+      haptics.success();
+      showAlert(t('draws.event.confirmedTitle'), t('draws.event.confirmedBody'));
+    } catch (err: any) {
+      showAlert(t('common.error'), t(`attendRequests.errors.${attendErrorKey(err?.code)}`));
+    } finally {
+      setConfirmingPick(false);
+      loadAttendRequest();
+    }
+  };
+
+  const shareDrawLink = async () => {
+    const code = attendRequest?.ref_code;
+    if (!code) return;
+    try {
+      await shareLink({
+        title: event.title,
+        text: t('draws.event.shareText', { title: event.title }),
+        url: drawShareUrl('https://www.tikem.co', eventId, code),
+      });
+    } catch (error) {
+      console.error('Error sharing draw link:', error);
+    }
+  };
+
   const confirmCancelRequest = () => {
-    showAlert(t('attendRequests.state.cancelTitle'), t('attendRequests.state.cancelBody'), [
-      { text: t('attendRequests.state.keep'), style: 'cancel' },
+    // A draw entry is "left", a pick is "given back"; a plain request is cancelled.
+    const drawMode = isDrawEvent(event);
+    const picked = attendRequest?.status === 'selected';
+    const title = drawMode
+      ? t(picked ? 'draws.event.giveBackTitle' : 'draws.event.leaveTitle')
+      : t('attendRequests.state.cancelTitle');
+    const body = drawMode
+      ? t(picked ? 'draws.event.giveBackBody' : 'draws.event.leaveBody')
+      : t('attendRequests.state.cancelBody');
+    showAlert(title, body, [
+      { text: drawMode ? t('draws.event.keep') : t('attendRequests.state.keep'), style: 'cancel' },
       {
-        text: t('attendRequests.state.cancel'),
+        text: drawMode
+          ? t(picked ? 'draws.event.giveBack' : 'draws.event.leave')
+          : t('attendRequests.state.cancel'),
         style: 'destructive',
         onPress: async () => {
           setCancellingRequest(true);
           try {
             await cancelAttendRequest(eventId);
             setAttendRequest(null);
+            if (drawMode) loadAttendRequest();
           } catch (err: any) {
             setTimeout(
               () => showAlert(t('common.error'), t(`attendRequests.errors.${attendErrorKey(err?.code)}`)),
@@ -1524,6 +1573,106 @@ export default function EventDetailScreen({ route, navigation }: any) {
               style={styles.goingButton}
             />
           </View>
+        ) : requiresApproval && isDrawEvent(event) && (attendRequest || (drawInfo && !drawInfo.open)) ? (
+          // Draw states (docs/specs/draws-and-bonus-entries.md): before the
+          // sold-out check, so a confirmed winner still sees their tickets.
+          (() => {
+            const st = attendRequest?.status;
+            const locale = language === 'fr' ? 'fr-FR' : language === 'ht' ? 'fr-HT' : 'en-US';
+            const by = attendRequest?.confirm_by
+              ? formatEventDateTime(
+                  attendRequest.confirm_by,
+                  event,
+                  locale,
+                  { weekday: 'short', hour: 'numeric', minute: '2-digit' },
+                  { weekday: 'short' }
+                )
+              : '';
+            if (!attendRequest) {
+              return (
+                <View style={[styles.ctaDisabled, styles.floatingCtaPill]}>
+                  <Text style={styles.ctaDisabledText}>{t('draws.event.closed')}</Text>
+                </View>
+              );
+            }
+            if (st === 'approved') {
+              return (
+                <View style={styles.requestCard}>
+                  <RequestStatusDot tone="approved" label={t('draws.event.confirmedTitle')} />
+                  <WhitePillCTA
+                    label={t('attendRequests.state.viewTickets')}
+                    onPress={() => navigation.navigate('EventTickets', { eventId })}
+                    style={styles.floatingCtaPill}
+                  />
+                </View>
+              );
+            }
+            if (st === 'selected') {
+              return (
+                <View style={styles.requestCard}>
+                  <RequestStatusDot tone="approved" label={t('draws.event.pickedLabel')} />
+                  <Text style={styles.requestCardBody}>{t('draws.event.pickedBody', { time: by })}</Text>
+                  <WhitePillCTA
+                    label={t('draws.event.confirm')}
+                    onPress={confirmPick}
+                    loading={confirmingPick}
+                    style={styles.floatingCtaPill}
+                  />
+                  <TouchableOpacity
+                    style={[styles.ctaDisabled, styles.floatingCtaPill, cancellingRequest && { opacity: 0.5 }]}
+                    onPress={confirmCancelRequest}
+                    disabled={cancellingRequest || confirmingPick}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.requestCancelText}>{t('draws.event.giveBack')}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            }
+            if (st === 'expired' || st === 'not_selected' || st === 'declined') {
+              const expired = st === 'expired';
+              return (
+                <View style={styles.requestCard}>
+                  <RequestStatusDot
+                    tone="declined"
+                    label={t(expired ? 'draws.event.expiredLabel' : 'draws.event.notSelectedLabel')}
+                  />
+                  <Text style={styles.requestCardBody}>
+                    {t(expired ? 'draws.event.expiredBody' : 'draws.event.notSelectedBody')}
+                  </Text>
+                </View>
+              );
+            }
+            const entries = Math.max(1, Number(attendRequest.entries || 1));
+            return (
+              <View style={styles.requestCard}>
+                <RequestStatusDot tone="pending" label={t('draws.event.inLabel')} />
+                <Text style={styles.requestCardBody}>
+                  {entries - 1 >= (drawInfo?.bonusMax ?? 5)
+                    ? t('draws.event.inBodyFull', { count: entries })
+                    : t(entries === 1 ? 'draws.event.inBodyOne' : 'draws.event.inBodyOther', {
+                        count: entries,
+                        max: (drawInfo?.bonusMax ?? 5) - (entries - 1),
+                      })}
+                </Text>
+                {!!attendRequest.ref_code && (
+                  <WhitePillCTA label={t('draws.event.share')} onPress={shareDrawLink} style={styles.floatingCtaPill} />
+                )}
+                <TouchableOpacity
+                  style={[styles.ctaDisabled, styles.floatingCtaPill, cancellingRequest && { opacity: 0.5 }]}
+                  onPress={confirmCancelRequest}
+                  disabled={cancellingRequest}
+                  accessibilityRole="button"
+                >
+                  {cancellingRequest ? (
+                    <ActivityIndicator color={colors.text} />
+                  ) : (
+                    <Text style={styles.requestCancelText}>{t('draws.event.leave')}</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            );
+          })()
         ) : isSoldOut ? (
           <View style={[styles.ctaDisabled, styles.floatingCtaPill]}>
             <Text style={styles.ctaDisabledText}>{t('badges.soldout')}</Text>
@@ -1583,7 +1732,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
               outsideTicketsUrl
                 ? t('eventDetail.floating.ticketsOnEventbrite')
                 : requiresApproval
-                ? t('attendRequests.requestToJoin')
+                ? t(isDrawEvent(event) ? 'draws.event.enter' : 'attendRequests.requestToJoin')
                 : payAtDoor
                   ? t('eventDetail.floating.reserveSpot')
                   : freeOnly
@@ -1662,12 +1811,18 @@ export default function EventDetailScreen({ route, navigation }: any) {
         eventId={eventId}
         allowedPlusOnes={allowedPlusOnesHere}
         family={familySize > 0}
+        draw={isDrawEvent(event) ? { confirmHours: drawInfo?.confirmHours ?? 3, drawRef } : null}
         onSent={(request) => {
           // Close the sheet FIRST: two RN modals do not stack on iOS.
           setShowRequestSheet(false);
           setAttendRequest(request);
+          const drawMode = isDrawEvent(event);
+          if (drawMode) loadAttendRequest();
           setTimeout(
-            () => showAlert(t('attendRequests.state.sentTitle'), t('attendRequests.state.sentBody')),
+            () =>
+              drawMode
+                ? showAlert(t('draws.event.enteredTitle'), t('draws.event.enteredBody'))
+                : showAlert(t('attendRequests.state.sentTitle'), t('attendRequests.state.sentBody')),
             AFTER_ALERT_MS
           );
         }}

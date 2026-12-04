@@ -299,7 +299,7 @@ describe('organizer: list and ownership', () => {
     await decide(ORGANIZER, { action: 'decline', requestId: `${EVENT}__g1` })
     const r = await list(ORGANIZER)
     expect(r.status).toBe(200)
-    expect(r.body.counts).toEqual({ pending: 1, approved: 0, declined: 1 })
+    expect(r.body.counts).toEqual({ pending: 1, approved: 0, declined: 1, selected: 0, expired: 0, not_selected: 0 })
     expect(r.body.requests.map((x: any) => x.id)).toEqual([`${EVENT}__g2`, `${EVENT}__g1`])
     expect(r.body.requests[1]).toMatchObject({ name: 'Fabienne Laurent', email: 'guest@x.com', note: 'hi', status: 'declined' })
   })
