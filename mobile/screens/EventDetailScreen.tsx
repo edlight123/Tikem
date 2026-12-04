@@ -101,6 +101,7 @@ import SpotifyTrackCard from '../components/SpotifyTrackCard';
 import { useOpenAttendeeTab } from '../hooks/useOpenAttendeeTab';
 import AttendRequestSheet from '../components/AttendRequestSheet';
 import RequestStatusDot, { requestTone } from '../components/RequestStatusDot';
+import { salesPausedForEvent } from '../lib/salesPaused';
 import { isLiveTicketStatus } from '../lib/profileStats';
 import {
   attendErrorKey,
@@ -1014,6 +1015,12 @@ export default function EventDetailScreen({ route, navigation }: any) {
   // even if the screen was reached through a direct link.
   const isCancelled = ['cancelled', 'canceled'].includes(String(event.status || '').toLowerCase());
   const notOnSale = event.is_published === false || event.rejected === true || isCancelled;
+  // Organizer's Stripe can't take card payments (US/CA/FR): no Buy button that
+  // would fail at payment (mobile/lib/salesPaused, mirror of the web page).
+  const salesPaused =
+    !notOnSale &&
+    !communityShared &&
+    salesPausedForEvent(event as any, { pricingKind: pricing.kind, payAtDoor, sellsOutside: !!outsideTicketsUrl });
   
   // Premium badge logic (matching PWA)
   // isVIP removed: it was computed here and never rendered.
@@ -1416,7 +1423,7 @@ export default function EventDetailScreen({ route, navigation }: any) {
               only). Fine print at the foot of the page, not under the date
               (owner TestFlight feedback 2026-12-04: up top it read as a reason
               not to buy). Aligned with the page text, no extra indent. */}
-          {!isFree && !isPastEvent && !notOnSale && (event as any).pay_at_door !== true && (
+          {!isFree && !isPastEvent && !notOnSale && !salesPaused && (event as any).pay_at_door !== true && (
             <Text style={{ marginTop: 28, fontSize: 13, lineHeight: 18, color: colors.textSecondary }}>
               {refundPolicyText((event as any).refund_policy, event as any, language, t)}
             </Text>
@@ -1679,6 +1686,13 @@ export default function EventDetailScreen({ route, navigation }: any) {
         ) : isSoldOut ? (
           <View style={[styles.ctaDisabled, styles.floatingCtaPill]}>
             <Text style={styles.ctaDisabledText}>{t('badges.soldout')}</Text>
+          </View>
+        ) : salesPaused ? (
+          // Dot + label, never a pill badge (owner rule): what is going on and
+          // why, with no button that would fail at payment.
+          <View style={styles.requestCard}>
+            <RequestStatusDot tone="declined" label={t('eventDetail.floating.salesPaused')} />
+            <Text style={styles.requestCardBody}>{t('eventDetail.floating.salesPausedBody')}</Text>
           </View>
         ) : requiresApproval && attendRequest ? (
           // Request states (Stitch 3d94ae23570d41ccb95b15d7888e9f86): a filled

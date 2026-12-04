@@ -3730,6 +3730,8 @@ export default {
       ticketsOnEventbrite: 'Get tickets on Eventbrite',
       reserveSpot: 'Reserve a spot',
       notOnSale: 'Not on sale',
+      salesPaused: "Tickets aren’t on sale on Tikèm yet",
+      salesPausedBody: "The organizer is finishing their payment setup.",
       eventCancelled: 'Event cancelled',
       noTicketsAvailable: 'No tickets available',
       freeEntry: 'Free entry',

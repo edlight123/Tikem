@@ -3660,6 +3660,8 @@ export default {
       ticketsOnEventbrite: 'Pran tikè sou Eventbrite',
       reserveSpot: 'Rezève yon plas',
       notOnSale: 'Pa an vant',
+      salesPaused: "Tikè yo poko an vant sou Tikèm",
+      salesPausedBody: "Òganizatè a ap fin regle peman li yo.",
       eventCancelled: 'Evènman anile',
       noTicketsAvailable: 'Pa gen biyè disponib',
       freeEntry: 'Antre gratis',
