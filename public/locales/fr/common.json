@@ -366,6 +366,7 @@
     "sales_paused_title": "La billetterie n’est pas encore ouverte sur Tikèm",
     "sales_paused_short": "L’organisateur termine la configuration de ses paiements.",
     "sales_paused_body": "L’organisateur termine la configuration de ses paiements. Consultez les détails de l’événement pour d’autres façons de vous inscrire.",
+    "sales_paused_label": "Ventes en pause",
     "fees_included": "Frais inclus",
     "fees_included_detail": "Inclut des frais de {{fee}} {{currency}}",
     "no_account_needed": "Aucun compte nécessaire. Votre billet vous est envoyé par email.",

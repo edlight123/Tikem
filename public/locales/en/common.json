@@ -366,6 +366,7 @@
     "sales_paused_title": "Tickets aren’t on sale on Tikèm yet",
     "sales_paused_short": "The organizer is finishing their payment setup.",
     "sales_paused_body": "The organizer is finishing their payment setup. Check the event details for other ways to register.",
+    "sales_paused_label": "Sales paused",
     "fees_included": "Fees included",
     "fees_included_detail": "Includes {{fee}} {{currency}} fee",
     "no_account_needed": "No account needed. Your ticket is emailed to you.",

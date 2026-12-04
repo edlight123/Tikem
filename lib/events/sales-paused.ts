@@ -19,3 +19,27 @@ export function payoutBlockedForBuyers(data: { payout_blocked?: unknown; country
   if (!data || data.payout_blocked !== true) return false
   return cardChargeRailForEventCountry(data.country) === 'stripe_connect'
 }
+
+export type AvailabilityState = 'ended' | 'sold_out' | 'paused' | 'community' | 'free' | 'door' | 'available'
+
+/**
+ * The event page's "Availability" fact. Paused outranks everything a buyer
+ * could still act on, so the fact never reads "Available" over a sidebar that
+ * says tickets aren't on sale.
+ */
+export function availabilityState(s: {
+  isPastEvent: boolean
+  isSoldOut: boolean
+  salesPaused: boolean
+  community: boolean
+  isFree: boolean
+  door: boolean
+}): AvailabilityState {
+  if (s.isPastEvent) return 'ended'
+  if (s.isSoldOut) return 'sold_out'
+  if (s.salesPaused) return 'paused'
+  if (s.community) return 'community'
+  if (s.isFree) return 'free'
+  if (s.door) return 'door'
+  return 'available'
+}

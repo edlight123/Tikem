@@ -6,7 +6,9 @@
  */
 import { render } from '@testing-library/react'
 import RichText from '@/components/RichText'
-import { payoutBlockedForBuyers } from '@/lib/events/sales-paused'
+import { availabilityState, payoutBlockedForBuyers } from '@/lib/events/sales-paused'
+import fs from 'fs'
+import path from 'path'
 import { toDateOrNull } from '@/lib/profile/dashboard'
 
 describe('RichText links', () => {
@@ -52,6 +54,33 @@ describe('payoutBlockedForBuyers', () => {
     expect(payoutBlockedForBuyers({ country: 'US' })).toBe(false)
     expect(payoutBlockedForBuyers({ payout_blocked: 'true', country: 'US' })).toBe(false)
     expect(payoutBlockedForBuyers(null)).toBe(false)
+  })
+})
+
+describe('availabilityState (the hero "Availability" fact)', () => {
+  const base = { isPastEvent: false, isSoldOut: false, salesPaused: false, community: false, isFree: false, door: false }
+
+  it('reads paused, never "available", while sales are paused', () => {
+    expect(availabilityState({ ...base, salesPaused: true })).toBe('paused')
+    expect(availabilityState({ ...base, salesPaused: true, door: true })).toBe('paused')
+  })
+
+  it('keeps ended and sold out ahead of paused', () => {
+    expect(availabilityState({ ...base, salesPaused: true, isPastEvent: true })).toBe('ended')
+    expect(availabilityState({ ...base, salesPaused: true, isSoldOut: true })).toBe('sold_out')
+  })
+
+  it('is available for a normal paid event', () => {
+    expect(availabilityState(base)).toBe('available')
+    expect(availabilityState({ ...base, isFree: true })).toBe('free')
+  })
+
+  it('has the paused label in en, fr and ht', () => {
+    for (const lng of ['en', 'fr', 'ht']) {
+      const json = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/locales', lng, 'common.json'), 'utf8'))
+      expect(typeof json.events.sales_paused_label).toBe('string')
+      expect(json.events.sales_paused_label.length).toBeGreaterThan(0)
+    }
   })
 })
 
