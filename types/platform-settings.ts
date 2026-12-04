@@ -188,7 +188,9 @@ export const FEE_MARKETS: readonly FeeMarket[] = ['US', 'CA', 'FR']
  * FR is thin: the Stripe platform account is Canadian, so a EUR card sale pays
  * about 5.95% + €0.20 (2.9% + C$0.30, +0.8% international, +2% conversion,
  * ~0.25% Connect). 2.5% + €0.50 only covers that once French sales get EU card
- * pricing (on_behalf_of with French connected accounts, or an EU entity).
+ * pricing: since 2026-12-04 French organizers' card sales are charged with
+ * on_behalf_of (lib/checkout/settlement-merchant), which puts them on France's
+ * Stripe pricing; confirm on the first real FR sale's balance transaction.
  */
 export const DEFAULT_MARKET_FEES: Record<FeeMarket, LocationFeeConfig> = {
   US: { platformFeePercentage: 0.06, settlementHoldDays: 7, fixedFeeMinorPerTicket: { USD: 99 } },

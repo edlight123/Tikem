@@ -44,9 +44,12 @@ const CONNECT_EVENT_TYPES = new Set([...CONNECT_PAYOUT_EVENT_TYPES, 'account.upd
 /**
  * Chargeback events.
  *
- * Tikèm is MERCHANT OF RECORD on the Stripe rail (destination charges,
- * `on_behalf_of` never set), so a cardholder's dispute lands on the PLATFORM
- * account and arrives on THIS endpoint — not on a Connect endpoint.
+ * Ticket sales on the Stripe rail are destination charges created on the
+ * platform. Tikèm is merchant of record for Canada; US and French organizers are
+ * (`on_behalf_of`, lib/checkout/settlement-merchant). Either way Stripe debits a
+ * destination charge's dispute from the PLATFORM balance ("with or without
+ * on_behalf_of", docs.stripe.com/connect/charges#disputes-and-chargebacks), so
+ * it arrives on THIS endpoint — not on a Connect endpoint.
  *
  *  - created / updated / closed  → the lifecycle: opened, evidence state changed,
  *    resolved. `created` is what starts the organizer's evidence clock.

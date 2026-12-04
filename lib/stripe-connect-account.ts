@@ -17,6 +17,13 @@
  * in the connect route) — never from a client payload. The settings server
  * action strips it, and payoutProfiles is server-write-only in firestore.rules.
  */
+import {
+  needsSettlementMerchant,
+  requestsTransfersCapability,
+  SETTLEMENT_MERCHANT_STATEMENT_DESCRIPTOR,
+  SETTLEMENT_MERCHANT_STATEMENT_DESCRIPTOR_PREFIX,
+} from '@/lib/checkout/settlement-merchant'
+export { needsSettlementMerchant, SETTLEMENT_MERCHANT_COUNTRIES } from '@/lib/checkout/settlement-merchant'
 import { adminDb } from '@/lib/firebase/admin'
 import { getPayoutProfileRef } from '@/lib/firestore/payout-profiles'
 import { normalizeSupportedCountry } from '@/lib/country-support'
@@ -107,11 +114,27 @@ export function expressAccountParams(params: {
     type: 'express',
     country: params.country,
     ...(params.email ? { email: params.email } : {}),
-    capabilities: {
-      card_payments: { requested: true },
-      transfers: { requested: true },
-    },
+    // The US gets payments only: Stripe does not allow transfers to it from
+    // this Canadian platform, and asking would fail. France and Canada keep
+    // both (lib/checkout/settlement-merchant).
+    capabilities: requestsTransfersCapability(params.country)
+      ? {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        }
+      : { card_payments: { requested: true } },
     settings: {
+      // Settlement-merchant accounts (US, FR) are the merchant of record for
+      // their sales, so the buyer's card statement shows THEIR descriptor
+      // (docs.stripe.com/connect/statement-descriptors). Created with Tikèm's,
+      // so the buyer still recognises the charge. Canada's sales use the
+      // platform's descriptor and need nothing here.
+      ...(needsSettlementMerchant(params.country)
+        ? {
+            payments: { statement_descriptor: SETTLEMENT_MERCHANT_STATEMENT_DESCRIPTOR },
+            card_payments: { statement_descriptor_prefix: SETTLEMENT_MERCHANT_STATEMENT_DESCRIPTOR_PREFIX },
+          }
+        : {}),
       payouts: {
         // MANUAL payout schedule. Ticket sales are destination charges, so the
         // money is the organizer's from the moment of sale — this does not put it

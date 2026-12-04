@@ -60,6 +60,8 @@ import { flagOrganizerCardCheckoutBlocked } from '@/lib/events/payout-health-not
 import { hasEventAccess } from '@/lib/events/access-guard'
 import { isPaidAllowed, countrySupport, defaultCurrencyForCountry } from '@/lib/country-support'
 import { checkoutCurrencyRefusal } from '@/lib/currency-policy'
+import { needsSettlementMerchant } from '@/lib/checkout/settlement-merchant'
+import { toStripeConnectCountry } from '@/lib/stripe-connect-account'
 import {
   beginGuestCheckout,
   identityFromUser,
@@ -753,6 +755,8 @@ export async function POST(request: Request) {
         : null
     const fundsRail = fundsRailForPaymentMethod('stripe', { destinationCharge: provider === 'stripe_connect' })
     let stripeConnectAccountId: string | null = null
+    /** Charge with on_behalf_of: a settlement-merchant organizer (US, FR). */
+    let chargeOnBehalfOf = false
     let applicationFeeAmount: number | null = null
 
     if (provider === 'stripe_connect') {
@@ -796,6 +800,13 @@ export async function POST(request: Request) {
       }
 
       stripeConnectAccountId = stripeAccountId
+      // A US or French organizer is the merchant of record for its own sale
+      // (lib/checkout/settlement-merchant), read off the Stripe account's
+      // country. When Stripe could not be asked, the profile's own country
+      // decides; a wrong guess fails the create call safely either way.
+      chargeOnBehalfOf =
+        Boolean(readiness.onBehalfOf) ||
+        (Boolean(readiness.unverified) && needsSettlementMerchant(toStripeConnectCountry(stripeProfile?.accountLocation)))
 
       // Collect exactly the difference between what the buyer paid and what the
       // organizer is owed as the Connect application fee. Under organizer incidence
@@ -874,6 +885,11 @@ export async function POST(request: Request) {
                 destination: stripeConnectAccountId,
               },
               application_fee_amount: applicationFeeAmount || undefined,
+              // Same transfer and application fee: the organizer still nets
+              // amount - application fee, Tikèm still pays the Stripe fee.
+              // What changes is whose sale it is (statement descriptor,
+              // settlement country/currency, Stripe pricing).
+              ...(chargeOnBehalfOf ? { on_behalf_of: stripeConnectAccountId } : {}),
             }
           : {}),
         metadata: {
@@ -955,6 +971,8 @@ export async function POST(request: Request) {
             : {}),
           payoutProvider: provider,
           stripeConnectAccountId: stripeConnectAccountId || '',
+          // Set when the organizer is the merchant of record (on_behalf_of).
+          ...(chargeOnBehalfOf ? { onBehalfOf: 'true' } : {}),
           // Where the money sits (lib/payouts/funds-rail): stamped on every ticket
           // and on the order at fulfillment.
           fundsRail: fundsRail || '',
