@@ -816,7 +816,9 @@ export default function OrganizerProfileScreen({ route, navigation }: any) {
 
               {(organizer.is_verified || !!subtitle) && (
                 <View style={styles.metaRow}>
-                  {organizer.is_verified && <VerifiedBadge size="small" showLabel />}
+                  {organizer.is_verified && (
+                    <VerifiedBadge showLabel inline={{ fontSize: 13, lineHeight: 16, iconSize: 13 }} style={styles.metaBadge} />
+                  )}
                   {organizer.is_verified && !!subtitle && <Text style={styles.metaDotMuted}>·</Text>}
                   {!!subtitle && (
                     <Text style={styles.subtitleMuted} numberOfLines={1}>
@@ -873,7 +875,9 @@ export default function OrganizerProfileScreen({ route, navigation }: any) {
                   </Text>
                   {(organizer.is_verified || !!subtitle) && (
                     <View style={styles.metaRow}>
-                      {organizer.is_verified && <VerifiedBadge size="small" showLabel />}
+                      {organizer.is_verified && (
+                    <VerifiedBadge showLabel inline={{ fontSize: 13, lineHeight: 16, iconSize: 13 }} style={styles.metaBadge} />
+                  )}
                       {organizer.is_verified && !!subtitle && <Text style={styles.metaDot}>·</Text>}
                       {!!subtitle && (
                         <Text style={styles.subtitle} numberOfLines={1}>
@@ -1251,6 +1255,8 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     alignItems: 'center',
     gap: 6,
   },
+  // The badge's own alignSelf is flex-start; in this row it centres on the city.
+  metaBadge: { alignSelf: 'center' },
   metaDot: {
     fontSize: 12,
     color: 'rgba(255, 255, 255, 0.6)',

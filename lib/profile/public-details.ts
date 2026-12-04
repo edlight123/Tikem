@@ -124,7 +124,11 @@ export function buildOrgCard(publicDoc: Doc, orgDoc: Doc): OrgCard {
   return {
     organization_name: name,
     organization_logo: logo,
-    is_verified: publicDoc?.is_verified === true,
+    // The server-owned organizers/{uid} flag is the truth when it has one
+    // (every approval, un-verify and Stripe verification writes it; clients
+    // cannot set it true). The public copy can be stale: approvals before
+    // 2026-12-03 never wrote it, so the badge showed only to its owner.
+    is_verified: typeof orgDoc?.is_verified === 'boolean' ? orgDoc.is_verified : publicDoc?.is_verified === true,
     coverTemplate: str(publicDoc?.coverTemplate) || null,
     coverImageUrl: cover ? safeExternalUrl(cover) || null : null,
     // Re-checked by the readers (lib/gallery, mobile/lib/galleryRules).

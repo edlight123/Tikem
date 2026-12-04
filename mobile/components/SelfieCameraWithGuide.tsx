@@ -58,6 +58,8 @@ export default function SelfieCameraWithGuide({
         const photo = await cameraRef.current.takePictureAsync({
           quality: 0.9,
           base64: false,
+          // The shutter sound was "very loud" (Tikra tester, 2026-12-03).
+          shutterSound: false,
         });
         onCapture(photo.uri);
       } catch (error) {

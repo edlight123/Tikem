@@ -204,10 +204,11 @@ export default function SelfieUploadScreen() {
         return;
       }
 
+      // No crop step, same as the ID photos (lib/verification pickAndUploadImage):
+      // Android's cropper is hard to read and Crop is its only way to submit.
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [3, 4],
+        allowsEditing: false,
         quality: 0.9,
       });
 
@@ -294,8 +295,17 @@ export default function SelfieUploadScreen() {
         contentContainerStyle={[styles.contentContainer, { paddingTop: headerH }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Facial Guide Visual */}
-        <View style={styles.guideVisual}>
+        {/* Facial Guide Visual. Tapping it takes the selfie: the real button
+            sat below the fold and the guide looked like the camera
+            (Tikra tester, 2026-12-03: "no way to actually take the picture"). */}
+        <TouchableOpacity
+          style={styles.guideVisual}
+          onPress={showUploadOptions}
+          disabled={uploading}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={t('verification.selfie.buttons.takeSelfieWithCamera')}
+        >
           <Text style={styles.guideTitle}>{t('verification.selfie.guide.title')}</Text>
           <View style={styles.ovalContainer}>
             <View style={styles.ovalGuide}>
@@ -311,7 +321,11 @@ export default function SelfieUploadScreen() {
               />
             </View>
           </View>
-        </View>
+          <View style={styles.guideCta}>
+            <Ionicons name="camera" size={16} color={colors.white} />
+            <Text style={styles.guideCtaText}>{t('verification.selfie.buttons.takeSelfieWithCamera')}</Text>
+          </View>
+        </TouchableOpacity>
 
         {/* Instructions */}
         <View style={styles.instructionsCard}>
@@ -462,6 +476,21 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) => StyleSheet.
     padding: 20,
     marginBottom: 16,
     alignItems: 'center',
+  },
+  guideCta: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: radius.button,
+    backgroundColor: colors.primary,
+  },
+  guideCtaText: {
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '600',
   },
   guideTitle: {
     fontSize: 18,

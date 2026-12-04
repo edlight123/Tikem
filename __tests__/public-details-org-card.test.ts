@@ -33,6 +33,16 @@ describe('org card for guests (public-details)', () => {
     expect(card.is_verified).toBe(false)
   })
 
+  it('prefers the server-owned organizers flag over a stale public copy', () => {
+    // Approved before approvals mirrored into public_profiles.
+    expect(buildOrgCard({ is_verified: false }, { is_verified: true }).is_verified).toBe(true)
+    expect(buildOrgCard({}, { is_verified: true }).is_verified).toBe(true)
+    // Un-verified by an admin: a leftover public true does not keep the badge.
+    expect(buildOrgCard({ is_verified: true }, { is_verified: false }).is_verified).toBe(false)
+    // No organizers flag: the public copy decides.
+    expect(buildOrgCard({ is_verified: true }, {}).is_verified).toBe(true)
+  })
+
   it('is attached to org details only', () => {
     const org = buildPublicProfileDetails({
       userDoc: { is_organizer: true, organization_name: 'Org' },
