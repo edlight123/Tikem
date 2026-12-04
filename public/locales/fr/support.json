@@ -273,7 +273,7 @@
             },
             {
               "question": "Quels frais Tikèm facture-t-il ?",
-              "answer": "Les frais dépendent du moyen de paiement et de la configuration. Vous verrez toujours une répartition transparente dans votre tableau de bord et pendant la configuration."
+              "answer": "Tikèm ne prend des frais que sur les billets payants, et le paiement par carte ou MonCash est inclus : rien ne s’ajoute. Haïti : 10 % par billet. États-Unis : 6 % + 0,99 $ par billet. Canada : 6 % + 0,99 $ CA par billet. France : 2 % + 0,39 € par billet. Les billets gratuits et les RSVP ne coûtent rien. Pour chaque événement, vous choisissez si l’acheteur paie les frais ou si vous les incluez dans votre prix. Votre tableau de bord montre le détail exact de chaque vente."
             },
             {
               "question": "Quand puis-je demander un versement ?",

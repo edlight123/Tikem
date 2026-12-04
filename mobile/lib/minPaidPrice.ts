@@ -3,7 +3,7 @@
  * (parity-tested in __tests__/min-paid-price.test.ts; keep the two in lockstep).
  *
  * US/CA: a paid tier costs at least 2.00 (USD/CAD); FR: at least 1.00 EUR, so
- * an absorbed fixed fee ($0.99, C$0.99, €0.50) can never exceed the price.
+ * an absorbed fixed fee ($0.99, C$0.99, €0.39) can never exceed the price.
  * Free (0) is always allowed; Haiti has no minimum. The server enforces the
  * same rule at publish.
  */

@@ -93,7 +93,7 @@ describe('full country names resolve to their market', () => {
     { country: 'USA', currency: 'USD', fee: 3.99 },
     { country: 'United States', currency: 'USD', fee: 3.99 },
     { country: 'Canada', currency: 'CAD', fee: 3.99 },
-    { country: 'France', currency: 'EUR', fee: 1.75 },
+    { country: 'France', currency: 'EUR', fee: 1.39 },
   ])('$country uses its market fee on both sides', ({ country, currency, fee }) => {
     const event = { country, currency }
     expect(webPriceOrder(50, event, { quantity: 1, currency }).buyerFee).toBeCloseTo(fee, 2)
@@ -192,7 +192,7 @@ describe('no per-ticket cap on either side', () => {
   it.each([
     { face: 500, event: { country: 'US', currency: 'USD' }, fee: 30.99 },
     { face: 200, event: { country: 'CA', currency: 'CAD' }, fee: 12.99 },
-    { face: 200, event: { country: 'FR', currency: 'EUR' }, fee: 5.5 },
+    { face: 200, event: { country: 'FR', currency: 'EUR' }, fee: 4.39 },
     { face: 50_000, event: { country: 'HT', currency: 'HTG', fee_incidence: 'buyer' }, fee: 5_000 },
   ])('$event.currency $face pays exactly its market fee', ({ face, event, fee }) => {
     expect(mobilePriceOrder(face, event, { quantity: 1 }).buyerFee).toBeCloseTo(fee, 2)

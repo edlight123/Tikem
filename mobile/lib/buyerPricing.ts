@@ -47,7 +47,7 @@ interface FeeConfigShape {
  * Per-location terms. Mirrors DEFAULT_PLATFORM_SETTINGS and DEFAULT_MARKET_FEES:
  * the values the bundle shipped with, used until the live config arrives. No
  * per-ticket cap (owner decision, 2026-10-05). Market terms (2026-10-11): US 6% +
- * $0.99, CA 6% + C$0.99, FR 2.5% + €0.50 per paid ticket.
+ * $0.99, CA 6% + C$0.99, FR 2% + €0.39 per paid ticket (FR since 2026-12-04).
  */
 const DEFAULT_FEE_CONFIG: FeeConfigShape = {
   haiti: { percentage: 0.1, fixedMinorPerTicket: {} },
@@ -55,7 +55,7 @@ const DEFAULT_FEE_CONFIG: FeeConfigShape = {
   markets: {
     US: { percentage: 0.06, fixedMinorPerTicket: { USD: 99 } },
     CA: { percentage: 0.06, fixedMinorPerTicket: { CAD: 99 } },
-    FR: { percentage: 0.025, fixedMinorPerTicket: { EUR: 50 } },
+    FR: { percentage: 0.02, fixedMinorPerTicket: { EUR: 39 } },
   },
 };
 

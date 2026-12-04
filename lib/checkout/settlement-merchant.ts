@@ -16,7 +16,7 @@
  *       what makes their sales work at all. Ported from Tikra 6b9f7552.
  *   FR: owner decision 2026-12-04. FR accounts on a CA platform CAN receive
  *       transfers and keep requesting them; on_behalf_of only needs
- *       card_payments active. It is what lets the FR fee model (2.5% + €0.50)
+ *       card_payments active. It is what lets the FR fee model (2% + €0.39 since 2026-12-04)
  *       pay for itself (EU card pricing, no CA cross-border + FX surcharge).
  *
  * Canada and Haiti are unchanged: Canada keeps plain destination charges;

@@ -146,7 +146,7 @@ export interface PlatformSettings {
 
   /**
    * Per-country fee terms that take precedence over `usCanada` (owner decision,
-   * 2026-10-11: US 6% + $0.99, CA 6% + C$0.99, FR 2.5% + €0.50 per paid ticket).
+   * 2026-10-11: US 6% + $0.99, CA 6% + C$0.99, FR 2.5% + €0.50 per paid ticket; FR lowered to 2% + €0.39 on 2026-12-04).
    * Optional so a stored settings doc written before markets existed keeps
    * working: a missing market falls back to DEFAULT_MARKET_FEES, never to the
    * old 10% `usCanada` rate.
@@ -185,17 +185,18 @@ export const FEE_MARKETS: readonly FeeMarket[] = ['US', 'CA', 'FR']
  * Eventbrite and DICE in North America and Bizouk/Shotgun in France. Card
  * processing is still Tikèm's cost in every market.
  *
- * FR is thin: the Stripe platform account is Canadian, so a EUR card sale pays
- * about 5.95% + €0.20 (2.9% + C$0.30, +0.8% international, +2% conversion,
- * ~0.25% Connect). 2.5% + €0.50 only covers that once French sales get EU card
- * pricing: since 2026-12-04 French organizers' card sales are charged with
- * on_behalf_of (lib/checkout/settlement-merchant), which puts them on France's
- * Stripe pricing; confirm on the first real FR sale's balance transaction.
+ * FR (owner decision, 2026-12-04): 2% + €0.39, priced under Weezevent (2.5%,
+ * min €0.99) and Eventbrite (3.5% + €0.49 + processing). It relies on French
+ * organizers being the settlement merchant (on_behalf_of, see
+ * lib/checkout/settlement-merchant): their card sales then pay Stripe France
+ * rates (~1.5% + €0.25 on a standard EEA card) instead of the Canadian
+ * platform's ~5.95% + €0.20. Confirm on the first real FR sale's balance
+ * transaction.
  */
 export const DEFAULT_MARKET_FEES: Record<FeeMarket, LocationFeeConfig> = {
   US: { platformFeePercentage: 0.06, settlementHoldDays: 7, fixedFeeMinorPerTicket: { USD: 99 } },
   CA: { platformFeePercentage: 0.06, settlementHoldDays: 7, fixedFeeMinorPerTicket: { CAD: 99 } },
-  FR: { platformFeePercentage: 0.025, settlementHoldDays: 7, fixedFeeMinorPerTicket: { EUR: 50 } },
+  FR: { platformFeePercentage: 0.02, settlementHoldDays: 7, fixedFeeMinorPerTicket: { EUR: 39 } },
 }
 
 /** The market whose fee terms apply to an event in this country, if it has its own. */
