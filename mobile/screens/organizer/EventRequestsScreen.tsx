@@ -5,9 +5,13 @@
 //
 // attend_requests has no client rules: everything goes through
 // /api/organizer/events/{id}/requests (backendJson attaches the token).
+//
+// On a draw event (docs/specs/draws-and-bonus-entries.md) the screen is the
+// draw: the numbers, Draw N, Close the draw, and tabs In the draw / Picked /
+// Confirmed / Not picked. A row can still be approved by hand.
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppAlert } from '../../components/AppAlert';
@@ -32,6 +36,17 @@ import {
   type OrganizerRequestsResponse,
 } from '../../lib/attendRequests';
 import { colors as T, font, radius, spacing } from '../../theme/tokens';
+import { closeEventDraw, runEventDraw } from '../../lib/draws';
+import { formatEventDateTime } from '../../lib/eventClock';
+
+type DrawTab = 'in' | 'picked' | 'confirmed' | 'out';
+
+function drawTabFor(status: string): DrawTab {
+  if (status === 'selected' || status === 'confirming') return 'picked';
+  if (status === 'approved') return 'confirmed';
+  if (status === 'expired' || status === 'not_selected' || status === 'declined') return 'out';
+  return 'in';
+}
 
 type RouteParams = { EventRequests: { eventId: string } };
 type Tab = 'pending' | 'approved' | 'declined';
@@ -44,8 +59,12 @@ export default function EventRequestsScreen() {
   const { eventId } = route.params;
   const insets = useSafeAreaInsets();
   const { height: headerH, onHeight } = useOverlayHeaderInset();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const showAlert = useAppAlert();
+  const [eventPlace, setEventPlace] = useState<any>(null);
+  const [drawTab, setDrawTab] = useState<DrawTab>('in');
+  const [drawCount, setDrawCount] = useState('');
+  const [drawing, setDrawing] = useState(false);
 
   const [eventTitle, setEventTitle] = useState('');
   const [data, setData] = useState<OrganizerRequestsResponse | null>(null);
@@ -59,6 +78,7 @@ export default function EventRequestsScreen() {
     try {
       const [event, res] = await Promise.all([getEventById(eventId), getEventRequests(eventId)]);
       setEventTitle(event?.title || '');
+      setEventPlace(event ? { country: (event as any).country, timezone: (event as any).timezone, city: (event as any).city } : null);
       setData(res);
     } catch {
       showAlert(t('common.error'), t('attendRequests.errors.loadFailed'));
@@ -80,13 +100,84 @@ export default function EventRequestsScreen() {
   };
 
   const counts = data?.counts || { pending: 0, approved: 0, declined: 0 };
+  const drawSummary = data?.draw || null;
   const rows = useMemo(
     () =>
-      (data?.requests || []).filter((r) =>
-        tab === 'pending' ? r.status === 'pending' || r.status === 'approving' : r.status === tab
-      ),
-    [data, tab]
+      drawSummary
+        ? (data?.requests || [])
+            .filter((r) => drawTabFor(r.status) === drawTab)
+            .sort((a, b) => (drawTab === 'in' ? Number(b.entries || 1) - Number(a.entries || 1) : 0))
+        : (data?.requests || []).filter((r) =>
+            tab === 'pending' ? r.status === 'pending' || r.status === 'approving' : r.status === tab
+          ),
+    [data, tab, drawTab, drawSummary]
   );
+  const drawCounts = useMemo(() => {
+    const c: Record<DrawTab, number> = { in: 0, picked: 0, confirmed: 0, out: 0 };
+    for (const r of data?.requests || []) c[drawTabFor(r.status)] += 1;
+    return c;
+  }, [data]);
+  const locale = language === 'fr' ? 'fr-FR' : language === 'ht' ? 'fr-HT' : 'en-US';
+  const deadline = (iso?: string | null) =>
+    iso
+      ? formatEventDateTime(iso, eventPlace, locale, { weekday: 'short', hour: 'numeric', minute: '2-digit' }, { weekday: 'short' })
+      : '';
+
+  const doDraw = async () => {
+    if (drawing || !drawSummary) return;
+    const n = Math.floor(Number(drawCount));
+    setDrawing(true);
+    try {
+      const res = await runEventDraw(eventId, Number.isFinite(n) && n > 0 ? n : undefined);
+      setDrawCount('');
+      showAlert(
+        t('draws.organizer.title'),
+        t(res.picked === 1 ? 'draws.organizer.drawDoneOne' : 'draws.organizer.drawDoneOther', {
+          count: res.picked,
+          hours: drawSummary.confirmHours,
+        })
+      );
+    } catch (err: any) {
+      showAlert(t('common.error'), t(`attendRequests.errors.${attendErrorKey(err?.code)}`));
+    } finally {
+      setDrawing(false);
+      load();
+    }
+  };
+
+  const confirmCloseDraw = () => {
+    showAlert(t('draws.organizer.close'), t('draws.organizer.closeBody'), [
+      { text: t('draws.organizer.closeCancel'), style: 'cancel' },
+      {
+        text: t('draws.organizer.close'),
+        style: 'destructive',
+        onPress: async () => {
+          setDrawing(true);
+          try {
+            const res = await closeEventDraw(eventId);
+            setTimeout(
+              () =>
+                showAlert(
+                  t('draws.organizer.title'),
+                  t(res.notSelected === 1 ? 'draws.organizer.closeDoneOne' : 'draws.organizer.closeDoneOther', {
+                    count: res.notSelected,
+                  })
+                ),
+              AFTER_ALERT_MS
+            );
+          } catch (err: any) {
+            setTimeout(
+              () => showAlert(t('common.error'), t(`attendRequests.errors.${attendErrorKey(err?.code)}`)),
+              AFTER_ALERT_MS
+            );
+          } finally {
+            setDrawing(false);
+            load();
+          }
+        },
+      },
+    ]);
+  };
 
   const errorText = (code?: string | null) => t(`attendRequests.errors.${attendErrorKey(code)}`);
 
@@ -170,11 +261,67 @@ export default function EventRequestsScreen() {
   };
 
   const statusLabel = (status: string) =>
-    status === 'approved'
+    status === 'selected' || status === 'confirming'
+      ? t('draws.organizer.statusSelected')
+      : status === 'expired'
+        ? t('draws.organizer.statusExpired')
+        : status === 'not_selected'
+          ? t('draws.organizer.statusNotSelected')
+          : status === 'approved'
       ? t('attendRequests.organizer.statusApproved')
       : status === 'declined'
         ? t('attendRequests.organizer.statusDeclined')
         : t('attendRequests.organizer.statusPending');
+
+  const renderDrawRow = ({ item }: { item: OrganizerAttendRequest }) => {
+    const busy = busyIds.has(item.id) || item.status === 'approving' || drawing;
+    const entries = Math.max(1, Number(item.entries || 1));
+    const picked = item.status === 'selected' || item.status === 'confirming';
+    const line = [
+      t(entries === 1 ? 'draws.organizer.entriesOne' : 'draws.organizer.entriesOther', { count: entries }),
+      item.plus_ones.length > 0 ? `+${item.plus_ones.length}` : '',
+      picked && item.confirm_by ? t('draws.organizer.confirmBy', { time: deadline(item.confirm_by) }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <View style={styles.row}>
+        <View style={styles.rowTop}>
+          <PersonAvatar
+            user={{ uid: item.requester_id, displayName: item.name || item.email, photoURL: item.avatar_url || undefined } as any}
+            size={44}
+          />
+          <View style={styles.rowBody}>
+            <Text style={styles.name} numberOfLines={1}>
+              {item.name || item.email || t('attendRequests.organizer.guestFallback')}
+            </Text>
+            <Text style={styles.plusLine} numberOfLines={2}>
+              {line}
+            </Text>
+          </View>
+          <RequestStatusDot tone={picked ? 'pending' : requestTone(item.status)} label={statusLabel(item.status)} />
+        </View>
+        {item.status === 'pending' && !drawSummary?.closed && (
+          <View style={styles.actions}>
+            <View style={styles.actionCell}>
+              <Touchable
+                style={[styles.declineBtn, busy && styles.dim]}
+                onPress={() => decide(item, 'approve')}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                {busyIds.has(item.id) ? (
+                  <ActivityIndicator color={T.textPrimary} />
+                ) : (
+                  <Text style={styles.declineText}>{t('draws.organizer.pickByHand')}</Text>
+                )}
+              </Touchable>
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
 
   const renderRow = ({ item }: { item: OrganizerAttendRequest }) => {
     const busy = busyIds.has(item.id) || item.status === 'approving' || approvingAll;
@@ -247,7 +394,7 @@ export default function EventRequestsScreen() {
 
   const header = (
     <OrganizerScreenHeader
-      title={t('attendRequests.organizer.title')}
+      title={drawSummary ? t('draws.organizer.title') : t('attendRequests.organizer.title')}
       subtitle={eventTitle || undefined}
       onBack={() => navigation.goBack()}
       overlay
@@ -270,8 +417,90 @@ export default function EventRequestsScreen() {
     );
   }
 
-  const emptyText =
-    tab === 'pending'
+  const drawHeader = drawSummary ? (
+    <View>
+      <Text style={styles.drawSubtitle}>{t('draws.organizer.subtitle')}</Text>
+      {/* A fill, never a ring around an empty box. */}
+      <View style={styles.drawCard}>
+        <View style={styles.statGrid}>
+          {[
+            { label: t('draws.organizer.entrants'), value: String(drawSummary.entrants) },
+            { label: t('draws.organizer.totalEntries'), value: String(drawSummary.totalEntries) },
+            {
+              label: t('draws.organizer.seatsAvailable'),
+              value: drawSummary.seatsAvailable == null ? t('draws.organizer.noLimit') : String(drawSummary.seatsAvailable),
+            },
+            { label: t('draws.organizer.pickedWaiting'), value: String(drawSummary.selected) },
+            { label: t('draws.organizer.confirmed'), value: String(drawSummary.confirmed) },
+          ].map((s) => (
+            <View key={s.label} style={styles.stat}>
+              <UIText variant="eyebrow" numberOfLines={1}>
+                {s.label}
+              </UIText>
+              <Text style={styles.statValue}>{s.value}</Text>
+            </View>
+          ))}
+        </View>
+        {drawSummary.closed ? (
+          <View style={{ marginTop: spacing.lg }}>
+            <RequestStatusDot tone="declined" label={t('draws.organizer.closed')} />
+          </View>
+        ) : (
+          <>
+            <Text style={styles.drawLabel}>{t('draws.organizer.countLabel')}</Text>
+            <TextInput
+              style={styles.countInput}
+              value={drawCount}
+              onChangeText={(v) => setDrawCount(v.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              placeholder={
+                drawSummary.seatsAvailable != null ? String(drawSummary.seatsAvailable) : t('draws.organizer.countLabel')
+              }
+              placeholderTextColor={T.textTertiary}
+              selectionColor={T.teal}
+              maxLength={5}
+            />
+            <WhitePillCTA
+              label={t('draws.organizer.draw')}
+              onPress={doDraw}
+              loading={drawing}
+              disabled={
+                drawSummary.pending === 0 ||
+                (drawSummary.seatsAvailable == null ? !(Number(drawCount) > 0) : drawSummary.seatsAvailable <= 0)
+              }
+              style={{ marginTop: spacing.md }}
+            />
+            <Touchable
+              style={[styles.declineBtn, { marginTop: spacing.sm }, drawing && styles.dim]}
+              onPress={confirmCloseDraw}
+              disabled={drawing}
+              accessibilityRole="button"
+            >
+              <Text style={styles.declineText}>{t('draws.organizer.close')}</Text>
+            </Touchable>
+          </>
+        )}
+      </View>
+      <View style={styles.tabs}>
+        <SegmentedTabs
+          value={drawTab}
+          onChange={(key) => setDrawTab(key as DrawTab)}
+          tabs={[
+            { key: 'in', label: t('draws.organizer.tabIn'), count: drawCounts.in },
+            { key: 'picked', label: t('draws.organizer.tabPicked'), count: drawCounts.picked },
+            { key: 'confirmed', label: t('draws.organizer.tabConfirmed'), count: drawCounts.confirmed },
+            { key: 'out', label: t('draws.organizer.tabOut'), count: drawCounts.out },
+          ]}
+        />
+      </View>
+    </View>
+  ) : null;
+
+  const emptyText = drawSummary
+    ? drawTab === 'in'
+      ? t('draws.organizer.emptyIn')
+      : t('draws.organizer.emptyOther')
+    : tab === 'pending'
       ? t('attendRequests.organizer.emptyPending')
       : tab === 'approved'
         ? t('attendRequests.organizer.emptyApproved')
@@ -283,7 +512,7 @@ export default function EventRequestsScreen() {
       <FlatList
         data={rows}
         keyExtractor={(r) => r.id}
-        renderItem={renderRow}
+        renderItem={drawSummary ? renderDrawRow : renderRow}
         contentContainerStyle={{
           paddingTop: headerH + spacing.lg,
           paddingHorizontal: spacing.lg,
@@ -293,7 +522,7 @@ export default function EventRequestsScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.textPrimary} progressViewOffset={headerH} />
         }
         ListHeaderComponent={
-          <View>
+          drawHeader || <View>
             <UIText variant="eyebrow">
               {t('attendRequests.organizer.stats', {
                 pending: counts.pending,
@@ -338,6 +567,21 @@ export default function EventRequestsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: T.bg },
+  drawSubtitle: { fontSize: 13, lineHeight: 19, color: T.textSecondary, marginBottom: spacing.lg },
+  drawCard: { backgroundColor: T.surface, borderRadius: radius.md, padding: spacing.lg },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg },
+  stat: { width: '50%', paddingRight: spacing.md },
+  statValue: { marginTop: 4, fontSize: 20, fontWeight: '700', color: T.textPrimary, fontVariant: ['tabular-nums'] },
+  drawLabel: { marginTop: spacing.xl, fontSize: 12, color: T.textSecondary },
+  countInput: {
+    marginTop: spacing.sm,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: T.surfaceRaised,
+    paddingHorizontal: spacing.md,
+    fontSize: 16,
+    color: T.textPrimary,
+  },
   notice: { marginTop: spacing.md, fontSize: 13, lineHeight: 18, color: T.amber },
   tabs: { marginTop: spacing.lg, marginBottom: spacing.lg },
   // A fill, never a ring around an empty box.

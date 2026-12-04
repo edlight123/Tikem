@@ -16,7 +16,7 @@ export function requestToneColor(tone: RequestTone): string {
 
 export function requestTone(status: string | null | undefined): RequestTone {
   if (status === 'approved') return 'approved';
-  if (status === 'declined') return 'declined';
+  if (status === 'declined' || status === 'expired' || status === 'not_selected') return 'declined';
   return 'pending';
 }
 

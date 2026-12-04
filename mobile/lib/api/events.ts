@@ -1,3 +1,4 @@
+import { drawConfirmHours } from '../draws';
 import { venueDetailsFields, venueDetailsOf } from '../venueDetails';
 import { isPubliclyListed } from '../eventVisibility';
 import { hasDraftTierIds, remapAddOnTierIds, stripDraftTierIds } from '../addOnDraft';
@@ -228,6 +229,12 @@ export interface CreateEventData {
   requires_approval?: boolean;
   /** Named plus-ones a guest may bring, 0..3 (capped again by the free limit). */
   plus_ones_max?: number;
+  /** Draws (mobile/lib/draws.ts): 'draw' fills the approval list by a random draw. */
+  selection_mode?: 'host' | 'draw';
+  /** The winners' window in hours (2..6). */
+  draw_confirm_hours?: number;
+  /** Show "N people entered" on the event page. */
+  draw_show_count?: boolean;
   /** Venue details (lib/venueDetails): access, setting, age policy, dress code. */
   amenities?: string[];
   venue_setting?: string | null;
@@ -522,6 +529,14 @@ function webParityFields(eventData: CreateEventData) {
     // Approval lists are for free events only; the rule refuses approval + paid.
     requires_approval: !paid && !!eventData.requires_approval,
     plus_ones_max: plusOnesSetting({ plus_ones_max: eventData.plus_ones_max }),
+    // Draws: only when the composer sent them, so an older caller leaves them alone.
+    ...(eventData.selection_mode !== undefined
+      ? { selection_mode: eventData.selection_mode === 'draw' ? 'draw' : 'host' }
+      : {}),
+    ...(eventData.draw_confirm_hours !== undefined
+      ? { draw_confirm_hours: drawConfirmHours({ draw_confirm_hours: eventData.draw_confirm_hours }) }
+      : {}),
+    ...(eventData.draw_show_count !== undefined ? { draw_show_count: eventData.draw_show_count !== false } : {}),
     // Family registration: free events only (not paid, not pay at the door).
     family_registration: !paid && eventData.pay_at_door !== true && !!eventData.family_registration,
     family_max: familyMax({ family_registration: true, family_max: eventData.family_max }),

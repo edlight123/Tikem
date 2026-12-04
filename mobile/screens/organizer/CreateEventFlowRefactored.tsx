@@ -11,6 +11,7 @@
  *   sheet gates publishing in create mode, with a save-as-draft escape hatch.
  */
 
+import { BONUS_ENTRIES_MAX, DRAW_CONFIRM_HOURS_DEFAULT, DRAW_CONFIRM_HOURS_OPTIONS, drawConfirmHours } from '../../lib/draws';
 import { familyMax } from '../../lib/family';
 import { TIER_SETS, isUntouchedDraft, tierNameFor, tierSetLabel, type TierSet } from '../../lib/ticketTypes';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -303,6 +304,11 @@ export interface EventDraft {
   // FREE events only: turned off whenever a tier costs money.
   requires_approval: boolean;
   plus_ones_max: number;
+  // Draws (mobile/lib/draws.ts): the list is filled by a random draw. The
+  // entries-close time is set on the web; the app never writes it.
+  selection_mode: 'host' | 'draw';
+  draw_confirm_hours: number;
+  draw_show_count: boolean;
 
   // Venue details (lib/venueDetails), all optional: access, setting, age, dress code.
   amenities: string[];
@@ -692,6 +698,9 @@ export default function CreateEventFlowRefactored() {
     access_code: '',
     requires_approval: false,
     plus_ones_max: 0,
+    selection_mode: 'host',
+    draw_confirm_hours: DRAW_CONFIRM_HOURS_DEFAULT,
+    draw_show_count: true,
     family_registration: false,
     family_max: 6,
     is_online: false,
@@ -910,6 +919,9 @@ export default function CreateEventFlowRefactored() {
           access_code: '',
           requires_approval: (event as any).requires_approval === true,
           plus_ones_max: plusOnesSetting(event as any),
+          selection_mode: (event as any).selection_mode === 'draw' ? 'draw' : 'host',
+          draw_confirm_hours: drawConfirmHours(event as any),
+          draw_show_count: (event as any).draw_show_count !== false,
           family_registration: (event as any).family_registration === true,
           family_max: familyMax({ family_registration: true, family_max: (event as any).family_max }),
           is_online: Boolean((event as any).is_online),
@@ -4001,6 +4013,73 @@ export default function CreateEventFlowRefactored() {
                       ios_backgroundColor={colors.border}
                     />
                   </View>
+
+                  {/* Draws (docs/specs/draws-and-bonus-entries.md): how guests on
+                      the list are chosen, and the winners' window. */}
+                  {eventDraft.requires_approval && !hasPaidTier && (
+                    <View style={styles.chipBlock}>
+                      <Text style={styles.chipLabel}>{t('draws.composer.howChosen')}</Text>
+                      <View style={[styles.chipScroll, { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }]}>
+                        {(['host', 'draw'] as const).map((m) => {
+                          const selected = eventDraft.selection_mode === m;
+                          return (
+                            <TouchableOpacity
+                              key={m}
+                              style={[styles.chip, selected && styles.chipActive]}
+                              onPress={() => updateDraft({ selection_mode: m })}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                            >
+                              <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                                {t(m === 'host' ? 'draws.composer.modeHost' : 'draws.composer.modeDraw')}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      <Text style={[styles.settingHint, { marginTop: 8 }]}>
+                        {eventDraft.selection_mode === 'draw'
+                          ? t('draws.composer.modeDrawHint', { max: BONUS_ENTRIES_MAX })
+                          : t('draws.composer.modeHostHint')}
+                      </Text>
+                      {eventDraft.selection_mode === 'draw' && (
+                        <>
+                          <Text style={[styles.chipLabel, { marginTop: 16 }]}>{t('draws.composer.confirmWindow')}</Text>
+                          <View style={[styles.chipScroll, { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }]}>
+                            {DRAW_CONFIRM_HOURS_OPTIONS.map((h) => {
+                              const selected = eventDraft.draw_confirm_hours === h;
+                              return (
+                                <TouchableOpacity
+                                  key={h}
+                                  style={[styles.chip, selected && styles.chipActive]}
+                                  onPress={() => updateDraft({ draw_confirm_hours: h })}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected }}
+                                >
+                                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>
+                                    {t('draws.composer.hours', { count: h })}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                          <Text style={[styles.settingHint, { marginTop: 8 }]}>{t('draws.composer.confirmWindowHint')}</Text>
+                          <View style={[styles.settingRow, { marginTop: 8 }]}>
+                            <View style={styles.settingTextCol}>
+                              <Text style={styles.settingLabel}>{t('draws.composer.showCount')}</Text>
+                            </View>
+                            <Switch
+                              value={eventDraft.draw_show_count}
+                              onValueChange={(v) => updateDraft({ draw_show_count: v })}
+                              trackColor={{ false: colors.border, true: colors.primary }}
+                              thumbColor={colors.white}
+                              ios_backgroundColor={colors.border}
+                            />
+                          </View>
+                        </>
+                      )}
+                    </View>
+                  )}
 
                   {/* Family registration (lib/family): free events only. One person
                       registers up to N people, each with their own ticket. */}

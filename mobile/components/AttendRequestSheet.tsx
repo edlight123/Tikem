@@ -182,9 +182,14 @@ interface Props {
   onSent: (request: OwnAttendRequest) => void;
   /** Family registration (lib/family): a Child switch replaces the phone. */
   family?: boolean;
+  /**
+   * Draw mode (mobile/lib/draws.ts): the sheet enters a random draw. No note
+   * to the host; `drawRef` is the friend's code that brought this guest.
+   */
+  draw?: { confirmHours: number; drawRef: string | null } | null;
 }
 
-export default function AttendRequestSheet({ visible, onClose, eventId, allowedPlusOnes, onSent, family = false }: Props) {
+export default function AttendRequestSheet({ visible, onClose, eventId, allowedPlusOnes, onSent, family = false, draw = null }: Props) {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const [plusOnes, setPlusOnes] = useState<PlusOneDraft[]>([]);
@@ -211,7 +216,11 @@ export default function AttendRequestSheet({ visible, onClose, eventId, allowedP
     setError(null);
     setSending(true);
     try {
-      const res = await sendAttendRequest(eventId, { plusOnes: plusOnesPayload(plusOnes), note: note.trim() });
+      const res = await sendAttendRequest(eventId, {
+        plusOnes: plusOnesPayload(plusOnes),
+        note: draw ? '' : note.trim(),
+        ...(draw?.drawRef ? { drawRef: draw.drawRef } : {}),
+      });
       setSending(false);
       // The parent closes this sheet before it shows anything else (two RN
       // modals do not stack on iOS).
@@ -233,13 +242,16 @@ export default function AttendRequestSheet({ visible, onClose, eventId, allowedP
           <View {...(sending ? {} : swipe.panHandlers)}>
             <View style={styles.handle} />
             <View style={styles.titleRow}>
-              <Text style={styles.title}>{t('attendRequests.sheet.title')}</Text>
+              <Text style={styles.title}>{t(draw ? 'draws.event.sheetTitle' : 'attendRequests.sheet.title')}</Text>
               <TouchableOpacity onPress={close} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityRole="button" accessibilityLabel={t('attendRequests.sheet.close')}>
                 <X size={22} color={T.textSecondary} />
               </TouchableOpacity>
             </View>
           </View>
           <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {!!draw && (
+              <Text style={styles.drawSubtitle}>{t('draws.event.sheetSubtitle', { hours: draw.confirmHours })}</Text>
+            )}
 
             {allowedPlusOnes > 0 && (
               <>
@@ -256,6 +268,7 @@ export default function AttendRequestSheet({ visible, onClose, eventId, allowedP
               </>
             )}
 
+            {!draw && (<>
             <View style={[styles.eyebrowRow, { marginTop: spacing.xl }]}>
               <Text style={styles.eyebrow}>{t('attendRequests.sheet.note')}</Text>
               <Text style={styles.counter}>
@@ -274,15 +287,17 @@ export default function AttendRequestSheet({ visible, onClose, eventId, allowedP
               textAlignVertical="top"
               editable={!sending}
             />
+            </>)}
 
             {!!error && <Text style={styles.error}>{error}</Text>}
 
             <WhitePillCTA
-              label={t('attendRequests.sheet.send')}
+              label={t(draw ? 'draws.event.sheetSend' : 'attendRequests.sheet.send')}
               onPress={submit}
               loading={sending}
               style={{ marginTop: spacing.xl }}
             />
+            {!!draw && <Text style={styles.drawFootnote}>{t('draws.event.sheetFootnote')}</Text>}
           </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -291,6 +306,8 @@ export default function AttendRequestSheet({ visible, onClose, eventId, allowedP
 }
 
 const styles = StyleSheet.create({
+  drawSubtitle: { color: T.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: spacing.lg },
+  drawFootnote: { color: T.textTertiary, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: spacing.md },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',

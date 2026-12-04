@@ -11,6 +11,7 @@
 import { backendJson } from './api/backend';
 import { MAX_FREE_TICKETS_PER_PERSON } from './ticketPricing';
 import { familyMax } from './family';
+import type { DrawInfo, DrawSummary } from './draws';
 
 /** The most plus-ones an organizer can offer, before the free-ticket cap. */
 export const PLUS_ONES_SETTING_MAX = 3;
@@ -21,7 +22,17 @@ export const ATTEND_NOTE_MAX = 280;
 /** A plus-one's first name, in characters. */
 export const PLUS_ONE_NAME_MAX = 60;
 
-export type AttendRequestStatus = 'pending' | 'approving' | 'approved' | 'declined' | 'cancelled';
+export type AttendRequestStatus =
+  | 'pending'
+  | 'approving'
+  | 'approved'
+  | 'declined'
+  | 'cancelled'
+  // Draws (mobile/lib/draws.ts).
+  | 'selected'
+  | 'confirming'
+  | 'expired'
+  | 'not_selected';
 
 export interface PlusOne {
   first_name: string;
@@ -71,12 +82,18 @@ export interface OwnAttendRequest {
   quantity: number;
   created_at: string | null;
   decided_at: string | null;
+  /** Draws: 1 + bonus entries, the personal-link code, the winner's deadline. */
+  entries?: number;
+  ref_code?: string | null;
+  confirm_by?: string | null;
 }
 
 export interface OwnRequestState {
   requiresApproval: boolean;
   allowedPlusOnes: number;
   request: OwnAttendRequest | null;
+  /** Null unless the event fills its list by a draw. */
+  draw?: DrawInfo | null;
 }
 
 const ownPath = (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/attend-request`;
@@ -94,7 +111,7 @@ export interface PlusOneInput {
 
 export function sendAttendRequest(
   eventId: string,
-  body: { plusOnes: PlusOneInput[]; note: string }
+  body: { plusOnes: PlusOneInput[]; note: string; drawRef?: string }
 ): Promise<{ ok: true; created: boolean; request: OwnAttendRequest }> {
   return backendJson(ownPath(eventId), {
     method: 'POST',
@@ -122,13 +139,16 @@ export interface OrganizerAttendRequest {
   created_at: string | null;
   decided_at: string | null;
   last_error: string | null;
+  entries?: number;
+  confirm_by?: string | null;
 }
 
 export interface OrganizerRequestsResponse {
   requests: OrganizerAttendRequest[];
-  counts: { pending: number; approved: number; declined: number };
+  counts: { pending: number; approved: number; declined: number; selected?: number; expired?: number; not_selected?: number };
   requiresApproval: boolean;
   allowedPlusOnes: number;
+  draw?: DrawSummary | null;
 }
 
 const orgPath = (eventId: string) => `/api/organizer/events/${encodeURIComponent(eventId)}/requests`;
@@ -187,6 +207,13 @@ export function attendErrorKey(code: string | undefined | null): string {
     case 'busy_try_again':
     case 'event_ended':
     case 'event_cancelled':
+    // Draws.
+    case 'draw_closed':
+    case 'draw_window_passed':
+    case 'draw_not_picked':
+    case 'draw_not_enabled':
+    case 'draw_pool_empty':
+    case 'draw_count_required':
       return code;
     default:
       return 'generic';
