@@ -4504,6 +4504,7 @@ export default {
       inLabel: "Inscrit au tirage",
       inBodyOne: "Vous avez {count} participation. Chaque ami inscrit avec votre lien en ajoute une, jusqu'à {max} de plus.",
       inBodyOther: "Vous avez {count} participations. Chaque ami inscrit avec votre lien en ajoute une, jusqu'à {max} de plus.",
+      inBodyFull: "Vous avez {count} participations, le maximum possible. Bonne chance !",
       share: "Partager mon lien",
       shareText: "Participe au tirage pour {title} sur Tikèm",
       leave: "Quitter le tirage",

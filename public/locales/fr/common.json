@@ -2858,8 +2858,8 @@
     "event": {
       "enter": "Participer au tirage",
       "sign_in": "Connectez-vous pour participer",
-      "entered_one": "{{count}} participant",
-      "entered_other": "{{count}} participants",
+      "entered_one": "{{n}} participant",
+      "entered_other": "{{n}} participants",
       "closes": "Inscriptions jusqu’au {{when}}",
       "closed": "Les inscriptions sont closes",
       "sheet_title": "participer au tirage",
@@ -2885,7 +2885,8 @@
       "expired_label": "Délai dépassé",
       "expired_body": "Le délai de confirmation est passé : la place est retournée au tirage.",
       "not_selected_label": "Pas tiré au sort",
-      "not_selected_body": "Pas tiré au sort cette fois. Merci de votre participation."
+      "not_selected_body": "Pas tiré au sort cette fois. Merci de votre participation.",
+      "in_body_full": "Vous avez {{count}} participations, le maximum possible. Bonne chance !"
     },
     "organizer": {
       "title": "le tirage",

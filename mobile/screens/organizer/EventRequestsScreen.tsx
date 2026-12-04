@@ -267,7 +267,9 @@ export default function EventRequestsScreen() {
         ? t('draws.organizer.statusExpired')
         : status === 'not_selected'
           ? t('draws.organizer.statusNotSelected')
-          : status === 'approved'
+          : drawSummary && (status === 'pending' || status === 'approving')
+            ? t('draws.organizer.tabIn')
+            : status === 'approved'
       ? t('attendRequests.organizer.statusApproved')
       : status === 'declined'
         ? t('attendRequests.organizer.statusDeclined')
@@ -424,8 +426,8 @@ export default function EventRequestsScreen() {
       <View style={styles.drawCard}>
         <View style={styles.statGrid}>
           {[
-            { label: t('draws.organizer.entrants'), value: String(drawSummary.entrants) },
-            { label: t('draws.organizer.totalEntries'), value: String(drawSummary.totalEntries) },
+            { label: t('draws.organizer.entrants'), value: drawSummary.entrants.toLocaleString(locale) },
+            { label: t('draws.organizer.totalEntries'), value: drawSummary.totalEntries.toLocaleString(locale) },
             {
               label: t('draws.organizer.seatsAvailable'),
               value: drawSummary.seatsAvailable == null ? t('draws.organizer.noLimit') : String(drawSummary.seatsAvailable),

@@ -2858,8 +2858,8 @@
     "event": {
       "enter": "Enter the draw",
       "sign_in": "Sign in to enter the draw",
-      "entered_one": "{{count}} person entered",
-      "entered_other": "{{count}} people entered",
+      "entered_one": "{{n}} person entered",
+      "entered_other": "{{n}} people entered",
       "closes": "Entries close {{when}}",
       "closed": "Entries are closed",
       "sheet_title": "enter the draw",
@@ -2885,7 +2885,8 @@
       "expired_label": "Time ran out",
       "expired_body": "Your time to confirm ran out, so the spot went back into the draw.",
       "not_selected_label": "Not picked",
-      "not_selected_body": "Not picked this time. Thanks for entering."
+      "not_selected_body": "Not picked this time. Thanks for entering.",
+      "in_body_full": "You have {{count}} entries, the most anyone can get. Good luck!"
     },
     "organizer": {
       "title": "the draw",

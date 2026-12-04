@@ -1648,10 +1648,12 @@ export default function EventDetailScreen({ route, navigation }: any) {
               <View style={styles.requestCard}>
                 <RequestStatusDot tone="pending" label={t('draws.event.inLabel')} />
                 <Text style={styles.requestCardBody}>
-                  {t(entries === 1 ? 'draws.event.inBodyOne' : 'draws.event.inBodyOther', {
-                    count: entries,
-                    max: drawInfo?.bonusMax ?? 5,
-                  })}
+                  {entries - 1 >= (drawInfo?.bonusMax ?? 5)
+                    ? t('draws.event.inBodyFull', { count: entries })
+                    : t(entries === 1 ? 'draws.event.inBodyOne' : 'draws.event.inBodyOther', {
+                        count: entries,
+                        max: (drawInfo?.bonusMax ?? 5) - (entries - 1),
+                      })}
                 </Text>
                 {!!attendRequest.ref_code && (
                   <WhitePillCTA label={t('draws.event.share')} onPress={shareDrawLink} style={styles.floatingCtaPill} />

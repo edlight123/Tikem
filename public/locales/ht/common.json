@@ -2858,8 +2858,8 @@
     "event": {
       "enter": "Antre nan tiraj la",
       "sign_in": "Konekte pou antre nan tiraj la",
-      "entered_one": "{{count}} moun antre",
-      "entered_other": "{{count}} moun antre",
+      "entered_one": "{{n}} moun antre",
+      "entered_other": "{{n}} moun antre",
       "closes": "Antre yo fèmen {{when}}",
       "closed": "Antre yo fèmen",
       "sheet_title": "antre nan tiraj la",
@@ -2885,7 +2885,8 @@
       "expired_label": "Tan an fini",
       "expired_body": "Tan pou konfime a fini, kidonk plas la retounen nan tiraj la.",
       "not_selected_label": "Pa chwazi",
-      "not_selected_body": "Yo pa t chwazi w fwa sa a. Mèsi paske w te patisipe."
+      "not_selected_body": "Yo pa t chwazi w fwa sa a. Mèsi paske w te patisipe.",
+      "in_body_full": "Ou gen {{count}} antre, se maksimòm nan. Bòn chans!"
     },
     "organizer": {
       "title": "tiraj la",

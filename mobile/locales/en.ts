@@ -4485,6 +4485,7 @@ export default {
       inLabel: "In the draw",
       inBodyOne: "You have {count} entry. Each friend who enters with your link adds one, up to {max} more.",
       inBodyOther: "You have {count} entries. Each friend who enters with your link adds one, up to {max} more.",
+      inBodyFull: "You have {count} entries, the most anyone can get. Good luck!",
       share: "Share my link",
       shareText: "Enter the draw for {title} on Tikèm",
       leave: "Leave the draw",

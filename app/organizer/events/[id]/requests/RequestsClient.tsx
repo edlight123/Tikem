@@ -213,13 +213,14 @@ export default function RequestsClient({
       !!summary && !summary.closed && summary.pending > 0 && (seats == null ? countOk : seats > 0) && busy === null
     const deadline = (iso: string | null | undefined) =>
       iso ? formatEventDateTime(iso, clockEvent, i18n.language, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''
+    const num = (n: number) => new Intl.NumberFormat(locale).format(n)
     const stats: Array<{ label: string; value: string }> = summary
       ? [
-          { label: t('draws.organizer.entrants'), value: String(summary.entrants) },
-          { label: t('draws.organizer.total_entries'), value: String(summary.totalEntries) },
-          { label: t('draws.organizer.seats_available'), value: seats == null ? t('draws.organizer.no_limit') : String(seats) },
-          { label: t('draws.organizer.picked_waiting'), value: String(summary.selected) },
-          { label: t('draws.organizer.confirmed'), value: String(summary.confirmed) },
+          { label: t('draws.organizer.entrants'), value: num(summary.entrants) },
+          { label: t('draws.organizer.total_entries'), value: num(summary.totalEntries) },
+          { label: t('draws.organizer.seats_available'), value: seats == null ? t('draws.organizer.no_limit') : num(seats) },
+          { label: t('draws.organizer.picked_waiting'), value: num(summary.selected) },
+          { label: t('draws.organizer.confirmed'), value: num(summary.confirmed) },
         ]
       : []
     const shown = drawGroups[drawTab]
@@ -288,7 +289,7 @@ export default function RequestsClient({
           </section>
         ) : null}
 
-        <div role="tablist" className="flex max-w-full gap-1 overflow-x-auto rounded bg-surface-low p-1 sm:inline-flex">
+        <div role="tablist" className="scrollbar-hide flex max-w-full gap-1 overflow-x-auto rounded bg-surface-low p-1 sm:inline-flex">
           {drawTabs.map((tb) => (
             <button
               key={tb.id}
@@ -336,7 +337,9 @@ export default function RequestsClient({
                     ? t('draws.organizer.status_expired')
                     : r.status === 'not_selected'
                       ? t('draws.organizer.status_not_selected')
-                      : t(`attend_requests.organizer.status_${toneForStatus(r.status)}`)
+                      : r.status === 'pending' || r.status === 'approving'
+                        ? t('draws.organizer.tab_in')
+                        : t(`attend_requests.organizer.status_${toneForStatus(r.status)}`)
               const tone = r.status === 'selected' ? 'pending' : toneForStatus(r.status)
               const extra = r.plus_ones.length > 0 ? ` · +${r.plus_ones.length}` : ''
               return (

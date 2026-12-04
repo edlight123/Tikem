@@ -4471,6 +4471,7 @@ export default {
       inLabel: "Nan tiraj la",
       inBodyOne: "Ou gen {count} antre. Chak zanmi ki antre ak lyen ou ajoute youn, jiska {max} anplis.",
       inBodyOther: "Ou gen {count} antre. Chak zanmi ki antre ak lyen ou ajoute youn, jiska {max} anplis.",
+      inBodyFull: "Ou gen {count} antre, se maksimòm nan. Bòn chans!",
       share: "Pataje lyen mwen",
       shareText: "Antre nan tiraj pou {title} sou Tikèm",
       leave: "Kite tiraj la",

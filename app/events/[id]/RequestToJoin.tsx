@@ -343,7 +343,11 @@ export default function RequestToJoin({
         <div className="space-y-3">
           <div>
             <RequestStatusLabel tone="pending" label={t('draws.event.in_label')} />
-            <p className="mt-1.5 text-sm text-fg-muted">{t('draws.event.in_body', { count: entries, max })}</p>
+            <p className="mt-1.5 text-sm text-fg-muted">
+              {entries - 1 >= max
+                ? t('draws.event.in_body_full', { count: entries })
+                : t('draws.event.in_body', { count: entries, max: max - (entries - 1) })}
+            </p>
           </div>
           {shareUrl && (
             <button type="button" onClick={shareLink} className={primary}>
@@ -447,8 +451,23 @@ export default function RequestToJoin({
   const drawMeta =
     draw && drawInfo && !compact
       ? [
-          drawInfo.entrants != null && drawInfo.entrants > 0 ? t('draws.event.entered', { count: drawInfo.entrants }) : '',
-          drawInfo.closesAt ? t('draws.event.closes', { when: deadline(drawInfo.closesAt) }) : '',
+          drawInfo.entrants != null && drawInfo.entrants > 0
+            ? t('draws.event.entered', {
+                count: drawInfo.entrants,
+                n: new Intl.NumberFormat(i18n.language).format(drawInfo.entrants),
+              })
+            : '',
+          drawInfo.closesAt
+            ? t('draws.event.closes', {
+                when: formatEventDateTime(drawInfo.closesAt, clockEvent, i18n.language, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }),
+              })
+            : '',
         ].filter(Boolean)
       : []
 
