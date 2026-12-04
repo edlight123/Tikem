@@ -1225,13 +1225,6 @@ export default function EventDetailScreen({ route, navigation }: any) {
             alwaysCount={(event as any).show_going_count === true}
           />
 
-          {/* The organizer refund policy, in the event's time zone (paid tickets only). */}
-          {!isFree && !isPastEvent && !notOnSale && (event as any).pay_at_door !== true && (
-            <Text style={{ marginHorizontal: 20, marginTop: 10, fontSize: 13, lineHeight: 18, color: colors.textSecondary }}>
-              {refundPolicyText((event as any).refund_policy, event as any, language, t)}
-            </Text>
-          )}
-
           {/* Organizer row, posh order: event name first, then when/where, then
               who is throwing it — with Follow (and Contact) right on the row.
               Owner feedback 2026-11-15 replaced the byline above the title and
@@ -1418,6 +1411,16 @@ export default function EventDetailScreen({ route, navigation }: any) {
                 .join(' · '),
             }}
           />
+
+          {/* The organizer refund policy, in the event's time zone (paid tickets
+              only). Fine print at the foot of the page, not under the date
+              (owner TestFlight feedback 2026-12-04: up top it read as a reason
+              not to buy). Aligned with the page text, no extra indent. */}
+          {!isFree && !isPastEvent && !notOnSale && (event as any).pay_at_door !== true && (
+            <Text style={{ marginTop: 28, fontSize: 13, lineHeight: 18, color: colors.textSecondary }}>
+              {refundPolicyText((event as any).refund_policy, event as any, language, t)}
+            </Text>
+          )}
 
           {/* Bottom padding so the floating CTA never overlaps page content */}
           <View style={{ height: 160 }} />
