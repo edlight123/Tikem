@@ -5251,6 +5251,9 @@ export default {
   },
   // Organizer page views (components/organizer/ViewInsightsCard, lib/eventViews).
   viewInsights: {
+    oneView: "1 vizit",
+    nViews: "{n} vizit",
+    todayLower: "jodi a",
     title: "Vizit sou paj la",
     subtitle: "30 dènye jou yo, nan lè kote evènman an ye",
     views: "Vizit",

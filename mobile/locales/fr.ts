@@ -5284,6 +5284,9 @@ export default {
   },
   // Organizer page views (components/organizer/ViewInsightsCard, lib/eventViews).
   viewInsights: {
+    oneView: "1 vue",
+    nViews: "{n} vues",
+    todayLower: "aujourd'hui",
     title: "Vues de la page",
     subtitle: "30 derniers jours, dans le fuseau horaire de l'événement",
     views: "Vues",

@@ -676,13 +676,25 @@ export default function OrganizerPayoutSettingsScreenV2() {
     // No Tikèm ID or selfie first: Stripe's onboarding verifies the organizer
     // (owner, 2026-12-03; lib/kyc/identity counts a Stripe-verified account).
     // Haiti (MonCash, bank) still needs Tikèm's own review: openAddFlow.
+    // The organizer's home country leads (their Stripe account opens there),
+    // then the markets they declared, then the rest: a Canadian who ticked
+    // only the US should still see Canada first (ported from Tikra d1c11f36).
+    const byCode = { US: 'united_states', CA: 'canada', FR: 'france' } as const
+    type StripeCode = keyof typeof byCode
+    const isStripeCode = (c: unknown): c is StripeCode => typeof c === 'string' && c in byCode
+    const home = String((userProfile as any)?.default_country || '').toUpperCase()
+    const order: StripeCode[] = []
+    for (const c of [home, ...declaredMarkets.map((m) => String(m).toUpperCase()), 'US', 'CA', 'FR']) {
+      if (isStripeCode(c) && !order.includes(c)) order.push(c)
+    }
     showAlert(t('organizerPayoutSettings.stripeSetup.title'), t('organizerPayoutSettings.stripeSetup.question'), [
-      { text: t('organizerPayoutSettings.countries.united_states'), onPress: () => startStripeConnect('united_states') },
-      { text: t('organizerPayoutSettings.countries.canada'), onPress: () => startStripeConnect('canada') },
-      { text: t('organizerPayoutSettings.countries.france'), onPress: () => startStripeConnect('france') },
-      { text: t('common.cancel'), style: 'cancel' },
+      ...order.map((c) => ({
+        text: t(`organizerPayoutSettings.countries.${byCode[c]}`),
+        onPress: () => startStripeConnect(byCode[c]),
+      })),
+      { text: t('common.cancel'), style: 'cancel' as const },
     ])
-  }, [showAlert, startStripeConnect, t])
+  }, [showAlert, startStripeConnect, t, userProfile, declaredMarkets])
 
   /**
    * Saves the bank in the flow. Returns 'verify' when the server wants the

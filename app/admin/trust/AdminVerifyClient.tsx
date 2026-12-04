@@ -15,12 +15,14 @@ import { downloadAdminTable } from '@/lib/exports/download'
 type AdminVerifyClientProps = {
   requestsWithUsers: any[]
   organizers: any[]
+  /** Whole-collection counts per status (server count() queries); null if they could not be read. */
+  counts?: { pending: number; approved: number; rejected: number; changesRequested: number } | null
 }
 
 type SortField = 'date' | 'name' | 'email' | 'country'
 type SortDirection = 'asc' | 'desc'
 
-export default function AdminVerifyClient({ requestsWithUsers, organizers }: AdminVerifyClientProps) {
+export default function AdminVerifyClient({ requestsWithUsers, organizers, counts = null }: AdminVerifyClientProps) {
   const { t } = useTranslation('admin')
   const confirmDialog = useConfirm()
   const { showToast } = useToast()
@@ -97,6 +99,16 @@ export default function AdminVerifyClient({ requestsWithUsers, organizers }: Adm
   }, [requestedStatus, requestsWithUsers, searchQuery, sortField, sortDirection])
 
   const analytics = useMemo(() => {
+    // Decided requests (approved / rejected / changes requested) over all
+    // decisions, from the server's whole-collection counts.
+    if (counts) {
+      const decided = counts.approved + counts.rejected + counts.changesRequested
+      return {
+        ...counts,
+        total: decided + counts.pending,
+        approvalRate: decided > 0 ? Math.round((counts.approved / decided) * 100) : 0,
+      }
+    }
     const pending = requestsWithUsers.filter((r: any) => {
       const s = (r.status || '').toLowerCase()
       return s === 'pending' || s === 'pending_review' || s === 'in_review'
@@ -108,7 +120,7 @@ export default function AdminVerifyClient({ requestsWithUsers, organizers }: Adm
     const approvalRate = total > 0 ? Math.round((approved / total) * 100) : 0
 
     return { pending, approved, rejected, changesRequested, total, approvalRate }
-  }, [requestsWithUsers])
+  }, [requestsWithUsers, counts])
 
   const setStatus = (status: string) => {
     const params = new URLSearchParams(searchParams.toString())

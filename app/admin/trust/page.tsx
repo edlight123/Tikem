@@ -47,6 +47,30 @@ export default async function AdminVerifyPage({
   const supported = new Set(['pending', 'approved', 'rejected', 'changes_requested', 'in_progress', 'all'])
   const requestedStatus = supported.has(requestedStatusRaw) ? requestedStatusRaw : 'pending'
 
+  // The header counts come from the whole collection (count() aggregations,
+  // no documents read), never from the one tab's list: computed from the
+  // Pending tab, approving someone dropped every count to 0, Approved
+  // included (owner, 2026-12-03).
+  const countWhere = async (statuses: string[]) => {
+    try {
+      const snap = await adminDb.collection('verification_requests').where('status', 'in', statuses).count().get()
+      return Number(snap.data().count) || 0
+    } catch (err) {
+      console.error('[verify/page] count failed', statuses, err)
+      return null
+    }
+  }
+  const [cPending, cApproved, cRejected, cChanges] = await Promise.all([
+    countWhere(pendingStatuses),
+    countWhere(['approved']),
+    countWhere(['rejected']),
+    countWhere(['changes_requested']),
+  ])
+  const counts =
+    cPending === null || cApproved === null || cRejected === null || cChanges === null
+      ? null
+      : { pending: cPending, approved: cApproved, rejected: cRejected, changesRequested: cChanges }
+
   // Fetch a bounded set of verification requests (avoid scanning the entire collection).
   let verificationRequests: any[] = []
   try {
@@ -251,7 +275,7 @@ export default async function AdminVerifyPage({
         organizer by hand.
       </ConsoleCaption>
 
-      <AdminVerifyClient requestsWithUsers={requestsWithUsers} organizers={organizers} />
+      <AdminVerifyClient requestsWithUsers={requestsWithUsers} organizers={organizers} counts={counts} />
     </ConsolePage>
   )
 }

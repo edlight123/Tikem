@@ -2007,6 +2007,9 @@
       "source_day": "Pifò vizitè yo soti nan {{source}}, epi {{day}} se te pi bon jou ou.",
       "best_day": "Pi bon jou ou jiskaprezan: {{day}}."
     },
-    "note": "Vizit pa w ak vizit ekip ou pa konte."
+    "note": "Vizit pa w ak vizit ekip ou pa konte.",
+    "views_count_one": "{{formatted}} vizit",
+    "views_count_other": "{{formatted}} vizit",
+    "today_lower": "jodi a"
   }
 }

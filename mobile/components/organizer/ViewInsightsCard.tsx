@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useI18n } from '../../contexts/I18nContext';
 import { useLocaleFormat } from '../../lib/format';
@@ -38,6 +38,14 @@ export default function ViewInsightsCard({ insights }: { insights: EventInsights
         : t(`viewInsights.takeaway.${tk.key}`, { pct: tk.params.pct ?? '' });
 
   const max = Math.max(1, ...insights.series.map((p) => p.views));
+  // Tap a bar to read that day (Stephanie, 2026-12-03: "when you click the
+  // bars it should display the number of views for that day"). Today until then.
+  const [picked, setPicked] = useState<string | null>(null);
+  const shownDay = picked && insights.series.some((p) => p.day === picked) ? picked : insights.today;
+  const shownPoint = insights.series.find((p) => p.day === shownDay);
+  const shownViews = shownPoint ? shownPoint.views : shownDay === insights.today ? insights.todayViews : 0;
+  const viewsWord = (n: number) => (n === 1 ? t('viewInsights.oneView') : t('viewInsights.nViews').replace('{n}', nf(n)));
+  const mid = insights.series[Math.floor(insights.series.length / 2)];
   const sourceTotal = insights.sources.reduce((s, x) => s + x.count, 0);
   const trend = insights.trendPct;
   const conv = insights.conversion;
@@ -84,26 +92,45 @@ export default function ViewInsightsCard({ insights }: { insights: EventInsights
         ))}
       </View>
 
-      <View style={styles.chart} accessible accessibilityLabel={t('viewInsights.chartLabel')}>
+      {/* The day being read: today, or the bar last tapped. */}
+      <Text style={styles.readout} accessibilityLiveRegion="polite">
+        <Text style={styles.readoutDay}>
+          {shownDay === insights.today ? t('viewInsights.today') : day(shownDay, 'EEEE, MMM d')}
+        </Text>
+        {' · '}
+        {viewsWord(shownViews)}
+      </Text>
+      <View style={styles.chart} accessibilityLabel={t('viewInsights.chartLabel')}>
         {insights.series.map((p) => {
           const isToday = p.day === insights.today;
+          const isPicked = p.day === shownDay;
           const h = p.views > 0 ? Math.max(6, Math.round((p.views / max) * 100)) : 3;
           return (
-            <View
+            <Pressable
               key={p.day}
-              style={[
-                styles.bar,
-                { height: `${h}%` },
-                isToday ? styles.barToday : p.views > 0 ? styles.barOn : styles.barOff,
-              ]}
-            />
+              style={styles.barHit}
+              onPress={() => setPicked(p.day === picked ? null : p.day)}
+              hitSlop={{ top: 8, bottom: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={`${day(p.day, 'EEEE, MMM d')}: ${viewsWord(p.views)}`}
+              accessibilityState={{ selected: isPicked }}
+            >
+              <View
+                style={[
+                  styles.bar,
+                  { height: `${h}%` },
+                  isPicked ? styles.barPicked : isToday ? styles.barToday : p.views > 0 ? styles.barOn : styles.barOff,
+                ]}
+              />
+            </Pressable>
           );
         })}
       </View>
       <View style={styles.axis}>
         <Text style={styles.axisLabel}>{insights.series[0] ? day(insights.series[0].day, 'MMM d') : ''}</Text>
+        <Text style={styles.axisLabel}>{mid ? day(mid.day, 'MMM d') : ''}</Text>
         <Text style={[styles.axisLabel, styles.axisToday]}>
-          {t('viewInsights.today')} · {nf(insights.todayViews)}
+          {insights.today ? `${day(insights.today, 'MMM d')} · ${t('viewInsights.todayLower')}` : ''}
         </Text>
       </View>
 
@@ -195,16 +222,29 @@ const getStyles = (colors: ReturnType<typeof useTheme>['colors']) =>
     up: { color: colors.primary },
     down: { color: colors.error },
     chart: {
-      marginTop: 18,
+      marginTop: 8,
       height: 72,
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: 2,
     },
-    bar: {
+    barHit: {
       flex: 1,
+      height: '100%',
+      justifyContent: 'flex-end',
+    },
+    bar: {
+      width: '100%',
       borderRadius: radius.sm,
     },
+    barPicked: { backgroundColor: colors.text },
+    readout: {
+      marginTop: 18,
+      fontSize: 13,
+      color: colors.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
+    readoutDay: { color: colors.text, fontWeight: '600' },
     barToday: { backgroundColor: colors.primary },
     // Grey steps from the theme (the ported ink rgba(27,31,28,…) vanished on black).
     barOn: { backgroundColor: colors.textTertiary },

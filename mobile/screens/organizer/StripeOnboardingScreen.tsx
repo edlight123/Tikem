@@ -11,6 +11,7 @@ import {
 import { useTheme } from '../../contexts/ThemeContext'
 import { useI18n } from '../../contexts/I18nContext'
 import { backendJson } from '../../lib/api/backend'
+import { useAppAlert } from '../../components/AppAlert'
 
 import { Touchable } from '../../components/ui/Touchable';
 // DEEP import of the SDK's embedded-webview building block. On iOS the public
@@ -47,6 +48,7 @@ type Params = {
 export default function StripeOnboardingScreen() {
   const { colors } = useTheme()
   const { t } = useI18n()
+  const showAlert = useAppAlert()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const insets = useSafeAreaInsets()
@@ -96,11 +98,20 @@ export default function StripeOnboardingScreen() {
         navigation.replace('StripeConnectWebView', { url: res.url })
         return
       }
-    } catch {
-      // fall through to plain close
+    } catch (e: any) {
+      // Say why setup failed (country not open, markets mismatch, Connect off,
+      // a Stripe refusal) instead of closing without a word: the server's own
+      // reason, else the generic "couldn't reach Stripe" copy (ported from
+      // Tikra d1c11f36, TestFlight 2026-12-03).
+      if (!closedRef.current) {
+        const p = e?.payload
+        const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '')
+        const detail = pick(p?.message) || (e?.status && e.status < 500 ? pick(p?.error) : '')
+        showAlert(t('screens.stripeConnect.failedTitle'), detail || t('screens.stripeConnect.failedBody'))
+      }
     }
     closeOnce()
-  }, [accountLocation, clearWatchdog, closeOnce, navigation])
+  }, [accountLocation, clearWatchdog, closeOnce, navigation, showAlert, t])
 
   useEffect(() => {
     let cancelled = false
