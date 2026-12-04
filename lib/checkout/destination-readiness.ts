@@ -15,6 +15,8 @@
  * stub Stripe client.
  */
 
+import { needsSettlementMerchant } from '@/lib/checkout/settlement-merchant'
+
 export const ORGANIZER_PAYMENTS_UNAVAILABLE = 'organizer_payments_unavailable' as const
 
 /** Buyer-facing copy for the typed code. Clients localize off the code; this is the fallback. */
@@ -30,7 +32,16 @@ export type DestinationUnreadyReason =
   | 'charges_disabled'
 
 export type DestinationVerdict =
-  | { ok: true; /** true when Stripe could not be asked and we failed open. */ unverified?: boolean }
+  | {
+      ok: true
+      /** true when Stripe could not be asked and we failed open. */
+      unverified?: boolean
+      /**
+       * Charge with on_behalf_of = the account: a settlement-merchant country
+       * (lib/checkout/settlement-merchant: US, FR), read off the account itself.
+       */
+      onBehalfOf?: boolean
+    }
   | { ok: false; reason: DestinationUnreadyReason }
 
 export type StripeAccountsReader = {
@@ -75,6 +86,16 @@ export function isUnusableAccountError(err: any): boolean {
 /** Pure: read readiness off a retrieved Account object. */
 export function accountCanReceiveDestinationCharges(account: any): boolean {
   if (!account || typeof account !== 'object') return false
+  // A settlement-merchant account (US, FR on this platform) takes the sale
+  // itself (on_behalf_of), so what matters is the payments capability: a US
+  // account has no transfers capability by design. Stripe must also not have
+  // switched charges off on it.
+  if (needsSettlementMerchant(account?.country)) {
+    if (account.charges_enabled === false) return false
+    const cards = account?.capabilities?.card_payments
+    if (typeof cards === 'string') return cards === 'active'
+    return account.charges_enabled === true
+  }
   // Destination charges move money through `transfers`; when Stripe reports the
   // capability, that is the precise answer.
   const transfers = account?.capabilities?.transfers
@@ -97,7 +118,7 @@ export async function checkDestinationReadiness(
   try {
     const account = await opts.stripe.accounts.retrieve(id)
     verdict = accountCanReceiveDestinationCharges(account)
-      ? { ok: true }
+      ? { ok: true, ...(needsSettlementMerchant(account?.country) ? { onBehalfOf: true } : {}) }
       : { ok: false, reason: 'charges_disabled' }
   } catch (err: any) {
     if (isUnusableAccountError(err)) {

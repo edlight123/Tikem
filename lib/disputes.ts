@@ -3,9 +3,12 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * Tikèm is the MERCHANT OF RECORD on the Stripe rail: ticket sales in US/CA/FR are
- * destination charges and `on_behalf_of` is never set, so a cardholder's chargeback
- * lands on the PLATFORM. Stripe debits our balance immediately, we are the party
+ * Ticket sales in US/CA/FR are destination charges created on the platform. Since
+ * 2026-12-04 US and French organizers are the merchant of record for theirs
+ * (`on_behalf_of`, lib/checkout/settlement-merchant) — but Stripe debits a
+ * destination charge's dispute from the PLATFORM with or without on_behalf_of
+ * (docs.stripe.com/connect/charges#disputes-and-chargebacks), so a cardholder's
+ * chargeback still lands on the PLATFORM. Stripe debits our balance immediately, we are the party
  * Stripe expects to answer the network, and the organizer whose show was disputed
  * may already have been paid out.
  *
