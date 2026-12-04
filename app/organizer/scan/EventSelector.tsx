@@ -3,6 +3,8 @@
 import { useTranslation } from 'react-i18next'
 
 import { format, isValid } from 'date-fns'
+import { wallClock } from '@/lib/home/format'
+import { eventZone } from '@/lib/home/feed'
 import Link from 'next/link'
 import Image from 'next/image'
 import { QrCode, Calendar, CalendarDays, MapPin } from 'lucide-react'
@@ -19,7 +21,8 @@ function ScanEventCard({ event, badge }: { event: any; badge?: { label: string; 
   const hasImage = Boolean(event.banner_image_url)
   const theme = getPosterTheme(event.id || event.title, event.category)
   const d = event.start_datetime ? new Date(event.start_datetime) : null
-  const dateLabel = d && isValid(d) ? format(d, 'EEE, MMM d · h:mm a') : 'Date TBA'
+  // The venue's wall clock, as on the event pages (not the scanner phone's zone).
+  const dateLabel = d && isValid(d) ? format(wallClock(event.start_datetime, eventZone(event)), 'EEE, MMM d · h:mm a') : 'Date TBA'
   const location = [event.venue_name, event.city].filter(Boolean).join(', ')
   const ticketsSold = soldForPeople(event)
 

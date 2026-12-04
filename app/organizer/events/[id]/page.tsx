@@ -96,6 +96,9 @@ export default async function EventCommandCenterPage({ params }: { params: Promi
     venue_name: eventData.venue_name,
     address: eventData.venue_address || eventData.address,
     city: eventData.city,
+    // The venue's zone (eventZone): the overview prints the venue's wall clock.
+    country: (eventData as any).country || null,
+    timezone: typeof (eventData as any).timezone === 'string' ? (eventData as any).timezone : null,
     commune: eventData.commune,
     is_online: eventData.is_online || false,
     meeting_url: eventData.meeting_url,

@@ -50,6 +50,7 @@ import { venueAddressLines } from '@/lib/events/venueLines'
 import VenueDetailsList from '@/components/events/VenueDetailsList'
 import { hasVenueDetails, venueDetailsOf } from '@/lib/events/venue-details'
 import RichText from '@/components/RichText'
+import { availabilityState } from '@/lib/events/sales-paused'
 import { isHaitiEvent } from '@/lib/datetime/eventClock'
 import { useViewerZone } from '@/lib/hooks/useViewerZone'
 import { viewerZoneDiffers, zoneAbbr } from '@/lib/events/zonedTime'
@@ -109,6 +110,13 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
   const doorFrom = payAtDoor ? lowestDoorPrice(eventTiers) ?? (Number((event as any).door_price_from) || null) : null
   const doorLabel = doorFrom ? doorPriceLabel(doorFrom, event.currency || 'HTG', i18n.language) : undefined
   const isFree = pricing.isFreeOnly && !payAtDoor
+  // The organizer's Stripe account can't take card payments right now ("Can't
+  // take payments" on their events list; lib/data/events only passes the marker
+  // through in Stripe Connect markets, never for Haiti's MonCash/SogePay rails).
+  // Checkout would turn the buyer away after they picked tickets, so say so up
+  // front. An event with a free type alongside keeps its button: the free
+  // tickets still work.
+  const salesPaused = !isFree && !payAtDoor && pricing.kind === 'paid' && (event as any).payout_blocked === true
   // A free event with several ticket types (Adults, Children...) lets the guest
   // pick types in the tier selector; one free type keeps the quick RSVP step.
   const freeTypes =
@@ -133,6 +141,15 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
   const headlineDisplayPrice = headlineAllIn.total
   const showHeadlineFee = headlineAllIn.feeOnTop && headlineAllIn.buyerFee > 0
   const isPastEvent = event.end_datetime ? new Date(event.end_datetime) < new Date() : new Date(event.start_datetime) < new Date()
+  // The hero's "Availability" fact: never "Available" while sales are paused.
+  const availability = availabilityState({
+    isPastEvent,
+    isSoldOut: !!isSoldOut,
+    salesPaused,
+    community,
+    isFree,
+    door: payAtDoor && !!doorLabel,
+  })
   
   // Premium badge logic
   // "VIP Event" removed on owner ask (2026-09-03). Worth recording WHY it was
@@ -372,18 +389,28 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                 <div>
                   <p className="eyebrow mb-1.5 text-eyebrow text-fg-subtle">{t('events.availability')}</p>
                   <p className="flex items-center gap-2 text-body text-fg">
-                    <span className={`h-1.5 w-1.5 rounded-full ${isPastEvent ? 'bg-fg/40' : isSoldOut ? 'bg-danger' : 'bg-success'}`} />
-                    {isPastEvent
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        availability === 'ended' || availability === 'paused'
+                          ? 'bg-fg/40'
+                          : availability === 'sold_out'
+                            ? 'bg-danger'
+                            : 'bg-success'
+                      }`}
+                    />
+                    {availability === 'ended'
                       ? t('events.event_ended', { defaultValue: 'Event ended' })
-                      : isSoldOut
+                      : availability === 'sold_out'
                         ? t('ticket.sold_out')
-                        : community
-                          ? communityPriceLabel(event, t, numLocale)
-                          : isFree
-                          ? t('common.free')
-                          : payAtDoor && doorLabel
-                            ? doorLabel
-                            : t('ticket.available')}
+                        : availability === 'paused'
+                          ? t('events.sales_paused_label', { defaultValue: 'Sales paused' })
+                          : availability === 'community'
+                            ? communityPriceLabel(event, t, numLocale)
+                            : availability === 'free'
+                              ? t('common.free')
+                              : availability === 'door'
+                                ? doorLabel
+                                : t('ticket.available')}
                   </p>
                 </div>
               </div>
@@ -424,6 +451,15 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
               <CommunityTickets url={communityTickets} compact />
             ) : externalTickets ? (
               <ExternalTicketsLink url={externalTickets} compact />
+            ) : salesPaused ? (
+              <div className="block w-full rounded bg-surface px-4 py-3 text-center">
+                <p className="text-sm font-semibold text-fg">
+                  {t('events.sales_paused_title', { defaultValue: 'Tickets aren’t on sale on Tikèm yet' })}
+                </p>
+                <p className="mt-0.5 text-xs text-fg-muted">
+                  {t('events.sales_paused_short', { defaultValue: 'The organizer is finishing their payment setup.' })}
+                </p>
+              </div>
             ) : (
               (event as any).requires_approval === true ? (
                 <RequestToJoin
@@ -856,6 +892,18 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                 <CommunityTickets url={communityTickets} />
               ) : externalTickets ? (
                 <ExternalTicketsLink url={externalTickets} />
+              ) : salesPaused ? (
+                <div className="py-2">
+                  <p className="flex items-center gap-2 text-body font-medium text-fg">
+                    <span className="h-1.5 w-1.5 rounded-full bg-fg/40" />
+                    {t('events.sales_paused_title', { defaultValue: 'Tickets aren’t on sale on Tikèm yet' })}
+                  </p>
+                  <p className="mt-1.5 text-sm text-fg-muted">
+                    {t('events.sales_paused_body', {
+                      defaultValue: 'The organizer is finishing their payment setup. Check the event details for other ways to register.',
+                    })}
+                  </p>
+                </div>
               ) : (
                 <>
                   {(event as any).requires_approval === true ? (

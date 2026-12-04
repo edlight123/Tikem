@@ -181,6 +181,9 @@ select:-webkit-autofill {
      it with OrganizerTopNav, which is h-14 at every width — a composer sticky
      bar at a flat top-16 left an 8px stripe of page showing through there. */
   --chrome-h: 56px;
+  /* The organizer event pages' sticky tab row (EventTabs), so the edit page's
+     progress bar can pin under it instead of over it. */
+  --event-tabs-h: 46px;
 }
 @media (min-width: 640px) {
   :root {

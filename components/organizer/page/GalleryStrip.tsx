@@ -4,8 +4,13 @@
  * An organization's photos on its public page (lib/gallery.ts): a sideways
  * strip of 4:3 photos; a click opens a full-screen viewer (arrows, swipe-free
  * keyboard: ← → Esc). Same strip as the app's mobile/components/GalleryStrip.
+ *
+ * The strip shows its own edges (organizer feedback in Tikra, 2026-12-03:
+ * "there should be some kind of indicator to let you know to scroll left and
+ * right"): an arrow and a soft fade appear on each side only while there is
+ * more that way.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
@@ -16,6 +21,33 @@ export default function GalleryStrip({ photos, orgName }: { photos: GalleryPhoto
   const [open, setOpen] = useState<number | null>(null)
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+
+  const stripRef = useRef<HTMLUListElement>(null)
+  const [edges, setEdges] = useState({ back: false, forward: false })
+
+  // scrollLeft runs negative in RTL; the magnitude is what matters.
+  const measure = useCallback(() => {
+    const el = stripRef.current
+    if (!el) return
+    const x = Math.abs(el.scrollLeft)
+    setEdges({ back: x > 4, forward: x + el.clientWidth < el.scrollWidth - 4 })
+  }, [])
+
+  useEffect(() => {
+    const el = stripRef.current
+    if (!el) return
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure, photos.length])
+
+  const scrollStrip = (d: 1 | -1) => {
+    const el = stripRef.current
+    if (!el) return
+    const rtl = getComputedStyle(el).direction === 'rtl'
+    el.scrollBy({ left: d * (rtl ? -1 : 1) * Math.max(240, el.clientWidth * 0.8), behavior: 'smooth' })
+  }
 
   const count = photos.length
   const step = useCallback(
@@ -44,7 +76,12 @@ export default function GalleryStrip({ photos, orgName }: { photos: GalleryPhoto
 
   return (
     <>
-      <ul className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+      <div className="relative">
+      <ul
+        ref={stripRef}
+        onScroll={measure}
+        className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {photos.map((p, i) => (
           <li key={p.url} className="shrink-0 snap-start">
             <button
@@ -65,6 +102,36 @@ export default function GalleryStrip({ photos, orgName }: { photos: GalleryPhoto
           </li>
         ))}
       </ul>
+      {/* Edge cues: a fade over the cut-off photo and a round arrow, centred on
+          the photos (not their captions). Only on the side with more to see;
+          the phone fade reaches the screen edge the strip bleeds to. */}
+      {edges.back && (
+        <>
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 -start-4 w-16 bg-gradient-to-r from-canvas to-transparent sm:start-0 rtl:bg-gradient-to-l" />
+          <button
+            type="button"
+            onClick={() => scrollStrip(-1)}
+            aria-label={t('org_page.previous')}
+            className="absolute start-0 top-[82px] grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-inverse text-on-inverse shadow-lg transition-colors hover:bg-inverse-hover sm:top-[97px]"
+          >
+            <ChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden />
+          </button>
+        </>
+      )}
+      {edges.forward && (
+        <>
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 -end-4 w-16 bg-gradient-to-l from-canvas to-transparent sm:end-0 rtl:bg-gradient-to-r" />
+          <button
+            type="button"
+            onClick={() => scrollStrip(1)}
+            aria-label={t('org_page.next')}
+            className="absolute end-0 top-[82px] grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-inverse text-on-inverse shadow-lg transition-colors hover:bg-inverse-hover sm:top-[97px]"
+          >
+            <ChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden />
+          </button>
+        </>
+      )}
+      </div>
 
       {mounted &&
         current &&
