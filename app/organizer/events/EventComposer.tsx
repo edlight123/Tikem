@@ -403,7 +403,7 @@ const makeId = () => Math.random().toString(36).slice(2, 9)
  * of what is still missing, so "why can't I publish yet" is answerable at a
  * glance instead of by scrolling.
  */
-function FormProgress({ done, total }: { done: number; total: number }) {
+function FormProgress({ done, total, underTabs = false }: { done: number; total: number; underTabs?: boolean }) {
   const { t } = useTranslation('common')
   return (
     /**
@@ -424,7 +424,13 @@ function FormProgress({ done, total }: { done: number; total: number }) {
      * either of those sits a few pixels under the navbar's border and reads as
      * a seam across the page — a mistake this codebase has already made once.
      */
-    <div className="sticky top-[var(--chrome-h)] z-30 bg-canvas/90 backdrop-blur-xl">
+    // Editing, the page also pins the event's own tab row (EventTabs,
+    // --event-tabs-h) under the navbar: sit below it, or this bar covers the tabs.
+    <div
+      className={`sticky z-30 bg-canvas/90 backdrop-blur-xl ${
+        underTabs ? 'top-[calc(var(--chrome-h)+var(--event-tabs-h))]' : 'top-[var(--chrome-h)]'
+      }`}
+    >
       <div
         className="mx-auto flex max-w-5xl gap-1.5 px-4 py-3 sm:px-6 lg:px-8"
         role="progressbar"
@@ -2679,7 +2685,7 @@ export default function EventComposer({
       {/* Outside the padded wrapper so it can span the full width and pin
           directly under the navbar, which is what "at the very top of the
           page" means. Same on a phone — the owner asked for it there too. */}
-      <FormProgress done={quartersDone} total={quarters.length} />
+      <FormProgress done={quartersDone} total={quarters.length} underTabs={isEdit} />
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-6 md:py-10">
       {/* Explicit grid placement on desktop so mobile is free to reorder.
           On a phone the stack is: poster, then the form, then the actions.
@@ -4322,7 +4328,11 @@ export default function EventComposer({
 
         {/* ===================== RIGHT — flyer + style ===================== */}
         <div className="order-1 lg:col-start-2 lg:row-start-1">
-          <div className="space-y-4 lg:sticky lg:top-24">
+          <div
+            className={`space-y-4 lg:sticky ${
+              isEdit ? 'lg:top-[calc(var(--chrome-h)+var(--event-tabs-h)+48px)]' : 'lg:top-24'
+            }`}
+          >
             {/* Flyer. Guests upload through the API route (storage rules
                 require auth for the client SDK); the file waits under
                 guest-uploads/ and is promoted to event-images/ at create

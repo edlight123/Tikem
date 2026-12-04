@@ -1,4 +1,5 @@
 import { syncPublicProfileClient } from './public-profile-client'
+import { toDateOrNull } from '@/lib/profile/dashboard'
 import { readUserNotifyPrefs, sanitizeUserNotifyPrefs, type UserNotifyPrefs } from '@/lib/notifications/userPreferences'
 import {
   type SocialLinks,
@@ -125,8 +126,10 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
       role: data.role || 'attendee',
       isVerified: data.is_verified || false,
       verificationStatus: data.verification_status || 'none',
-      createdAt: (data.created_at?.toDate?.() || data.createdAt?.toDate?.() || new Date()).toISOString(),
-      updatedAt: (data.updated_at?.toDate?.() || data.updatedAt?.toDate?.() || new Date()).toISOString()
+      // App signups store created_at as an ISO string, web as a Timestamp:
+      // read either. Unknown stays unknown (no "Member since" this month).
+      createdAt: toDateOrNull(data.created_at ?? data.createdAt)?.toISOString(),
+      updatedAt: (toDateOrNull(data.updated_at ?? data.updatedAt) || new Date()).toISOString()
     }
   } catch (error) {
     console.error('Error fetching user profile:', error)

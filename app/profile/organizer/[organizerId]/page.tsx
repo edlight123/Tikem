@@ -276,7 +276,9 @@ export default async function OrganizerProfilePage({
   const pastEvents = publishedEvents
     .filter((e: any) => e.start_datetime < now)
     .sort((a: any, b: any) => b.start_datetime.localeCompare(a.start_datetime))
-    .slice(0, 6)
+    // 12 fills whole rows at 2, 3 and 4 columns (6 left two empty spots in the
+    // 4-wide grid; organizer feedback in Tikra, 2026-12-03).
+    .slice(0, 12)
     .map(withOrganizer)
 
   const totalEvents = publishedEvents.length

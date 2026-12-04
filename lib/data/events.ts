@@ -15,6 +15,7 @@ import { refundPolicySnapshot } from '@/lib/tickets/refundPolicy'
 import { cache } from 'react'
 import { adminDb } from '@/lib/firebase/admin'
 import { normalizeCountryCode } from '@/lib/payment-provider'
+import { payoutBlockedForBuyers } from '@/lib/events/sales-paused'
 import { getPayoutProfile } from '@/lib/firestore/payout-profiles'
 import { db } from '@/lib/firebase/client'
 import {
@@ -244,6 +245,10 @@ async function getEventByIdUncached(eventId: string): Promise<Event | null> {
         // Pay at the door (lib/tickets/pay-at-door) and family registration
         // (lib/events/family): whitelisted so cards and the event page see them.
         pay_at_door: data?.pay_at_door === true ? true : undefined,
+        // "Can't take payments": the event page says sales are paused instead of
+        // a Buy button that fails at payment. Stripe Connect markets only, never
+        // Haiti's MonCash/SogePay rails (lib/events/sales-paused).
+        payout_blocked: payoutBlockedForBuyers(data) ? true : undefined,
         door_price_from: Number(data?.door_price_from) > 0 ? Number(data?.door_price_from) : undefined,
         family_registration: data?.family_registration === true ? true : undefined,
         family_max: Number(data?.family_max) > 0 ? Number(data?.family_max) : undefined,

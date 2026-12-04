@@ -21,6 +21,8 @@ import {
 import { formatMoneyFromCents, normalizeCurrency } from '@/lib/money'
 import AddOnSalesCard from '@/components/organizer/AddOnSalesCard'
 import { stripRichText } from '@/lib/richText'
+import { wallClock } from '@/lib/home/format'
+import { eventZone } from '@/lib/home/feed'
 import DeleteDraftButton from '@/components/organizer/DeleteDraftButton'
 import { CancelEventButton } from '@/components/organizer/event-detail/CancelEventButton'
 import type { DraftDeleteBlock } from '@/lib/events/draftDelete'
@@ -272,7 +274,11 @@ export function EventCommandCenter({ event, stats, tickets, tiers, draftDelete =
               <span className="font-mono tabular-nums text-fg-soft">
                 {(() => {
                   const d = new Date(event.start_datetime)
-                  return isValid(d) ? format(d, 'EEE, MMM d, yyyy · h:mm a') : 'Date to be announced'
+                  // The venue's wall clock, like the header above (this read
+                  // the viewer's own clock: 10 AM under an 8 AM header).
+                  return isValid(d)
+                    ? format(wallClock(event.start_datetime, eventZone(event)), 'EEE, MMM d, yyyy · h:mm a')
+                    : 'Date to be announced'
                 })()}
               </span>
             </div>

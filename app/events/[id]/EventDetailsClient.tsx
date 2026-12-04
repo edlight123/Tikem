@@ -109,6 +109,13 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
   const doorFrom = payAtDoor ? lowestDoorPrice(eventTiers) ?? (Number((event as any).door_price_from) || null) : null
   const doorLabel = doorFrom ? doorPriceLabel(doorFrom, event.currency || 'HTG', i18n.language) : undefined
   const isFree = pricing.isFreeOnly && !payAtDoor
+  // The organizer's Stripe account can't take card payments right now ("Can't
+  // take payments" on their events list; lib/data/events only passes the marker
+  // through in Stripe Connect markets, never for Haiti's MonCash/SogePay rails).
+  // Checkout would turn the buyer away after they picked tickets, so say so up
+  // front. An event with a free type alongside keeps its button: the free
+  // tickets still work.
+  const salesPaused = !isFree && !payAtDoor && pricing.kind === 'paid' && (event as any).payout_blocked === true
   // A free event with several ticket types (Adults, Children...) lets the guest
   // pick types in the tier selector; one free type keeps the quick RSVP step.
   const freeTypes =
@@ -424,6 +431,15 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
               <CommunityTickets url={communityTickets} compact />
             ) : externalTickets ? (
               <ExternalTicketsLink url={externalTickets} compact />
+            ) : salesPaused ? (
+              <div className="block w-full rounded bg-surface px-4 py-3 text-center">
+                <p className="text-sm font-semibold text-fg">
+                  {t('events.sales_paused_title', { defaultValue: 'Tickets aren’t on sale on Tikèm yet' })}
+                </p>
+                <p className="mt-0.5 text-xs text-fg-muted">
+                  {t('events.sales_paused_short', { defaultValue: 'The organizer is finishing their payment setup.' })}
+                </p>
+              </div>
             ) : (
               (event as any).requires_approval === true ? (
                 <RequestToJoin
@@ -856,6 +872,18 @@ export default function EventDetailsClient({ event, user, isFavorite, isFollowin
                 <CommunityTickets url={communityTickets} />
               ) : externalTickets ? (
                 <ExternalTicketsLink url={externalTickets} />
+              ) : salesPaused ? (
+                <div className="py-2">
+                  <p className="flex items-center gap-2 text-body font-medium text-fg">
+                    <span className="h-1.5 w-1.5 rounded-full bg-fg/40" />
+                    {t('events.sales_paused_title', { defaultValue: 'Tickets aren’t on sale on Tikèm yet' })}
+                  </p>
+                  <p className="mt-1.5 text-sm text-fg-muted">
+                    {t('events.sales_paused_body', {
+                      defaultValue: 'The organizer is finishing their payment setup. Check the event details for other ways to register.',
+                    })}
+                  </p>
+                </div>
               ) : (
                 <>
                   {(event as any).requires_approval === true ? (

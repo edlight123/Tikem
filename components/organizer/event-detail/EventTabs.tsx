@@ -109,10 +109,14 @@ export function EventTabs({ eventId, ticketCount, requiresApproval = false, pend
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav
           aria-label={t('organizer.event_sections_aria', { defaultValue: 'Event sections' })}
-          // Still scrollable as a floor for very narrow phones, where six tabs
-          // genuinely cannot fit — but at any normal width nothing overflows.
-          className="-mb-px flex gap-1 overflow-x-auto scrollbar-hide"
+          className="-mb-px flex items-stretch gap-1"
         >
+          {/* Only the primary tabs scroll (a floor for very narrow phones). The
+              More menu sits OUTSIDE this scroller: an overflow-x box clips its
+              children vertically too, which squeezed the open menu into the
+              rail's height, one item at a time (organizer feedback in Tikra,
+              2026-12-03). */}
+          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-hide">
           {primary.map((tab) => {
             const active = isActive(tab)
             return (
@@ -135,6 +139,7 @@ export function EventTabs({ eventId, ticketCount, requiresApproval = false, pend
               </Link>
             )
           })}
+          </div>
 
           <div ref={menuRef} className="relative shrink-0">
             <button
@@ -156,7 +161,7 @@ export function EventTabs({ eventId, ticketCount, requiresApproval = false, pend
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-[calc(100%+1px)] z-30 w-56 overflow-hidden rounded-xl bg-surface-solid py-1 shadow-2xl"
+                className="absolute end-0 top-[calc(100%+1px)] z-30 max-h-[70vh] w-56 overflow-y-auto rounded bg-surface-solid py-1 shadow-2xl"
               >
                 {more.map((tab) => {
                   const active = isActive(tab)
