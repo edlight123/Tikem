@@ -3693,6 +3693,8 @@ export default {
       ticketsOnEventbrite: 'Billets sur Eventbrite',
       reserveSpot: 'Réserver une place',
       notOnSale: 'Pas en vente',
+      salesPaused: "La billetterie n’est pas encore ouverte sur Tikèm",
+      salesPausedBody: "L’organisateur termine la configuration de ses paiements.",
       eventCancelled: 'Événement annulé',
       noTicketsAvailable: 'Aucun billet disponible',
       freeEntry: 'Entrée gratuite',
