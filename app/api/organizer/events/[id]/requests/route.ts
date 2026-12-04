@@ -16,6 +16,8 @@ import {
 import { canOnEvent } from '@/lib/organizer/context'
 import type { OrgAction } from '@/lib/organizer/teamRoles'
 import { eventAllowedPlusOnes, eventRequiresApproval } from '@/lib/events/approval'
+import { isDrawEvent } from '@/lib/draws/rules'
+import { closeDraw, drawSummary, runDraw } from '@/lib/draws/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,6 +51,8 @@ export async function GET(_request: Request, { params }: Ctx) {
       counts,
       requiresApproval: eventRequiresApproval(auth.event),
       allowedPlusOnes: eventAllowedPlusOnes(auth.event),
+      // Draw events (docs/specs/draws-and-bonus-entries.md): the panel's numbers.
+      draw: isDrawEvent(auth.event) ? await drawSummary(String(id), auth.event) : null,
     })
   } catch (error: any) {
     console.error('[organizer/requests] GET failed', error?.message)
@@ -67,6 +71,14 @@ export async function POST(request: Request, { params }: Ctx) {
 
     if (action === 'approve_all') {
       return json(await approveAllPending(eventId, auth.event, auth.user.id))
+    }
+    if (action === 'draw') {
+      const result = await runDraw(eventId, auth.event, auth.user.id, body?.count)
+      return result.ok ? json(result) : json({ error: result.error, code: result.code }, result.status)
+    }
+    if (action === 'close_draw') {
+      const result = await closeDraw(eventId, auth.event, auth.user.id)
+      return result.ok ? json(result) : json({ error: result.error, code: result.code }, result.status)
     }
 
     const requestId = String(body?.requestId || '')
