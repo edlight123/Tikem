@@ -12,6 +12,12 @@ interface VerifiedBadgeProps {
   /** Override the label text (defaults to the translated "Verified"). */
   label?: string;
   size?: VerifiedBadgeSize;
+  /**
+   * Sit on the same line as neighbouring text (a profile's city): label and
+   * shield take this font size and line height, in sentence case, so both
+   * items share one centre line instead of a small-caps label riding high.
+   */
+  inline?: { fontSize: number; lineHeight: number; iconSize: number };
   style?: ViewStyle;
 }
 
@@ -31,6 +37,7 @@ export default function VerifiedBadge({
   showLabel = false,
   label: labelProp,
   size = 'small',
+  inline,
   style,
 }: VerifiedBadgeProps) {
   const dims = SIZES[size];
@@ -57,8 +64,16 @@ export default function VerifiedBadge({
       accessibilityRole="text"
       accessibilityLabel={label}
     >
-      <ShieldCheck size={dims.icon} color={colors.accent} />
-      <Text style={[styles.label, { fontSize: dims.font }]} numberOfLines={1}>
+      <ShieldCheck size={inline ? inline.iconSize : dims.icon} color={colors.accent} />
+      <Text
+        style={[
+          styles.label,
+          inline
+            ? { fontSize: inline.fontSize, lineHeight: inline.lineHeight, textTransform: 'none', letterSpacing: 0 }
+            : { fontSize: dims.font },
+        ]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
     </View>

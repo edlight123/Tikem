@@ -8,6 +8,7 @@ import {
   Image,
   ActivityIndicator,
   StatusBar,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +18,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useI18n } from '../../contexts/I18nContext';
 import {
   pickAndUploadImage,
+  recoverPendingImage,
   uploadIdImageFromUri,
   updateVerificationFiles,
   updateVerificationStep,
@@ -66,6 +68,18 @@ export default function GovernmentIDUploadScreen() {
 
   useEffect(() => {
     loadExistingImages();
+  }, [userProfile?.id]);
+
+  // Back from a camera trip during which Android stopped the app: put the
+  // photo that was taken where it belongs instead of losing it.
+  useEffect(() => {
+    if (!userProfile?.id || Platform.OS !== 'android') return;
+    recoverPendingImage(userProfile.id)
+      .then((r) => {
+        if (r?.documentType === 'id_front') void handleUploadFront(true, r.storagePath);
+        else if (r?.documentType === 'id_back') void handleUploadBack(true, r.storagePath);
+      })
+      .catch(() => {});
   }, [userProfile?.id]);
 
   const loadExistingImages = async () => {
@@ -146,12 +160,12 @@ export default function GovernmentIDUploadScreen() {
     }
   };
 
-  const handleUploadFront = async (useCamera: boolean) => {
+  const handleUploadFront = async (useCamera: boolean, recoveredPath?: string) => {
     if (!userProfile?.id) return;
 
     try {
       setUploading(true);
-      const storagePath = await pickAndUploadImage(userProfile.id, 'id_front', useCamera);
+      const storagePath = recoveredPath ?? (await pickAndUploadImage(userProfile.id, 'id_front', useCamera));
       setFrontPath(storagePath);
 
       // Get preview URL
@@ -186,12 +200,12 @@ export default function GovernmentIDUploadScreen() {
     }
   };
 
-  const handleUploadBack = async (useCamera: boolean) => {
+  const handleUploadBack = async (useCamera: boolean, recoveredPath?: string) => {
     if (!userProfile?.id) return;
 
     try {
       setUploading(true);
-      const storagePath = await pickAndUploadImage(userProfile.id, 'id_back', useCamera);
+      const storagePath = recoveredPath ?? (await pickAndUploadImage(userProfile.id, 'id_back', useCamera));
       setBackPath(storagePath);
 
       // Get preview URL

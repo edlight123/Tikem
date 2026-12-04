@@ -105,6 +105,8 @@ export async function POST(request: NextRequest) {
       const mirror = { is_verified: false, verification_status: 'pending_review', updated_at: nowIso }
       tx.set(adminDb.collection('users').doc(userId), mirror, { merge: true })
       tx.set(adminDb.collection('organizers').doc(userId), mirror, { merge: true })
+      // Keep the public copy others read for the badge in step.
+      tx.set(adminDb.collection('public_profiles').doc(userId), { is_verified: false }, { merge: true })
       return { ok: true as const }
     })
 

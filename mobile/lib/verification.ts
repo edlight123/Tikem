@@ -17,6 +17,7 @@ import {
   getDownloadURL,
 } from 'firebase/storage';
 import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backendJson } from './api/backend';
 
 // Types
@@ -264,12 +265,18 @@ export async function pickAndUploadImage(
     }
   }
 
-  // Launch picker
+  // Which document this pick is for, so a photo taken while Android stopped
+  // the app (camera open, memory tight) can be recovered on return
+  // (recoverPendingImage).
+  await AsyncStorage.setItem(PENDING_PICK_KEY, JSON.stringify({ userId, documentType, at: Date.now() })).catch(() => {});
+
+  // Launch picker. No crop step: Android's cropper had unreadable dark menu
+  // text, no Save button ("you have to press crop to submit") and could not
+  // really edit (Tikra tester, 2026-12-03). An ID photo is reviewed as taken.
   const result = useCamera
     ? await ImagePicker.launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [3, 4],
+        allowsEditing: false,
         quality: 0.9,
         cameraType: useFrontCamera 
           ? ImagePicker.CameraType.front 
@@ -277,10 +284,10 @@ export async function pickAndUploadImage(
       })
     : await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [3, 4],
+        allowsEditing: false,
         quality: 0.9,
       });
+  await AsyncStorage.removeItem(PENDING_PICK_KEY).catch(() => {});
 
   if (result.canceled) {
     throw new Error('Image selection cancelled');
@@ -289,6 +296,41 @@ export async function pickAndUploadImage(
   // Upload to Firebase Storage
   const uri = result.assets[0].uri;
   return await uploadImageToStorage(userId, uri, documentType);
+}
+
+const PENDING_PICK_KEY = 'tikem:verification_pending_pick';
+
+/**
+ * A photo picked or taken while Android stopped the app: the camera app ran,
+ * the system reclaimed the app's memory, and the person came back to a fresh
+ * start (Tikra tester, 2026-12-03: "I keep getting taken back to the welcome
+ * back page whenever I take a picture"). Matters most in Haiti (mostly Android). expo-image-picker keeps that result;
+ * this uploads it for the document it was meant for. Null when there is none.
+ */
+export async function recoverPendingImage(
+  userId: string
+): Promise<{ documentType: 'id_front' | 'id_back' | 'selfie'; storagePath: string } | null> {
+  let pending: { userId?: string; documentType?: string; at?: number } | null = null;
+  try {
+    pending = JSON.parse((await AsyncStorage.getItem(PENDING_PICK_KEY)) || 'null');
+  } catch {
+    pending = null;
+  }
+  if (!pending) return null;
+  await AsyncStorage.removeItem(PENDING_PICK_KEY).catch(() => {});
+  if (pending.userId !== userId || Date.now() - Number(pending.at || 0) > 30 * 60 * 1000) return null;
+  const type = pending.documentType;
+  if (type !== 'id_front' && type !== 'id_back' && type !== 'selfie') return null;
+  let result: any = null;
+  try {
+    result = await ImagePicker.getPendingResultAsync();
+  } catch {
+    return null;
+  }
+  const uri = result && !result.canceled && Array.isArray(result.assets) ? result.assets[0]?.uri : null;
+  if (!uri) return null;
+  const storagePath = await uploadImageToStorage(userId, uri, type);
+  return { documentType: type, storagePath };
 }
 
 /** Mirrors storage.rules for verification/{uid}/. */
