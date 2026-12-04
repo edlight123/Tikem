@@ -78,8 +78,23 @@ export default function ViewInsightsPanel({ insights }: { insights: ViewInsights
         />
       </dl>
 
-      {/* Views per day: one bar per day, today in the brand teal. */}
+      {/* Views per day: one bar per day, today in the brand teal. The line above
+          reads today, or the bar last clicked. */}
       <div className="mt-5">
+        {(() => {
+          const shown = picked != null && insights.series[picked] ? insights.series[picked] : insights.series.find((p) => p.day === insights.today)
+          const isTodayShown = !shown || shown.day === insights.today
+          const count = shown ? shown.views : insights.todayViews
+          return (
+            <p className="mb-2 text-meta tabular-nums text-fg-soft" aria-live="polite">
+              <span className="font-semibold text-fg">
+                {isTodayShown ? t('view_insights.today') : dayName(shown!.day, { weekday: 'long', month: 'short', day: 'numeric' })}
+              </span>
+              {' · '}
+              {t('view_insights.views_count', { count, formatted: nf.format(count) })}
+            </p>
+          )
+        })()}
         <div className="flex h-20 items-end gap-[3px]" role="group" aria-label={t('view_insights.chart_label')}>
           {insights.series.map((p, idx) => {
             const isToday = p.day === insights.today
@@ -101,17 +116,15 @@ export default function ViewInsightsPanel({ insights }: { insights: ViewInsights
             )
           })}
         </div>
-        {picked != null && insights.series[picked] && (
-          <p className="mt-2 text-meta tabular-nums text-fg-soft" aria-live="polite">
-            <span className="font-semibold text-fg">{dayName(insights.series[picked].day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-            {' · '}
-            {nf.format(insights.series[picked].views)} {t('view_insights.views').toLowerCase()}
-          </p>
-        )}
         <div className="mt-1.5 flex justify-between text-eyebrow tabular-nums text-fg-subtle">
           <span>{insights.series[0] ? dayName(insights.series[0].day, { month: 'short', day: 'numeric' }) : ''}</span>
+          <span>
+            {insights.series.length > 2
+              ? dayName(insights.series[Math.floor(insights.series.length / 2)].day, { month: 'short', day: 'numeric' })
+              : ''}
+          </span>
           <span className="font-semibold text-fg-soft">
-            {t('view_insights.today')} · {nf.format(insights.todayViews)}
+            {insights.today ? `${dayName(insights.today, { month: 'short', day: 'numeric' })} · ${t('view_insights.today_lower')}` : ''}
           </span>
         </div>
       </div>

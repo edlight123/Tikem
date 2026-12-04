@@ -2007,6 +2007,9 @@
       "source_day": "Most visitors came from {{source}}, and {{day}} was your best day.",
       "best_day": "Your best day so far: {{day}}."
     },
-    "note": "Your own visits and your team's are not counted."
+    "note": "Your own visits and your team's are not counted.",
+    "views_count_one": "{{formatted}} view",
+    "views_count_other": "{{formatted}} views",
+    "today_lower": "today"
   }
 }
