@@ -60,7 +60,11 @@ import { flagOrganizerCardCheckoutBlocked } from '@/lib/events/payout-health-not
 import { hasEventAccess } from '@/lib/events/access-guard'
 import { isPaidAllowed, countrySupport, defaultCurrencyForCountry } from '@/lib/country-support'
 import { checkoutCurrencyRefusal } from '@/lib/currency-policy'
-import { needsSettlementMerchant } from '@/lib/checkout/settlement-merchant'
+import {
+  merchantCountryForSale,
+  needsSettlementMerchant,
+  PLATFORM_MERCHANT_COUNTRY,
+} from '@/lib/checkout/settlement-merchant'
 import { toStripeConnectCountry } from '@/lib/stripe-connect-account'
 import {
   beginGuestCheckout,
@@ -757,6 +761,8 @@ export async function POST(request: Request) {
     let stripeConnectAccountId: string | null = null
     /** Charge with on_behalf_of: a settlement-merchant organizer (US, FR). */
     let chargeOnBehalfOf = false
+    /** Merchant of record's country, for Apple Pay / Google Pay (merchantCountryCode). */
+    let merchantCountry = PLATFORM_MERCHANT_COUNTRY
     let applicationFeeAmount: number | null = null
 
     if (provider === 'stripe_connect') {
@@ -807,6 +813,10 @@ export async function POST(request: Request) {
       chargeOnBehalfOf =
         Boolean(readiness.onBehalfOf) ||
         (Boolean(readiness.unverified) && needsSettlementMerchant(toStripeConnectCountry(stripeProfile?.accountLocation)))
+      merchantCountry = merchantCountryForSale(
+        chargeOnBehalfOf,
+        (readiness.ok && readiness.country) || toStripeConnectCountry(stripeProfile?.accountLocation)
+      )
 
       // Collect exactly the difference between what the buyer paid and what the
       // organizer is owed as the Connect application fee. Under organizer incidence
@@ -1014,6 +1024,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       clientSecret: paymentIntent.client_secret,
       paymentIntentId: paymentIntent.id,
+      // Apple Pay / Google Pay must declare the merchant of record's country: the
+      // organizer's for an on_behalf_of sale (US, FR), otherwise the platform's (CA).
+      merchantCountry,
       // The authoritative breakdown, so the payment sheet shows the number the card
       // is about to be charged rather than the client's own arithmetic. Major units,
       // in the currency actually being charged.

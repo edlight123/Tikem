@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { Notification } from '../types/notifications';
+import { notificationMatchesPush } from './pushUrl';
 
 function extractInviteTokenFromUrl(url: unknown): string {
   if (typeof url !== 'string' || !url) return ''
@@ -99,6 +100,26 @@ export async function markAsRead(userId: string, notificationId: string): Promis
     console.error('Error marking notification as read:', error);
     throw error;
   }
+}
+
+/**
+ * A push was tapped: mark the inbox item(s) it announced as read, so the
+ * website's bell and list no longer show them. The server writes the inbox
+ * item and sends the push separately, so the push carries no notification id;
+ * notificationMatchesPush pairs them by link / thread. Returns how many were
+ * marked. (Ported from Tikra 9eb604b5.)
+ */
+export async function markReadForPushTap(userId: string, pushData: unknown): Promise<number> {
+  const notificationsRef = collection(db, 'users', userId, 'notifications');
+  // Single-field filter: no composite index needed. Unread items are few.
+  const snapshot = await getDocs(query(notificationsRef, where('isRead', '==', false), limit(300)));
+  const hits = snapshot.docs.filter((d) => notificationMatchesPush(d.data(), pushData));
+  if (!hits.length) return 0;
+  const readAt = new Date().toISOString();
+  const batch = writeBatch(db);
+  hits.forEach((d) => batch.update(d.ref, { isRead: true, readAt }));
+  await batch.commit();
+  return hits.length;
 }
 
 /**

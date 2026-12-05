@@ -72,11 +72,19 @@ const WALLET_NAME = Platform.OS === 'ios' ? 'Apple Pay' : 'Google Pay';
 const APPLE_PAY_MERCHANT_ID = 'merchant.co.tikem';
 
 /**
- * Apple Pay's merchant country — the country of the MERCHANT OF RECORD, which is
- * the Tikèm platform account (Canadian), NOT the buyer's country and not the
- * event's. A US event paid in USD still declares CA here.
+ * Apple Pay / Google Pay merchant country: the country of the MERCHANT OF RECORD,
+ * never the buyer's. The server says which (`merchantCountry`): the organizer's
+ * for a US or FR organizer's sale (on_behalf_of), otherwise the Tikèm platform
+ * (CA, Haiti card sales included). This is the fallback for a server that does
+ * not send it yet. (Ported from Tikra 91a45f0d.)
  */
-const STRIPE_MERCHANT_COUNTRY = 'CA';
+const PLATFORM_MERCHANT_COUNTRY = 'CA';
+
+/** The server's merchant country, when it is a usable two-letter code. */
+export function walletMerchantCountry(fromServer: unknown): string {
+  const code = String(fromServer || '').trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? code : PLATFORM_MERCHANT_COUNTRY;
+}
 
 /** Where 3DS web views hand control back to the app. Matches `scheme` in app.json. */
 const STRIPE_RETURN_URL = 'tikem://stripe-redirect';
@@ -314,6 +322,8 @@ function PaymentForm({
       // Step 1: Create payment intent from your backend
       const data = await backendJson<{
         clientSecret: string;
+        /** Merchant of record's country for Apple Pay / Google Pay. */
+        merchantCountry?: string;
         pricing?: { currency?: string };
         // The seats the server is holding for this checkout (lib/tickets/seatHolds.ts).
         seatHold?: { id: string; expiresAt: string; releaseToken: string };
@@ -340,19 +350,20 @@ function PaymentForm({
       // Apple Pay, Link and 3DS — which is why there is no card input on this
       // screen any more. iOS also offers "Scan card" inside the sheet, using the
       // camera permission declared in app.json.
+      const merchantCountry = walletMerchantCountry(data.merchantCountry);
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: 'Tikèm',
         paymentIntentClientSecret: data.clientSecret,
         // The sheet hides the wallet button by itself on a device or account
         // where Apple Pay is unavailable, so this is safe to pass unconditionally.
-        applePay: { merchantCountryCode: STRIPE_MERCHANT_COUNTRY },
+        applePay: { merchantCountryCode: merchantCountry },
         // Google Pay only when the device + build said yes above. Unlike Apple
         // Pay, handing the sheet a Google Pay config on a build without the
         // Wallet API manifest flag is not guaranteed to degrade quietly.
         ...(Platform.OS === 'android' && walletAvailable
           ? {
               googlePay: {
-                merchantCountryCode: STRIPE_MERCHANT_COUNTRY,
+                merchantCountryCode: merchantCountry,
                 currencyCode: String(data.pricing?.currency || currency || 'USD').toUpperCase(),
                 testEnv: STRIPE_IS_TEST_MODE,
               },

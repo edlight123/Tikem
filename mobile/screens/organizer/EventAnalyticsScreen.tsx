@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { BarChart2, WifiOff } from 'lucide-react-native';
@@ -55,9 +55,13 @@ export default function EventAnalyticsScreen() {
   const [insights, setInsights] = useState<EventInsights | null>(null);
 
   const load = useCallback(async () => {
-    getEventInsights(eventId).then((v) => {
-      if (v) setInsights(v);
-    });
+    // Page views load beside the sales figures: never block them, but a pull
+    // to refresh waits for both, so the spinner stops when everything is new.
+    const views = getEventInsights(eventId)
+      .then((v) => {
+        if (v) setInsights(v);
+      })
+      .catch(() => {});
     try {
       const [analytics, eventDoc] = await Promise.all([
         fetchEventAnalytics(eventId),
@@ -72,6 +76,7 @@ export default function EventAnalyticsScreen() {
     } finally {
       setLoading(false);
     }
+    await views;
   }, [eventId]);
 
   useFocusEffect(
@@ -82,8 +87,11 @@ export default function EventAnalyticsScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const title = eventTitle || data?.event.title || '';
@@ -178,9 +186,25 @@ export default function EventAnalyticsScreen() {
     <View style={styles.container}>
       {header}
       <ScrollView
-        contentContainerStyle={{ paddingTop: headerH, paddingBottom: insets.bottom + 32 }}
+        // The header floats over the list, so the pull-to-refresh spinner sat
+        // under it and a pull looked like it did nothing. iOS: start the
+        // content below the header with an inset, which also places the
+        // spinner there. Android: offset the spinner. (Ported from Tikra.)
+        contentContainerStyle={{ paddingTop: Platform.OS === 'ios' ? 0 : headerH, paddingBottom: insets.bottom + 32 }}
+        contentInset={Platform.OS === 'ios' ? { top: headerH } : undefined}
+        contentOffset={Platform.OS === 'ios' ? { x: 0, y: -headerH } : undefined}
+        scrollIndicatorInsets={Platform.OS === 'ios' ? { top: headerH } : undefined}
+        automaticallyAdjustContentInsets={false}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressViewOffset={headerH}
+          />
+        }
       >
         {/* Metric triplet (§2.3). Confident zeros; extra currencies are a
             caption under the figure, never added into it. */}
