@@ -29,6 +29,12 @@ Nobody can approve a payout to, or send a prefunded transfer to, their own accou
   (and the organizer's address, because they're in another country). Checkout,
   receipts, emails and tickets stay Tikèm. Refunds and disputes still come out
   of the platform balance, as before. Only Tikèm's cut is converted to CAD.
+- **Apple Pay / Google Pay merchant country** must be the merchant of record's
+  country. Checkout returns it as `merchantCountry` (`merchantCountryForSale`):
+  US / FR on an `on_behalf_of` sale, otherwise `CA` (Haiti card sales too); the
+  app reads it in `PaymentModal` (`walletMerchantCountry`). A new
+  merchant-of-record country needs nothing more. App builds from before
+  2026-12-05's OTA always declare `CA`.
 - **Fees per paid ticket** (`DEFAULT_MARKET_FEES`, processing included): Haiti
   10%, US 6% + $0.99, Canada 6% + C$0.99, France 2% + €0.39 (lowered from
   2.5% + €0.50 on 2026-12-04; only profitable because France is merchant of

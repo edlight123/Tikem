@@ -10,6 +10,9 @@ import {
   parsePushTokenCache,
   serializePushTokenCache,
 } from './pushTokenCache'
+import { notificationDataUrl } from './pushUrl'
+import { markReadForPushTap } from './notifications'
+import { auth } from '../config/firebase'
 
 const STORAGE_KEY = 'tikem:expo_push_token'
 // Legacy flag (the cache record replaced it); removed when seen.
@@ -158,30 +161,63 @@ export async function unregisterPushTokenOnSignOut(timeoutMs = 3000): Promise<vo
   await AsyncStorage.removeItem(PLATFORM_SENT_KEY).catch(() => {})
 }
 
+// A response is routed once: the same tap can reach both the listener and
+// getLastNotificationResponse().
+const handledResponseIds = new Set<string>()
+
+// Opening a push = reading it: mark its inbox item read so the website does
+// not still list it as new. On a cold start auth restores after the tap, so
+// wait for it. Only for the account the push was sent to. (Ported from Tikra.)
+async function markTappedPushRead(data: unknown) {
+  try {
+    await auth.authStateReady()
+    const uid = auth.currentUser?.uid
+    const target = (data as any)?.userId
+    if (!uid || (typeof target === 'string' && target && target !== uid)) return
+    await markReadForPushTap(uid, data)
+  } catch (error) {
+    if (__DEV__) console.warn('[push] could not mark tapped notification read', error)
+  }
+}
+
+function routeResponse(response: Notifications.NotificationResponse | null | undefined, onUrl?: (url: string) => void) {
+  if (!response) return
+  const id = response.notification?.request?.identifier
+  if (id) {
+    if (handledResponseIds.has(id)) return
+    handledResponseIds.add(id)
+  }
+  const data = response.notification?.request?.content?.data
+  // The default action is a tap; a dismiss (Android swipe) is not a read.
+  if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER || !response.actionIdentifier) {
+    void markTappedPushRead(data)
+  }
+  const url = notificationDataUrl(data)
+  if (url && onUrl) onUrl(url)
+}
+
 export function addPushNotificationListeners(onUrl?: (url: string) => void) {
   const receivedSub = Notifications.addNotificationReceivedListener(() => {
     // no-op (UI handled by OS)
   })
 
   const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data: any = response?.notification?.request?.content?.data
-    const raw =
-      (typeof data?.deepLink === 'string' && data.deepLink) ||
-      (typeof data?.url === 'string' && data.url) ||
-      null
-
-    if (!raw || !onUrl) return
-
-    // Prefer in-app routing. Convert relative paths to the app scheme.
-    const url =
-      raw.startsWith('tikem://') || raw.startsWith('http://') || raw.startsWith('https://')
-        ? raw
-        : raw.startsWith('/')
-          ? `tikem://${raw.slice(1)}`
-          : `tikem://${raw}`
-
-    onUrl(url)
+    routeResponse(response, onUrl)
   })
+
+  // A tap that LAUNCHED the app (cold start) is emitted natively before any JS
+  // listener exists, so the listener above never sees it: the app opened on
+  // Home instead of the message / ticket the push was about. Read it here and
+  // clear it so a later remount does not route it twice.
+  try {
+    const last = Notifications.getLastNotificationResponse()
+    if (last) {
+      routeResponse(last, onUrl)
+      Notifications.clearLastNotificationResponse()
+    }
+  } catch {
+    // Older native module without the sync getter: nothing to recover.
+  }
 
   return () => {
     receivedSub.remove()

@@ -170,6 +170,7 @@ beforeEach(() => {
 
 
 import {
+  merchantCountryForSale,
   needsSettlementMerchant,
   requestsTransfersCapability,
   SETTLEMENT_MERCHANT_STATEMENT_DESCRIPTOR,
@@ -263,11 +264,21 @@ describe('destination readiness', () => {
   it('the verdict tells checkout to charge on behalf of US and FR accounts only', async () => {
     const reader = (account: any) => ({ accounts: { retrieve: async () => account } })
     expect(await checkDestinationReadiness('acct_us', { stripe: reader({ id: 'acct_us', country: 'US', capabilities: { card_payments: 'active' } }) }))
-      .toEqual({ ok: true, onBehalfOf: true })
+      .toEqual({ ok: true, onBehalfOf: true, country: 'US' })
     expect(await checkDestinationReadiness('acct_fr', { stripe: reader({ id: 'acct_fr', country: 'FR', charges_enabled: true, capabilities: { card_payments: 'active', transfers: 'active' } }) }))
-      .toEqual({ ok: true, onBehalfOf: true })
+      .toEqual({ ok: true, onBehalfOf: true, country: 'FR' })
     expect(await checkDestinationReadiness('acct_ca', { stripe: reader({ id: 'acct_ca', country: 'CA', capabilities: { transfers: 'active' } }) }))
       .toEqual({ ok: true })
+  })
+
+  it('wallets declare the merchant of record: the organizer on an on_behalf_of sale, else the platform', () => {
+    expect(merchantCountryForSale(true, 'US')).toBe('US')
+    expect(merchantCountryForSale(true, 'fr')).toBe('FR')
+    expect(merchantCountryForSale(false, 'US')).toBe('CA')
+    expect(merchantCountryForSale(false, 'HT')).toBe('CA')
+    // No usable country: fall back to the platform rather than send junk to Apple Pay.
+    expect(merchantCountryForSale(true, '')).toBe('CA')
+    expect(merchantCountryForSale(true, null)).toBe('CA')
   })
 })
 
@@ -279,8 +290,9 @@ describe('create-payment-intent: on_behalf_of on the destination charge', () => 
 
   it('a US organizer: on_behalf_of = their account, same transfer and application fee', async () => {
     organizer('US', { capabilities: { card_payments: 'active' } })
-    const { status } = await post({ tierId: 'vip', quantity: 1 })
+    const { status, data } = await post({ tierId: 'vip', quantity: 1 })
     expect(status).toBe(200)
+    expect(data.merchantCountry).toBe('US')
     const pi = lastIntent()
     expect(pi.currency).toBe('usd')
     expect(pi.on_behalf_of).toBe('acct_org')
@@ -294,8 +306,9 @@ describe('create-payment-intent: on_behalf_of on the destination charge', () => 
   it('a French organizer selling in EUR: on_behalf_of too', async () => {
     Object.assign(mockEvent, { country: 'FR', currency: 'EUR' })
     organizer('FR', { capabilities: { card_payments: 'active', transfers: 'active' } })
-    const { status } = await post({ tierId: 'vip', quantity: 1 })
+    const { status, data } = await post({ tierId: 'vip', quantity: 1 })
     expect(status).toBe(200)
+    expect(data.merchantCountry).toBe('FR')
     const pi = lastIntent()
     expect(pi.currency).toBe('eur')
     expect(pi.on_behalf_of).toBe('acct_org')
@@ -306,8 +319,9 @@ describe('create-payment-intent: on_behalf_of on the destination charge', () => 
   it('a Canadian organizer: plain destination charge, no on_behalf_of', async () => {
     Object.assign(mockEvent, { country: 'CA', currency: 'CAD' })
     organizer('CA', { capabilities: { card_payments: 'active', transfers: 'active' } })
-    const { status } = await post({ tierId: 'vip', quantity: 1 })
+    const { status, data } = await post({ tierId: 'vip', quantity: 1 })
     expect(status).toBe(200)
+    expect(data.merchantCountry).toBe('CA')
     const pi = lastIntent()
     expect(pi.on_behalf_of).toBeUndefined()
     expect(pi.transfer_data).toEqual({ destination: 'acct_org' })
@@ -331,8 +345,9 @@ describe('create-payment-intent: on_behalf_of on the destination charge', () => 
 
   it("when Stripe can't be asked, the payout profile's country decides", async () => {
     organizer('US', 'unreachable', 'united_states')
-    await post({ tierId: 'vip', quantity: 1 })
+    const us = await post({ tierId: 'vip', quantity: 1 })
     expect(lastIntent().on_behalf_of).toBe('acct_org')
+    expect(us.data.merchantCountry).toBe('US')
 
     clearDestinationReadinessCache()
     Object.assign(mockEvent, { country: 'CA', currency: 'CAD' })
@@ -344,8 +359,10 @@ describe('create-payment-intent: on_behalf_of on the destination charge', () => 
   it('a Haiti card sale is untouched: platform charge, no destination, no on_behalf_of', async () => {
     Object.assign(mockEvent, { country: 'HT', currency: 'USD' })
     organizer('US', { capabilities: { card_payments: 'active' } })
-    const { status } = await post({ tierId: 'vip', quantity: 1 })
+    const { status, data } = await post({ tierId: 'vip', quantity: 1 })
     expect(status).toBe(200)
+    // Tikèm's own (Canadian) account is the merchant of record.
+    expect(data.merchantCountry).toBe('CA')
     const pi = lastIntent()
     expect(pi.transfer_data).toBeUndefined()
     expect(pi.application_fee_amount).toBeUndefined()

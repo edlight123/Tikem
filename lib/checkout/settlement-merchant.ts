@@ -35,6 +35,20 @@ function code(country: unknown): string {
   return String(country || '').trim().toUpperCase()
 }
 
+/** Tikèm's platform account is Canadian: the merchant of record whenever on_behalf_of is not set. */
+export const PLATFORM_MERCHANT_COUNTRY = 'CA'
+
+/**
+ * The country of the merchant of record for a sale, which is what Apple Pay and
+ * Google Pay must declare as `merchantCountryCode`. With on_behalf_of it is the
+ * organizer's account country (US, FR); otherwise the platform's (CA), which
+ * also covers Haiti card sales on Tikèm's own account. Ported from Tikra 91a45f0d.
+ */
+export function merchantCountryForSale(onBehalfOf: boolean, organizerCountry: unknown): string {
+  const country = code(organizerCountry)
+  return onBehalfOf && /^[A-Z]{2}$/.test(country) ? country : PLATFORM_MERCHANT_COUNTRY
+}
+
 /** Does a connected account in this country take its sales with on_behalf_of? */
 export function needsSettlementMerchant(country: unknown): boolean {
   return SETTLEMENT_MERCHANT_COUNTRIES.has(code(country))

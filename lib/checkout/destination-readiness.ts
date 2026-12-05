@@ -41,6 +41,8 @@ export type DestinationVerdict =
        * (lib/checkout/settlement-merchant: US, FR), read off the account itself.
        */
       onBehalfOf?: boolean
+      /** The account's country, when Stripe answered (set with onBehalfOf). */
+      country?: string
     }
   | { ok: false; reason: DestinationUnreadyReason }
 
@@ -118,7 +120,12 @@ export async function checkDestinationReadiness(
   try {
     const account = await opts.stripe.accounts.retrieve(id)
     verdict = accountCanReceiveDestinationCharges(account)
-      ? { ok: true, ...(needsSettlementMerchant(account?.country) ? { onBehalfOf: true } : {}) }
+      ? {
+          ok: true,
+          ...(needsSettlementMerchant(account?.country)
+            ? { onBehalfOf: true, country: String(account.country).toUpperCase() }
+            : {}),
+        }
       : { ok: false, reason: 'charges_disabled' }
   } catch (err: any) {
     if (isUnusableAccountError(err)) {
